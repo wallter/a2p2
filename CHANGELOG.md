@@ -51,6 +51,10 @@ No hurry: update when it suits you.
 - With a non-default `A2P2_HOME`, `a2p2 install codex` and `a2p2 install opencode` now put it in
   the MCP entry, so that the server is no longer another identity, that of the default home.
   `a2p2 doctor` reports an entry for another home. Run the install again.
+- The id of a room that was left no longer names another room that has this id as its label.
+- `--json` writes the control characters U+007F to U+009F as JSON escapes; for a program the
+  strings are the same.
+- The page escapes control characters also in requests, file names, room details and Trace.
 
 ## [0.22.0] - 2026-12-24
 

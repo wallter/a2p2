@@ -15,8 +15,6 @@ import (
 	"github.com/wallter/a2p2/internal/remote"
 )
 
-const remoteUsage = "a2p2 remote, a2p2 remote sessions|mail|history COMPUTER, a2p2 remote send COMPUTER TEXT, a2p2 remote log, or a2p2 remote door [on|off]"
-
 func remoteCmd(c *cmd, args []string) error {
 	room := c.scopeFlag("room", "history, send: room label or id there (default: local)")
 	n := c.fs.Int("n", 50, fmt.Sprintf("history: how many messages (max %d)", node.MaxHistory))
@@ -45,7 +43,10 @@ func remoteCmd(c *cmd, args []string) error {
 	}
 	named := map[string]bool{"": false, "log": false, "sessions": true, "mail": true, "history": true, "send": true}
 	if computer, ok := named[verb]; !ok || computer != (on != "") || rest != "" && verb != "history" && verb != "send" {
-		return usagef(remoteUsage)
+		if ok && computer {
+			return misused("remote", "%s needs one COMPUTER, and only history and send take a text", verb)
+		}
+		return misused("remote", "it has no form %q", strings.Join(c.fs.Args(), " "))
 	}
 	if verb == "log" {
 		return remoteLog(c)
