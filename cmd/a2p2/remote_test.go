@@ -82,7 +82,4 @@ func TestAllowRemoteFromTheYesToTheLogAndTheStop(t *testing.T) {
 	if out, _, err := d.run(t, true, "", "allow", "dismiss"); err != nil || !strings.Contains(out, "a person stopped it") {
 		t.Errorf("dismiss: %q %v", out, err)
 	}
-	if _, _, err := d.run(t, false, "", "remote"); !errors.Is(err, errUsage) {
-		t.Errorf("a2p2 remote alone: %v", err)
-	}
 }

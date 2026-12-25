@@ -1,7 +1,7 @@
 package remote
 
 import (
-	"crypto/sha256"
+	"crypto/sha512"
 	"encoding/hex"
 	"errors"
 
@@ -10,6 +10,9 @@ import (
 
 // CodeBusy is beside the codes of a Reply and the states of a Computer.
 const CodeBusy = "busy"
+
+// since is the first version with Remote Control.
+const since = "v0.23.0"
 
 // Refused is why another computer did not do what it was asked.
 type Refused struct{ Code, Msg string }
@@ -50,9 +53,10 @@ func (c *Computers) why(k Known, state string) string {
 	case StateNotAllowed:
 		return k.Shown() + " does not allow this computer. If it is yours, allow it there, at a terminal: a2p2 allow remote --computer " + c.self
 	case StateTooOld:
-		return k.Shown() + " runs an older a2p2 without Remote Control: update a2p2 there"
+		return k.Shown() + " needs a2p2 " + since + " or newer for this: update a2p2 there"
 	case StateUnreachable:
-		return k.Shown() + " cannot be reached now: it is off, offline, or a2p2 does not run there"
+		return k.Shown() + " cannot be reached: it is switched off or not connected, its a2p2 is older than " + since +
+			", or it only connects out and does not allow this computer"
 	}
 	return ""
 }
@@ -60,6 +64,6 @@ func (c *Computers) why(k Known, state string) string {
 // WriteKey makes the key of a write from one that the page or a command chose,
 // so that the two never meet and the length is right.
 func WriteKey(from, key string) string {
-	sum := sha256.Sum256([]byte(from + " " + key))
+	sum := sha512.Sum384([]byte(from + " " + key))
 	return hex.EncodeToString(sum[:])
 }

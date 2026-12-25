@@ -32,7 +32,7 @@ A field that is not listed is refused, and so is an operation that is not.
 
 | Right | Operations |
 |---|---|
-| `see` | `status` (short), `rooms`, `history`, `search`, `thread`, `trace`, `sessions`, `agents`, `requests` |
+| `see` | `status` (short, with `may`, the asker's rights), `mail` (what waits for the person: questions and replies), `rooms`, `history`, `search`, `thread`, `trace`, `sessions`, `agents`, `requests` |
 | `write` | `send` (also an answer: `reply_to`, `reply_version`), `ack` |
 
 Nothing in it confirms a request, changes a setting or a room, gives a file's content or
@@ -55,6 +55,7 @@ gives, extends or shows a grant. `Serve` has no way to a third computer.
 agents written to, and the result; never a text. Every write that was done has a line.
 Reads, refusals and repeats have one a day for each kind, so that a page that asks every
 few seconds neither wears the disk nor pushes the writes out. The last 2,000 lines are
-kept. A refused computer that shares no room gets no line.
+kept. A refused computer that shares no room gets no line, and neither does a refused
+`status`: a computer finds out with it whether it may ask ([13b](13b-remote-use.md)).
 
 Grants show in `a2p2 allow list`, `a2p2 status`, the alerts and the page until dismissed.

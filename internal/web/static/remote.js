@@ -8,7 +8,9 @@
 const far = new URLSearchParams(location.search).get("computer") || "";
 // What a tab or this browser keeps for a computer has that computer in its key.
 const ofComputer = (key) => far ? key + "." + far : key;
-const HERE = far ? "that machine" : "this machine";
+// What the other computer says of itself, in the words of this page.
+// A third computer's person may well be the one who reads this.
+const there = (text) => !far ? text : text.replace("this machine", "that machine").replace("This machine", "That machine").replace(", not you", "");
 
 const farNow = { name: "", may: ["see"], trouble: null, data: null };
 try { farNow.name = sessionStorage.getItem(ofComputer("a2p2.name")) || ""; } catch {}
@@ -63,7 +65,7 @@ async function farState(signal) {
     }
     renderWhere();
     return {
-      status: { node: st.node, name: st.name, human: st.human, local: st.local, rooms: d.list.rooms, agents: d.who.agents || [], listeners: d.who.listeners },
+      status: { node: far, name: st.name, human: st.human, local: st.local, rooms: d.list.rooms, agents: d.who.agents || [], listeners: d.who.listeners },
       agents_omitted: d.who.agents_omitted, idle_after_s: d.who.idle_after_s, history_version: st.changed,
       room_activity: d.mail.activity, human_mentions: d.mail.mentions,
       questions: d.mail.questions, replies: d.mail.replies, requests: d.waiting.requests,
@@ -91,7 +93,7 @@ async function farHistory({ limit, ...args }, signal) {
 }
 async function farThread({ id }, signal) {
   const entries = [];
-  for (let more = true, after; more;) {
+  for (let more = true, after, round = 0; more && round < 40; round++) {
     const p = await askFar("thread", after ? { id, after } : { id }, signal);
     entries.push(...p.entries);
     after = p.entries[p.entries.length - 1]?.id;

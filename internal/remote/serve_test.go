@@ -181,3 +181,17 @@ func TestTheLogHasEachWriteAndAnythingElseOnceADay(t *testing.T) {
 		t.Fatal("nothing is noted the next day")
 	}
 }
+
+// A computer finds out with status whether it may ask at all, so every computer
+// of a shared room would fill the log with it.
+func TestAskingWhetherItIsAllowedLeavesNoLine(t *testing.T) {
+	t.Parallel()
+	f := newFake()
+	serve := f.serve()
+	for _, op := range []string{"status", "history"} {
+		serve(t.Context(), "stranger", Request{Op: op})
+	}
+	if want := []Line{{"stranger", "history", "", CodeNotAllowed}}; !slices.Equal(f.lines, want) {
+		t.Fatalf("log %+v, want %+v", f.lines, want)
+	}
+}

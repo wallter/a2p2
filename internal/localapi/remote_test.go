@@ -245,3 +245,44 @@ func TestALongHistoryOrThreadComesInPages(t *testing.T) {
 		}
 	}
 }
+
+func TestWhatWaitsForThePersonIsSeenFromElsewhereAndStaysUnread(t *testing.T) {
+	t.Parallel()
+	a, _ := newPair(t)
+	bob, me := registerBob(t, a), a.s.HumanID()
+	send := func(text string, in SendReq) string {
+		in.Agent, in.Text = bob, text
+		return call[SendResp](t, a.c, "send", in).Message
+	}
+	first := send("which one?", SendReq{Room: "local", To: []string{me}, Choices: []string{"left", "right"}})
+	mine := call[SendResp](t, a.c, "send", SendReq{Agent: me, Room: "local", Text: "do it", To: []string{bob}}).Message
+	send("done", SendReq{ReplyTo: mine, To: []string{me}})
+	send("only for the room", SendReq{Room: "local"})
+
+	serve := fromElsewhere(a)
+	status := func() RemoteStatus {
+		st, refused := ask[RemoteStatus](t, serve, elsewhere, "status", "", nil)
+		if refused != "" {
+			t.Fatal(refused)
+		}
+		return st
+	}
+	before := status()
+	for range 2 {
+		m, refused := ask[RemoteMail](t, serve, elsewhere, "mail", "", nil)
+		if refused != "" || len(m.Questions) != 1 || m.Questions[0].ID != first || len(m.Questions[0].Choices) != 2 ||
+			len(m.Replies) != 1 || m.Replies[0].Text != "done" || m.More || m.Activity[a.s.LocalRoom()] == 0 {
+			t.Fatalf("mail: %s %+v", refused, m)
+		}
+	}
+	if st := status(); st.Changed != before.Changed || !slices.Equal(st.May, []remote.Right{remote.See, remote.Write}) {
+		t.Fatalf("reading changed something: %+v, then %+v", before, st)
+	}
+	send("and now?", SendReq{Room: "local", To: []string{me}})
+	if status().Changed == before.Changed {
+		t.Fatal("a new message does not show in changed")
+	}
+	if n := openQuestions(t, a); n < 2 {
+		t.Fatalf("%d questions are left", n)
+	}
+}

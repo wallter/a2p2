@@ -194,3 +194,54 @@ func TestAnotherComputerSeesAndWritesUnderAPermissionUntilItIsStopped(t *testing
 		return errors.Is(err, remote.ErrUnreachable)
 	})
 }
+
+// The page of one daemon shows and writes at the other, through its own route.
+func TestThePageUsesAnotherComputerThroughItsOwnDaemon(t *testing.T) {
+	t.Parallel()
+	if testing.Short() {
+		t.Skip("starts daemons")
+	}
+	a, b := newMachine(t, "alpha"), newOutbound(t, "beta")
+	room := call[localapi.Room](a, "room/create", localapi.RoomReq{Room: "team"}).ID
+	a.agent("ann")
+	join(t, a, b, room, localapi.InviteReq{}, false)
+	bea := b.agent("bea")
+	other := func() localapi.Computer {
+		var l localapi.ComputersResp
+		if c := a.ui("GET", "/api/remote?again=1", nil, &l); c != 200 || len(l.Computers) != 1 || l.Computers[0].ID != b.node {
+			t.Fatalf("list: %d %+v", c, l)
+		}
+		return l.Computers[0]
+	}
+	if o := other(); o.State == remote.StateReady || o.Name != "beta" {
+		t.Fatalf("without a permission: %+v", o)
+	}
+	terms := localapi.AllowRemoteReq{Computer: a.node, May: []string{"see", "write"}}
+	offer := call[localapi.AllowOfferResp](b, "allow/remote/offer", terms)
+	terms.Expires, terms.Text = offer.Expires, offer.Text
+	given := call[localapi.Permission](b, "allow/remote", terms)
+	within(t, 20*time.Second, "the page to find the computer", func() bool { return other().State == remote.StateReady })
+
+	path := "/api/remote/" + b.node + "/"
+	var st localapi.RemoteStatus
+	if c := a.ui("GET", path+"status", nil, &st); c != 200 || st.Node != b.node {
+		t.Fatalf("status: %d %+v", c, st)
+	}
+	for range 2 { // a second click
+		body := map[string]any{"room": st.Local, "text": "from the page", "to": []string{bea}, "key": "draft"}
+		if c := a.ui("POST", path+"send", body, nil); c != 200 {
+			t.Fatalf("send: %d", c)
+		}
+	}
+	var h localapi.Entries
+	if c := a.ui("GET", path+"history?limit=10&room="+st.Local, nil, &h); c != 200 || len(h.Entries) != 1 || h.Entries[0].From != st.Human {
+		t.Fatalf("history: %d %+v", c, h)
+	}
+	call[localapi.PermissionsResp](b, "allow/stop", localapi.IDReq{ID: given.ID})
+	if c := a.ui("GET", path+"history?limit=10&room="+st.Local, nil, nil); c < 400 {
+		t.Fatalf("after the stop: %d", c)
+	}
+	if o := other(); o.State == remote.StateReady {
+		t.Fatalf("after the stop: %+v", o)
+	}
+}

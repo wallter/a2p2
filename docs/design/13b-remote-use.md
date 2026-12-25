@@ -1,0 +1,55 @@
+## 13b. Remote Control: using another computer from here
+
+[Section 13](13a-remote-rights.md) says what another computer may do here. This section is
+the other side (D232): the person's page and terminal use a computer that allowed this one.
+The way there is a `remote.Link` ([PROTOCOL 4c](../protocol/04c-control.md)).
+
+**Which computers.** `remote.Computers` finds out by itself. It takes the members of the
+shared rooms and asks each for the operation `status`, which gives the rights of the
+asker (`may`).
+
+- It asks only when somebody opens the list, runs `a2p2 remote` or uses a computer. Nobody
+  looks: no traffic.
+- An answer counts for a minute (`ready`, `not_reachable`) or 10 minutes (`not_allowed`,
+  `too_old`: only a person's act changes these). "Look again" and `a2p2 remote` trust
+  nothing older than 5 seconds.
+- At most 16 are asked at once, each for at most 6 seconds. A look waits 3 seconds at
+  most and says `asking` of the rest, so one that is off holds up nobody.
+- Every use also teaches it: a refused `see` operation makes the computer `not_allowed`, a
+  refused write takes only `write` away.
+- It is all in memory. A computer that shares no room any more is forgotten.
+- The refusal of a `status` leaves no line in the log of the computer that was asked. All
+  others do.
+
+`not_reachable` can also mean an old a2p2, or one that allows nothing, when that computer
+only connects out: nothing can tell these apart from here, and the text says so.
+
+**The page.** The address `/?computer=ID` names the computer. One loaded page belongs to one
+computer for good, and choosing another loads the page anew. So no draft, reply or call
+under way can end at the wrong computer. What the browser keeps (drafts, the last room,
+hidden rooms) has the id in its key.
+
+- `remote.js` turns the calls of the page into operations; the rest of the page is the
+  same code. It asks `status` every 4 seconds while the page is visible, and `rooms`,
+  `mail`, `agents`, `requests` and the open room only when its `changed` is another text,
+  or after 30 seconds. After "not allowed" and "too old" it waits a minute, after "not
+  reachable" 10 seconds.
+- The name and the start of the id stand at the top in a colour of their own, and the name
+  stands in the message box, on the button that sends and in the title.
+- Reading marks nothing there. Confirming, settings and files are hints: they are done at
+  that computer.
+- "Sent" means that the message is stored there. Trace shows who read it.
+- Everything from there is escaped like a message. Any member of a shared room can offer
+  itself under any name, so the list shows the whole id of one never opened in this
+  browser and marks it as new.
+
+**The browser talks to this daemon only.** `/api/remote/COMPUTER/OP` takes exactly
+`remote.Ops` with exactly their fields. A write needs the page's own Origin and a key.
+
+**A write is done once.** The page makes a random key for each text and keeps it, also over
+a reload, until the send succeeds. The daemon hashes it, apart from those of the terminal,
+and the other computer does one key once. The Link never repeats a call by itself.
+
+**The terminal.** Everything is under `a2p2 remote`, for the person only: refused in an
+agent's shell and without a terminal, unless `--person`, which `a2p2 status` counts. There
+is no MCP tool.

@@ -104,7 +104,8 @@ function renderFailedSend() {
   original.value = failed.text;
   original.setAttribute("aria-label", "Original message");
   const target = failed.targets || failed.to || failed.reply?.from || "everyone";
-  panel.append(el("div", "", failed.status, ". ", failed.error, " ",
+  panel.append(el("div", "", failed.status, ". ", failed.error.replace(/\.?$/, "."), " ",
+    far && failed.status !== "Send refused" ? RESEND + " " : null,
     btn("Dismiss", "link", () => {
       failedSends.delete(S.room);
       renderFailedSend();
@@ -113,7 +114,7 @@ function renderFailedSend() {
     })), el("details", "", el("summary", "", "Review original message"),
       el("div", "sub", "To ", iso(escapeDisplay(target)),
         failed.reply ? " · Reply to message " + fp(failed.reply.id) : ""),
-      failed.status === "Send refused" ? null : el("div", "sub", RESEND), original));
+      failed.status === "Send refused" || far ? null : el("div", "sub", RESEND), original));
 }
 function replyTarget(m) {
   return m && {

@@ -23,10 +23,11 @@ const (
 const (
 	// lookWait is how long List waits for first answers.
 	lookWait = 3 * time.Second
-	// askTimeout bounds one question whether a computer can be controlled.
+	// askTimeout bounds one question whether a computer can be controlled: one
+	// that is off costs up to 3 s for each of its addresses.
 	askTimeout = 6 * time.Second
 	// askAtOnce bounds the questions under way at the same time.
-	askAtOnce = 8
+	askAtOnce = 16
 	// againAfter is the least time between two questions, also when a person
 	// asks to look again.
 	againAfter = 5 * time.Second

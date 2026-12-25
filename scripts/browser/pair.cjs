@@ -1,16 +1,6 @@
 // Two daemons pair over loopback; the person approves the joining machine here.
 const assert = require("node:assert/strict");
-const { createServer } = require("node:net");
-const { machine, fits, reachable, shot, until } = require("./lib.cjs");
-
-// A free loopback address for the listener.
-async function loopback() {
-  const server = createServer();
-  await new Promise((ok, fail) => { server.once("error", fail); server.listen(0, "127.0.0.1", ok); });
-  const address = "127.0.0.1:" + server.address().port;
-  await new Promise(done => server.close(done));
-  return address;
-}
+const { machine, fits, reachable, shot, until, loopback } = require("./lib.cjs");
 
 // The wide window admits a member without history, the narrow one an admin with it.
 module.exports = async function pair(s) {

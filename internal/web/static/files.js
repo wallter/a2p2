@@ -2,7 +2,7 @@
 // The files of a message, and saving one of them.
 
 const FILE_STATES = {
-  here: "on " + HERE, not_fetched: "not fetched yet", partial: "partially received",
+  here: there("on this machine"), not_fetched: "not fetched yet", partial: "partially received",
   coming: "waiting for a copy", unavailable: "no copy available",
 };
 const FETCH_STATES = {

@@ -2,24 +2,31 @@
 // Which computer this page is on: the line at the top and the list to choose from.
 
 const RIGHTS = (may) => (may || []).includes("write") ? "You can read and write there." : "You can read there, not write.";
-const usedKey = "a2p2.computers"; // set once another computer was opened in this browser
+// The computers opened in this browser. Any member of a shared room can offer
+// itself, under any name, so one never opened here is marked.
+const openedKey = "a2p2.computers", opened = new Set();
+try { for (const id of JSON.parse(recall(openedKey)) || []) opened.add(id); } catch {}
+
+// Short words beside a page that is filled; the whole sentence stands in the list.
+const TROUBLES = { not_reachable: "Not reachable.", not_allowed: "It no longer allows this computer.", too_old: "Its a2p2 is too old." };
 
 // The line at the top. Who never opened another computer does not see it.
 function renderWhere() {
   const t = farNow.trouble, line = $("where");
-  line.hidden = !!signedOut || !far && !recall(usedKey);
+  line.hidden = !!signedOut || !far && !opened.size;
   document.body.dataset.may = far && !farNow.may.includes("write") ? "see" : "write";
   $("see-only").hidden = document.body.dataset.may !== "see";
   $("where-back").hidden = !far;
-  $("where-retry").hidden = !t;
+  $("where-retry").hidden = $("where-choose").hidden = !t; // the sidebar has the list too
   const name = far ? farName() : S.st ? escapeDisplay(S.st.name || fp(S.st.node)) : "";
   const sig = JSON.stringify([name, t?.error.message, +t?.since, farNow.may]);
   if (sig === S.sigs.where) return;
   S.sigs.where = sig;
   $("where-name").replaceChildren(...(far ? ["You are on ", el("strong", "", iso(name)), farNow.name ? " " + fp(far) : ""]
     : ["This computer", ...(name ? [": ", iso(name)] : [])]));
-  $("where-state").textContent = !far ? "" : !t ? RIGHTS(farNow.may)
-    : t.error.message.replace(/\.?$/, ".") + " Since " + fmt(t.since) + ".";
+  $("where-state").textContent = !far ? "" : !t ? (document.body.dataset.may === "see" ? RIGHTS(farNow.may) : "")
+    : (S.st && TROUBLES[t.error.code] || t.error.message.replace(/\.?$/, ".")) + " Since " + fmt(t.since) + ".";
+  $("where-state").title = t ? t.error.message : "";
   updateCompose();
 }
 
@@ -28,7 +35,7 @@ async function chooseComputer(id) {
     $("computers-state").textContent = "A message is being sent. Wait a moment.";
     return;
   }
-  if (id) remember(usedKey, "1");
+  if (id) remember(openedKey, JSON.stringify([...opened.add(id)]));
   location.assign(location.pathname + (id ? "?computer=" + encodeURIComponent(id) : ""));
 }
 
@@ -70,8 +77,11 @@ function renderComputers(computers) {
 function computerRow(c) {
   const id = c ? c.id : "", name = c && (escapeDisplay(c.name || "") || fp(c.id));
   const since = c?.since && c.state === "not_reachable" ? " Since " + fmt(c.since) + "." : "";
+  const isNew = c?.state === "ready" && !opened.has(id) && id !== far;
   const row = el("li", "", el("div", "", el("strong", "", c ? iso(name) : "This computer"), c?.name ? el("span", "sub", " " + fp(c.id)) : null,
-    c ? el("div", "sub", c.state === "ready" ? RIGHTS(c.may) : c.state === "asking" ? "No answer yet." : c.why.replace(/\.?$/, ".") + since) : null));
+    isNew ? el("span", "mark", "new here") : null,
+    c ? el("div", "sub", c.state === "ready" ? RIGHTS(c.may) : c.state === "asking" ? "No answer yet." : c.why.replace(/\.?$/, ".") + since) : null,
+    isNew ? el("div", "sub path", "Is it yours? Its id: " + c.id) : null));
   if (id === far) row.append(el("span", "mark", "You are here"));
   else if (!c || c.state === "ready") {
     const open = btn("Open", "", () => chooseComputer(id));

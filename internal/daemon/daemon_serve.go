@@ -209,7 +209,7 @@ func (r *run) serve(parent context.Context, ready func()) (again bool, err error
 	}
 	start(func() { prune(ctx, m, r.home) })
 	start(func() { settleAllowed(ctx, surf, rooms) })
-	others := remote.NewComputers(ctx, m.ID, o.Link, surf.OtherComputers)
+	others := remote.NewComputers(ctx, m.ID, ctl, surf.OtherComputers)
 	r.cur.Store(&handlers{
 		ui: g.wrap(web.Handler(surf, r.sessions, others)),
 		api: g.wrap(localapi.Handler(surf, localapi.Info{

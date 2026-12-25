@@ -29,11 +29,7 @@ func allowRemote(c *cmd, req localapi.AllowRemoteReq) error {
 	})
 }
 
-// remoteCmd shows what other computers did here.
-func remoteCmd(c *cmd, args []string) error {
-	if err := c.fs.Parse(permute(c.fs, args)); err != nil || c.fs.NArg() != 1 || c.fs.Arg(0) != "log" {
-		return usagef("a2p2 remote log")
-	}
+func remoteLog(c *cmd) error {
 	var r localapi.RemoteLogResp
 	return c.call("remote/log", localapi.Empty{}, &r, func(out io.Writer) {
 		if len(r.Lines) == 0 {

@@ -154,27 +154,8 @@ func uiCmd(c *cmd, args []string) error {
 	case c.asSet():
 		return usagef("a2p2 ui gives the person's page; it takes no --as")
 	}
-	h, env := agentShell()
-	if !*c.person {
-		if h != "" {
-			return fmt.Errorf("a2p2 ui gives the page that acts as the person, and this shell belongs to an agent (%s is set). "+
-				"A person runs it in their own terminal, or adds --person, which status counts", env)
-		}
-		if !c.attended() {
-			return fmt.Errorf("%w: a2p2 ui gives the page that acts as the person, and so does the address it prints, "+
-				"so it needs a terminal (over SSH, ssh -t gives the command one). "+
-				"A script that must have it adds --person, which status counts", errNoTerminal)
-		}
-	}
-	cl, err := c.client()
-	if err != nil {
+	if err := c.onlyPerson("ui", "gives the page that acts as the person"); err != nil {
 		return err
-	}
-	if *c.person && (h != "" || !c.attended()) {
-		req := localapi.RegisterReq{Harness: "human", Label: "human", Unattended: "ui"}
-		if err := cl.Call(c.ctx, "register", req, &store.Agent{}); err != nil {
-			return err
-		}
 	}
 	var u localapi.UIResp
 	if err := c.call("ui", nil, &u, nil); err != nil {
@@ -182,6 +163,29 @@ func uiCmd(c *cmd, args []string) error {
 	}
 	remote := !*printOnly && getenv("SSH_CONNECTION") != ""
 	return showUI(c.stdout(), c.stderr(), u.URL, *printOnly || remote, remote, openURL)
+}
+
+// onlyPerson is the rule of a command that acts as the person and for no agent:
+// it runs in the person's own terminal, or with --person, which status counts.
+func (c *cmd) onlyPerson(command, does string) error {
+	h, env := agentShell()
+	alone := h != "" || !c.attended()
+	switch {
+	case *c.person && alone:
+		cl, err := c.client()
+		if err != nil {
+			return err
+		}
+		req := localapi.RegisterReq{Harness: "human", Label: "human", Unattended: command}
+		return cl.Call(c.ctx, "register", req, &store.Agent{})
+	case *c.person || !alone:
+		return nil
+	case h != "":
+		return fmt.Errorf("a2p2 %s %s, and this shell belongs to an agent (%s is set). "+
+			"A person runs it in their own terminal, or adds --person, which status counts", command, does, env)
+	}
+	return fmt.Errorf("%w: a2p2 %s %s, so it needs a terminal (over SSH, ssh -t gives the command one). "+
+		"A script that must have it adds --person, which status counts", errNoTerminal, command, does)
 }
 
 var openURL = openBrowser

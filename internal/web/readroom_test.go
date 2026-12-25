@@ -182,7 +182,7 @@ const source = app.slice(app.indexOf('const skipped'), app.indexOf('async functi
 const ac = new AbortController();
 let clearSession = false;
 const box = {
-  signedOut: '', token: 'tok', run: 'r1', verified: true,
+  far: '', signedOut: '', token: 'tok', run: 'r1', verified: true,
   $: () => ({}),
   sessionStorage: { removeItem: () => { clearSession = true; } },
   fetch: async (path, opt) => ({

@@ -21,7 +21,7 @@ const roomLabel = (id) => { const [l, idText] = roomParts(id); return "\u2068" +
 const roomNode = (id) => { const [l, idText] = roomParts(id); return [iso(l), idText]; };
 
 function machineName(node, roomId) {
-  if (S.st && node === S.st.node) return HERE;
+  if (S.st && node === S.st.node) return there("this machine");
   const r = rooms().find((r) => r.id === roomId);
   const m = ((r && r.members) || []).find((m) => m.node === node);
   return m && m.name ? escapeDisplay(m.name) + " " + fp(node) : "machine " + fp(node);
@@ -155,7 +155,7 @@ function renderHead() {
   }
   $("roomhead").replaceChildren(...(r ? [...roomNode(r.id), S.waiting ? " (fetching " + S.waiting + " more)" : ""] : []));
   const count = r && (r.members || []).length;
-  $("scope").textContent = !r ? "" : r.id === S.st.local ? (far ? "That" : "This") + " machine only" : plural(count, "machine");
+  $("scope").textContent = !r ? "" : r.id === S.st.local ? there("This machine only") : plural(count, "machine");
   const note = $("roomnote");
   note.hidden = !(r && r.may_be_removed);
   if (note.textContent !== REMOVED) note.textContent = REMOVED;

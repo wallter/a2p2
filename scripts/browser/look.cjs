@@ -1,23 +1,9 @@
 // What a first look shows: every section filled, at this width, light and dark.
 const assert = require("node:assert/strict");
-const { mkdirSync, writeFileSync } = require("node:fs");
-const { join } = require("node:path");
-const { fits, reachable, shot, focused, until } = require("./lib.cjs");
+const { fits, reachable, shot, focused, until, openSessions } = require("./lib.cjs");
 
 const LONG = "Release notes\n\n" + "A paragraph of the plan.\n\n".repeat(20) +
   "```text\n" + "prefix ".repeat(40) + "target phrase\n```";
-
-// A stand-in for Claude Code with two open sessions, where its installer puts it.
-function openSessions(home) {
-  const at = { kind: "interactive", startedAt: Date.now() - 7200e3 };
-  const list = [
-    { ...at, sessionId: "1", name: "fix-login", cwd: "/home/someone/projects/" + "a-long-folder-name/".repeat(5), status: "waiting", waitingFor: "permission prompt" },
-    { ...at, sessionId: "2", name: "a-session-name-without-any-place-to-break-".repeat(3), cwd: "/srv/app", status: "busy" },
-  ];
-  mkdirSync(join(home, ".claude"));
-  mkdirSync(join(home, ".local/bin"), { recursive: true });
-  writeFileSync(join(home, ".local/bin/claude"), `#!/bin/sh\ncat <<'END'\n${JSON.stringify(list)}\nEND\n`, { mode: 0o700 });
-}
 
 module.exports = async function look(s) {
   const { page, host, ui, size } = s;

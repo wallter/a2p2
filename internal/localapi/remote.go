@@ -199,7 +199,7 @@ func remoteHistory(s *node.Surface) func(context.Context, HistoryReq, remote.Ask
 // restart.
 func remoteSend(ctx context.Context, s *node.Surface, r incomingSend, key string) (remote.Done, error) {
 	sum := sha512.Sum384([]byte(key))
-	r.Agent, r.ClientRef = s.HumanID(), sendOption{value: "remote:" + hex.EncodeToString(sum[:]), present: true}
+	r.Agent, r.Names, r.ClientRef = s.HumanID(), true, sendOption{value: "remote:" + hex.EncodeToString(sum[:]), present: true}
 	sent, err := send(ctx, s, r)
 	if err != nil {
 		return remote.Done{}, err

@@ -40,12 +40,13 @@ function tracked(p) {
   }).finally(() => { inflight--; });
 }
 
+// The page of another computer in the scenario "remote".
 // A narrow window in the scenario "narrow", else a wide one.
 const narrow = scenario === "narrow";
 const win = {
   innerHeight: 800,
   document,
-  location: { hash: "#" + encodeURIComponent(token), pathname: "/", search: "", reload() { this.reloaded = true; } },
+  location: { hash: "#" + encodeURIComponent(token), pathname: "/", search: scenario === "remote" ? "?computer=" + "b".repeat(64) : "", assign(to) { this.assigned = to; }, reload() { this.reloaded = true; } },
   history: { replaceState() {} },
   // The tab's storage starts empty, as a new tab's does.
   sessionStorage: { getItem: (k) => (stored.has(k) ? stored.get(k) : null), setItem: (k, v) => stored.set(k, String(v)), removeItem: (k) => stored.delete(k) },
@@ -54,7 +55,7 @@ const win = {
   // the script's own polling is not started; the scenario calls refresh, or runs what was registered
   listeners: {}, addEventListener: (ev, fn) => { win.listeners[ev] = fn; },
   setInterval: (fn, ms) => { intervals.push({ fn, ms }); return 0; },
-  setTimeout, clearTimeout, AbortController, console, Date, JSON, Promise, Set, Map, Math, URL,
+  setTimeout, clearTimeout, AbortController, console, Date, JSON, Promise, Set, Map, Math, URL, URLSearchParams, Uint8Array, crypto,
   Error, String, Number, Array, Object, RegExp, Boolean, isNaN, parseInt,
   encodeURIComponent, decodeURIComponent,
 };

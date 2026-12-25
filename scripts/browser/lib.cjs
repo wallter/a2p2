@@ -3,6 +3,7 @@
 const assert = require("node:assert/strict");
 const { execFile, execFileSync } = require("node:child_process");
 const { mkdirSync, mkdtempSync, rmSync, writeFileSync } = require("node:fs");
+const { createServer } = require("node:net");
 const { resolve, join } = require("node:path");
 const { promisify } = require("node:util");
 
@@ -154,4 +155,25 @@ async function hold(page, pattern) {
   return { sent: page.waitForRequest(pattern), release };
 }
 
-module.exports = { WIDTHS, machine, session, until, focused, reachable, fits, shot, hold };
+// A stand-in for Claude Code with two open sessions, where its installer puts it.
+function openSessions(home) {
+  const at = { kind: "interactive", startedAt: Date.now() - 7200e3 };
+  const list = [
+    { ...at, sessionId: "1", name: "fix-login", cwd: "/home/someone/projects/" + "a-long-folder-name/".repeat(5), status: "waiting", waitingFor: "permission prompt" },
+    { ...at, sessionId: "2", name: "a-session-name-without-any-place-to-break-".repeat(3), cwd: "/srv/app", status: "busy" },
+  ];
+  mkdirSync(join(home, ".claude"));
+  mkdirSync(join(home, ".local/bin"), { recursive: true });
+  writeFileSync(join(home, ".local/bin/claude"), `#!/bin/sh\ncat <<'END'\n${JSON.stringify(list)}\nEND\n`, { mode: 0o700 });
+}
+
+// A free loopback address for the listener.
+async function loopback() {
+  const server = createServer();
+  await new Promise((ok, fail) => { server.once("error", fail); server.listen(0, "127.0.0.1", ok); });
+  const address = "127.0.0.1:" + server.address().port;
+  await new Promise(done => server.close(done));
+  return address;
+}
+
+module.exports = { WIDTHS, machine, session, until, focused, reachable, fits, shot, hold, openSessions, loopback };

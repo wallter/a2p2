@@ -44,7 +44,7 @@ func TestThePageMarksAnotherMachinesPersonThisMachineAndEdits(t *testing.T) {
 		in = append(in, c.e)
 	}
 	arg, _ := json.Marshal(in)
-	script := "const escapeDisplay = String;\n" + string(fn) + "\nprocess.stdout.write(JSON.stringify(JSON.parse(process.argv[1]).flatMap(m => [authorMarks(m), authorMarks(m, false)])));"
+	script := "const escapeDisplay = String, there = String;\n" + string(fn) + "\nprocess.stdout.write(JSON.stringify(JSON.parse(process.argv[1]).flatMap(m => [authorMarks(m), authorMarks(m, false)])));"
 	out, err := exec.Command(needNode(t), "-e", script, string(arg)).Output()
 	if err != nil {
 		t.Fatalf("node: %v\n%s", err, out)

@@ -31,13 +31,13 @@ function renderSessions({sessions, notes}) {
   S.sigs.sessions = sig;
   $("sessions").replaceChildren(...sessions.map(s => el("li", "",
     el("div", "", el("strong", "", iso(escapeDisplay(s.name || "no name"))), " ",
-      el("span", s.state.startsWith("waiting") ? "waits" : "sub", s.state)),
+      el("span", s.state.startsWith("waiting") ? "waits" : "sub", escapeDisplay(s.state))),
     s.doing ? el("div", "sub", escapeDisplay(s.doing)) : null,
-    el("div", "sub", [s.harness, s.model && escapeDisplay(s.model), s.started && "started " + ago(s.started)].filter(Boolean).join(" · ")),
+    el("div", "sub", [escapeDisplay(s.harness), s.model && escapeDisplay(s.model), s.started && "started " + ago(s.started)].filter(Boolean).join(" · ")),
     s.folder ? el("div", "sub path", escapeDisplay(s.folder)) : null,
     s.can_write ? btn("Write to " + escapeDisplay(s.agent), "link writes", () => writeToSession(s.agent))
       : el("div", "sub", "Cannot be written to: " + escapeDisplay(s.why_not || "")))));
-  $("sessions-notes").replaceChildren(...(notes || []).map(n => el("p", "", n.harness + ": " + n.text)));
+  $("sessions-notes").replaceChildren(...(notes || []).map(n => el("p", "", escapeDisplay(n.harness + ": " + n.text))));
 }
 
 // writeToSession opens the room that every agent of the computer is in, with the

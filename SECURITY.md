@@ -270,6 +270,8 @@ write as you. No computer has this right because it shares a room.
   more or longer rights. It cannot pass a request on to a third computer.
 - The right is checked for each request. `a2p2 allow stop`, its date and leaving the last
   shared room end it. The other computer keeps what it read.
+- Any member of a shared room can offer itself as a computer to use, under any name, and show
+  what it likes. The page marks one that is new and shows its id: compare it before you write.
 - `a2p2 remote log` lists each write, and reads once a day. A message's record does not say
   that it was written from elsewhere.
 - Who can change `config.json` can give the same right, as they can run a2p2 as you. A

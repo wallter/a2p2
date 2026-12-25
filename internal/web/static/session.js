@@ -17,7 +17,7 @@ addEventListener("hashchange", () => { if (location.hash.startsWith("#c=")) loca
 history.replaceState(null, "", location.pathname + location.search);
 
 const skipped = Symbol("view changed");
-const api = (...call) => far ? farApi(...call) : localApi(...call);
+function api(...call) { return far ? farApi(...call) : localApi(...call); }
 async function localApi(path, body, stillCurrent, signal) {
   if (signedOut) throw new Error(signedOut);
   const isState = path === "/api/state" || path.startsWith("/api/state?");
