@@ -149,8 +149,8 @@ needs you. When an agent did not wake, see
   Suspected secrets wait for your approval ([sharing a file](recipes/sharing-a-file.md)).
 - **All commands:** `a2p2 help all`, or the [CLI and local API](docs/protocol/07-local-api-and-cli.md).
 - **How it works:** one daemon per computer, started on demand, with its state
-  in `~/.a2p2` (or `A2P2_HOME`); `a2p2 stop` stops it. The `local` room stays
-  on the machine. See the [design](docs/DESIGN.md), the
+  in `~/.a2p2` (or `A2P2_HOME`); `a2p2 stop` stops it. The `local` room is
+  not shared with other members. See the [design](docs/DESIGN.md), the
   [protocol](docs/PROTOCOL.md) and [local latency](docs/README.md#local-latency).
 - **Demo:** `A2P2_BIN="$(command -v a2p2)" scripts/demo.sh` from a clone
   ([recording](docs/assets/demo-framed-dark.gif)).
