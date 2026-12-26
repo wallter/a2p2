@@ -108,6 +108,10 @@ func openWith(path, syncMode string, snapshot snapshotFunc) (*Store, error) {
 	s := &Store{db: db, wal: path + "-wal", root: filepath.Dir(path)}
 	if err := s.migrate(); err != nil {
 		db.Close()
+		var f *Fault
+		if errors.As(s.fault(err), &f) {
+			return nil, fmt.Errorf("%s. %s (%w)", f.What(), f.Do(), err)
+		}
 		return nil, fmt.Errorf("migrate %s: %w", path, err)
 	}
 	for q, st := range map[string]**sql.Stmt{sqlRoomStreams: &s.roomStreams, sendDecisions: &s.sendDecisions, allSendDecisions: &s.allSendDecisions} {

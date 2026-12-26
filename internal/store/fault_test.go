@@ -7,6 +7,7 @@ import (
 	"errors"
 	"log/slog"
 	"os"
+	"path/filepath"
 	"strings"
 	"syscall"
 	"testing"
@@ -71,5 +72,17 @@ func TestAFullDiskMetByAFileOfTheHomeIsAFault(t *testing.T) {
 	}
 	if err := s.FileFault(os.ErrNotExist); errors.As(err, new(*Fault)) {
 		t.Fatalf("a missing file is %v", err)
+	}
+}
+
+func TestADatabaseThatIsDamagedIsToldAtOpenWithWhatToDo(t *testing.T) {
+	t.Parallel()
+	path := filepath.Join(t.TempDir(), "a2p2.db")
+	if err := os.WriteFile(path, bytes.Repeat([]byte("no database "), 100), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	_, err := Open(path)
+	if err == nil || !strings.HasPrefix(err.Error(), "the database in "+filepath.Dir(path)+" is damaged. Run a2p2 stop, keep a copy") {
+		t.Fatalf("%v", err)
 	}
 }
