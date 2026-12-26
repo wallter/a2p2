@@ -27,26 +27,38 @@ history.replaceState(null, "", location.pathname + location.search);
 
 let renewing = null; // the new session that is under way
 const skipped = Symbol("view changed");
+// The daemon answers or gives up before: after 10 s, and for another computer after
+// 30 s, but for the status that the page asks first (AskLimit in limits.go).
+const CALL_WAIT = 15000, FAR_WAIT = 35000;
+const asksFar = (path) => path.startsWith("/api/remote/");
+const waitFor = (path) => asksFar(path) && !isStatus(path) ? FAR_WAIT : CALL_WAIT;
+const isStatus = (path) => asksFar(path) && path.endsWith("/status");
+const silent = () => Object.assign(new Error("a2p2 is not answering"), { offline: true });
 function api(...call) { return far ? farApi(...call) : localApi(...call); }
 async function localApi(path, body, stillCurrent, signal, renewed) {
   if (signedOut) throw new Error(signedOut);
   const isState = path === "/api/state" || path.startsWith("/api/state?");
-  if (!isState) await checkRun(body !== undefined, signal);
+  // Any good answer proves which run answers: what the page asks first needs no check before it.
+  const first = isState || isStatus(path);
+  if (!first) await checkRun(body !== undefined, signal);
   if (signal?.aborted) throw signal.reason || new Error("aborted");
   if (stillCurrent && !stillCurrent()) return skipped;
   const opt = { headers: { Authorization: "Bearer " + token } };
-  if (signal) opt.signal = signal;
+  const late = AbortSignal.timeout(waitFor(path));
+  opt.signal = signal ? AbortSignal.any([signal, late]) : late;
   if (body !== undefined) {
     opt.method = "POST";
     opt.headers["Content-Type"] = "application/json";
     opt.body = JSON.stringify(body);
   }
+  let known = false;
   try {
-    const r = await fetch(path, opt).catch((e) => {
-      throw signal?.aborted ? e : Object.assign(new Error("a2p2 is not answering"), { offline: true });
-    });
+    const r = await fetch(path, opt).catch((e) => { throw signal?.aborted ? e : silent(); });
     let j = null;
-    try { j = await r.json(); } catch (e) { if (signal?.aborted) throw e; }
+    try { j = await r.json(); } catch (e) {
+      if (signal?.aborted) throw e;
+      if (late.aborted) throw silent();
+    }
     if (signal?.aborted) throw signal.reason || new Error("aborted");
     if (r.status === 401 && door && !renewed) {
       if (opt.headers.Authorization === "Bearer " + token) await (renewing ||= trade().finally(() => { renewing = null; }));
@@ -54,6 +66,7 @@ async function localApi(path, body, stillCurrent, signal, renewed) {
     }
     if (r.status === 401) { showAuthFail(SIGNED_OUT); throw new Error("unauthorized"); }
     if (!fromRun(r)) throw new Error(signedOut || "request failed (" + r.status + ")");
+    known = true;
     if (!r.ok) throw Object.assign(new Error((j && j.error) || "request failed (" + r.status + ")"), { status: r.status, code: j?.code });
 
     if (path.endsWith("/send") && (!j || !body?.room || j.room !== body.room ||
@@ -64,11 +77,11 @@ async function localApi(path, body, stillCurrent, signal, renewed) {
       showAuthFail(OTHER_RUN);
       throw new Error(signedOut);
     }
-    if (isState) verified = true;
+    if (first) verified = true;
     return j;
   } catch (e) {
     if (signal?.aborted) throw e;
-    if (isState) verified = false;
+    if (first) verified = known && isStatus(path);
     throw e;
   }
 }
@@ -115,7 +128,7 @@ function showAuthFail(why) {
   if (door) location.replace("/"); // it shows the sign-in, or the page anew
 }
 
-const askSession = (body) => fetch("/api/session", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+const askSession = (body) => fetch("/api/session", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), signal: AbortSignal.timeout(CALL_WAIT) });
 
 // A phone is often without a connection for a moment: only a plain no ends its session.
 async function doorSession() {

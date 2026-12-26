@@ -9,13 +9,6 @@ import (
 	"github.com/wallter/a2p2/internal/core"
 )
 
-func (s *Store) LatestExpiredCreation(ctx context.Context, now time.Time) (int64, error) {
-	var created int64
-	err := s.db.QueryRowContext(ctx, `SELECT COALESCE(MAX(created), 0) FROM records
-		WHERE reason IN ('live', 'missing') AND created <= ?`, ms(now.Add(-Retention))).Scan(&created)
-	return created, err
-}
-
 // RoomActivity uses one records_reading index lookup per held room.
 func (s *Store) RoomActivity(ctx context.Context) (map[string]int64, error) {
 	rows, err := s.db.QueryContext(ctx, `SELECT id, COALESCE(

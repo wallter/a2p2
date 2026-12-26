@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/wallter/a2p2/internal/node"
+	"github.com/wallter/a2p2/internal/remote"
 )
 
 // visit asks the open door for its page as a visitor of origin.
@@ -130,7 +131,7 @@ func TestAVisitorThatStopsReadingHoldsNoCallForLong(t *testing.T) {
 		ln, err := net.Listen("tcp", "127.0.0.1:0")
 		return smallBuffers{ln}, err
 	}
-	e.far.result = json.RawMessage(`"` + strings.Repeat("x", 1<<20-100) + `"`)
+	e.far.result = json.RawMessage(`"` + strings.Repeat("x", remote.MaxResult-100) + `"`)
 	set, _ := node.CheckDoor(origin, owner)
 	if err := e.d.Set(t.Context(), set); err != nil {
 		t.Fatal(err)

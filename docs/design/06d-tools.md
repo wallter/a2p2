@@ -291,6 +291,9 @@ draws text](07-trust-changes.md) are described elsewhere. The script files are i
 **Needs you** (`questions.js`, `requests.js`). First the alerts, then "Questions", then
 "Requests".
 
+- The page draws every alert it is given, with its text, and knows no kinds. The daemon
+  leaves out those that have a card of their own: requests, questions and permissions
+  (`Surface.PageAlerts`).
 - A question is a message to the person, or room-wide with choices, that has choices or
   is no reply (`node.Asks`). It stays until the person replies or marks it handled,
   which approves nothing. A reply with no choices is listed under "For you", closed at
@@ -385,9 +388,22 @@ questions and replies of all.
   while no write has changed the person's inbox version, no room has woken, no text in
   it has expired, and it is under 15 seconds old. Version and wake are read before the
   walk, so a change during it ends it.
-- The history version combines the store's inbox counter with the latest creation time
-  of records past retention, so that expiry by the clock shows before pruning. The page
-  reads history again only when that changed. A history read records shown text.
+- Each room has a version (`room_versions`), and the page reads the open room's history
+  again only when that moved. A message, an edit, a withdrawal or a handled report moves
+  the version of its room. What an agent read or was shown moves none. A change that
+  names no room (names, members, files, an ended text) moves all: a store transaction
+  says so if it touches less (`changesOnly`). The version is counted in memory, with the
+  latest creation time of the room's records past retention, so that expiry by the clock
+  shows before pruning. A history read records shown text.
+- The plain files are compressed once and kept by the browser, which asks each time
+  whether they are still the same (`static.go`). `/` and every answer of `/api` are not
+  kept. Answers of `/api` are not compressed: one can hold what a stranger wrote, quoted
+  by an agent, beside private text, and its size would tell of both to who can watch the
+  line.
+
+**A line that is dead.** Every call of the page has a limit, 15 seconds here, after which
+the page says "a2p2 is not answering. Retrying." and asks again. A write that ends this
+way is "Send unconfirmed", as after any lost answer.
 
 **Errors.** When a request fails for a reason that is not the person's to correct, the
 daemon log gets one line with the route and the error, never the query, a header or a

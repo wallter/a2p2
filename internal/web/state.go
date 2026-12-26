@@ -23,7 +23,7 @@ func (sv *server) state(r *http.Request) (any, error) {
 		return nil, err
 	}
 	questions := in.Questions
-	page, err := sv.s.PageStatus(ctx, questions)
+	page, err := sv.s.PageStatus(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -40,7 +40,7 @@ func (sv *server) state(r *http.Request) (any, error) {
 	// from several places, so it takes the window from here.
 	out["idle_after_s"] = int(node.IdleAfter / time.Second)
 	out["room_activity"], out["human_mentions"] = page.RoomActivity, in.Mentions
-	out["history_version"] = page.HistoryVersion
+	out["room_versions"] = page.RoomVersions
 	out["unread"], out["unread_counts"] = localapi.EntriesOf(in.Entries), in.Counts
 	out["alerts"], out["requests"] = localapi.AlertsOf(page.Alerts), localapi.RequestsOf(page.Requests)
 

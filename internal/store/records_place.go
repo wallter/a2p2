@@ -15,6 +15,7 @@ func (s *Store) PutRecord(ctx context.Context, r *core.VerifiedRecord, o PutOpts
 	}
 	var out Outcome
 	err := s.tx(ctx, func(tx *sql.Tx) (err error) {
+		changesOnly(tx, r.Fields().Room)
 		out, err = place(tx, r, o)
 		return err
 	})
@@ -31,7 +32,8 @@ func (s *Store) Write(ctx context.Context, now time.Time, build func(*Reader) (*
 		if r, err = build(&Reader{tx: tx}); err != nil {
 			return err
 		}
-		_, err = placeLocal(tx, r, now)
+		f, err := placeLocal(tx, r, now)
+		changesOnly(tx, f.Room)
 		return err
 	})
 	if err != nil {

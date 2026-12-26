@@ -217,14 +217,14 @@ func (e *env) agent(t testing.TB, label string) string {
 }
 
 type pageState struct {
-	HistoryVersion string             `json:"history_version"`
-	Counts         map[string]int     `json:"unread_counts"`
-	Questions      []localapi.Entry   `json:"questions"`
-	Replies        []localapi.Entry   `json:"replies"`
-	Status         localapi.Status    `json:"status"`
-	Unread         []localapi.Entry   `json:"unread"`
-	Alerts         []localapi.Alert   `json:"alerts"`
-	Requests       []localapi.Request `json:"requests"`
+	RoomVersions map[string]string  `json:"room_versions"`
+	Counts       map[string]int     `json:"unread_counts"`
+	Questions    []localapi.Entry   `json:"questions"`
+	Replies      []localapi.Entry   `json:"replies"`
+	Status       localapi.Status    `json:"status"`
+	Unread       []localapi.Entry   `json:"unread"`
+	Alerts       []localapi.Alert   `json:"alerts"`
+	Requests     []localapi.Request `json:"requests"`
 }
 
 func (e *env) state(t *testing.T) pageState {

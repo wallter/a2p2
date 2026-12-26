@@ -27,7 +27,7 @@ async function peekTitle() {
 function renderNeeds() {
   renderTitle(waitingForPerson(S));
   const qs = S.questions;
-  const alerts = S.alerts.filter((a) => a.kind === "fork" || a.kind === "missing");
+  const alerts = S.alerts;
   const sig = JSON.stringify([
     S.requests, [...S.risky], alerts.map((a) => [a.id, roomLabel(a.room), a.text, a.since]),
     qs.map((m) => [m.key, m.version, roomLabel(m.room)]), S.outcome, S.prompts.map((p) => p.id),
@@ -45,7 +45,10 @@ function renderNeeds() {
   if ($("outcome").textContent !== S.outcome) $("outcome").textContent = S.outcome;
   const al = $("alerts");
   al.replaceChildren();
-  for (const a of alerts) al.append(el("div", "warnline", a.kind + " in ", ...roomNode(a.room), ": " + escapeDisplay(a.text) + (a.since ? " (since " + fmt(a.since) + ")" : "")));
+  for (const a of alerts) {
+    const text = there(onPhone(escapeDisplay(a.text))), inText = !a.room || text.includes(roomParts(a.room)[0]);
+    al.append(el("div", "warnline", ...(inText ? [] : ["In ", ...roomNode(a.room), ": "]), text + (a.since ? " (since " + fmt(a.since) + ")" : "")));
+  }
   $("questions-title").hidden = !qs.length;
   $("questions-title").textContent = "Questions (" + qs.length + ")";
   $("questions-note").hidden = !qs.length;

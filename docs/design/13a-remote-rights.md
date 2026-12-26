@@ -57,7 +57,7 @@ gives, extends or shows a grant. `Serve` has no way to a third computer.
 - **A write is done once.** Its key and the asking computer's id make the `client_ref` of
   the send ([6d](06d-tools.md)), so a repeated one gets the first result for 30 days, also
   after a restart. The same key with another text is refused.
-- **Limits.** Arguments 64 KiB, a result 1 MiB, 10 seconds. `history`, `search` and
+- **Limits.** Arguments 64 KiB, a result 1 MiB less the envelope, 10 seconds. `history`, `search` and
   `thread` stop at 256 KiB of messages and say `more`; the next page is asked with
   `before` or `after`.
 

@@ -262,7 +262,7 @@ func TestACallThatWaitsEndsWithThePermission(t *testing.T) {
 	if _, err := e.s.StopGrants(t.Context(), g.ID); err != nil {
 		t.Fatal(err)
 	}
-	if c := <-got; c != 401 || time.Since(began) > callTimeout/2 {
+	if c := <-got; c != 401 || time.Since(began) > remote.Timeout/2 {
 		t.Errorf("%d after %v", c, time.Since(began))
 	}
 }

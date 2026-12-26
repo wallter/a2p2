@@ -9,7 +9,7 @@ module.exports = ({ win, ctx, $, inPage, preferences }) => async () => {
   const status = { node: "a".repeat(64), local: room, human: "human@a", rooms: [{ id: room, label: "alpha" }, { id: last, label: "beta" }], agents: [] };
   const questions = [{ id: "q1", key: "q1", version: "1", from: "alice@a", room, text: "Which one?" }];
   let sent = [];
-  ctx.api = async (path) => path.startsWith("/api/state") ? { status, history_version: 1, questions, sent } : { entries: [] };
+  ctx.api = async (path) => path.startsWith("/api/state") ? { status, room_versions: { [room]: 1, [last]: 1 }, questions, sent } : { entries: [] };
   inPage("signedOut = ''");
   await ctx.refresh(true);
   assert.equal(inPage("S.room"), last, "the page does not open the last room");

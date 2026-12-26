@@ -69,7 +69,7 @@ link gives the one that opens it no right.
 | Request, reply | 128 KiB, 1 MiB; more is `too_big` |
 | Calls answered at a time | 8 of one computer, 32 in all; 20 per s of one, burst 40. A caller has 6 on their way and lets the others wait |
 | Links held | one of each computer, 64 in all with those being opened; they count as inbound connections (4.6) |
-| To work out an answer | 20 s; a whole call 45 s |
+| To work out an answer | 10 s, cut off after 20 s in any case; a whole call 45 s. The page and the phone give a call 30 s, and a `status` 10 s |
 | Data on its way on one connection | 128 KiB, so that a big reply stands in front of nothing for long |
 | Ping of an idle link | every 30 s from the caller, closed without an answer in 5 s; the other side pings after 40 s of silence |
 | Opening a link again | after 1 s, doubling to 1 min while the other does not answer and to 10 min while it answers but takes no link; at once after a change of the network or of the permissions |

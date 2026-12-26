@@ -328,7 +328,7 @@ func TestPageScriptHistoryVersionAndReceipts(t *testing.T) {
 	version := func() string {
 		var state pageState
 		get("state", &state)
-		return state.HistoryVersion
+		return state.RoomVersions[room]
 	}
 	last := version()
 	if last == "" {

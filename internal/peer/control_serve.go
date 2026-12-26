@@ -80,9 +80,9 @@ func (c *Control) answer(w http.ResponseWriter, r *http.Request, from string) {
 	}
 	b, err := json.Marshal(reply)
 	if err != nil {
-		b, _ = json.Marshal(remote.Reply{Code: "failed", Error: "the answer could not be written"})
+		b, _ = json.Marshal(remote.Reply{Code: remote.CodeFailed, Error: "the answer could not be written"})
 	} else if len(b) > remote.MaxReply {
-		b, _ = json.Marshal(remote.Reply{Code: "too_big", Error: "the answer is too big; ask for less"})
+		b, _ = json.Marshal(remote.Reply{Code: remote.CodeTooBig, Error: "the answer is too big; ask for less"})
 	}
 	_, _ = w.Write(b)
 }
@@ -103,8 +103,8 @@ func readCall(w http.ResponseWriter, r *http.Request) (q remote.Request, refused
 }
 
 var (
-	tooBigRequest = remote.Reply{Code: "too_big", Error: "the request is too big"}
-	badCall       = remote.Reply{Code: "bad_request", Error: "not a request this a2p2 knows"}
+	tooBigRequest = remote.Reply{Code: remote.CodeTooBig, Error: "the request is too big"}
+	badCall       = remote.Reply{Code: remote.CodeBadRequest, Error: "not a request this a2p2 knows"}
 )
 
 func (c *Control) enter(from string) bool {

@@ -286,3 +286,45 @@ func TestWhatWaitsForThePersonIsSeenFromElsewhereAndStaysUnread(t *testing.T) {
 		t.Fatalf("%d questions are left", n)
 	}
 }
+
+func TestTheVersionOfARoomTellsWhenItsMessagesLookDifferent(t *testing.T) {
+	t.Parallel()
+	a, _ := newPair(t)
+	serve, bob := fromElsewhere(a), registerBob(t, a)
+	other := call[Room](t, a.c, "room/create", RoomReq{Room: "other"}).ID
+	versions := func() map[string]string {
+		t.Helper()
+		out, bad := ask[RemoteRooms](t, serve, elsewhere, "rooms", "", nil)
+		if bad != "" || len(out.Versions) != len(out.Rooms) {
+			t.Fatalf("%s %+v", bad, out)
+		}
+		return out.Versions
+	}
+	last, here := versions(), a.s.LocalRoom()
+	step := func(name string, moves bool, do func()) {
+		t.Helper()
+		do()
+		now := versions()
+		if (now[here] != last[here]) != moves {
+			t.Errorf("%s: from %s to %s", name, last[here], now[here])
+		}
+		last = now
+	}
+	var m SendResp
+	send := func(r SendReq) func() {
+		return func() { t.Helper(); r.Agent = bob; m = call[SendResp](t, a.c, "send", r) }
+	}
+	step("nothing", false, func() {})
+	step("a message", true, send(SendReq{Text: "may I?", To: []string{"human"}}))
+	first := m.ID
+	step("a message in another room", false, send(SendReq{Room: other, Text: "elsewhere"}))
+	step("an agent reads", false, func() { call[InboxResp](t, a.c, "inbox", InboxReq{Agent: bob}) })
+	step("the person reads", false, func() {
+		for _, e := range call[InboxResp](t, a.c, "inbox", InboxReq{Agent: a.human}).Entries {
+			call[SeenResp](t, a.c, "seen", SeenReq{Agent: a.human, Entries: []SeenEntry{{Key: e.Key, Version: e.Version}}})
+		}
+	})
+	step("handled", true, func() { call[AckResp](t, a.c, "ack", AckReq{Agent: a.human, ID: first}) })
+	step("an edit", true, send(SendReq{Replaces: first, Text: "may I now?"}))
+	step("a withdrawal", true, send(SendReq{Replaces: first}))
+}

@@ -146,8 +146,8 @@ func TestPageKeepsQuestionsBeyondTheUnreadLimit(t *testing.T) {
 	if len(st.Questions) != 1 || st.Questions[0].ID != q.ID {
 		t.Fatalf("questions %+v", st.Questions)
 	}
-	if len(st.Alerts) != 1 || st.Alerts[0].Kind != node.AlertQuestion || st.Alerts[0].ID != q.ID {
-		t.Fatalf("alerts %+v", st.Alerts)
+	if len(st.Alerts) != 0 {
+		t.Fatalf("the question has a card, and is an alert too: %+v", st.Alerts)
 	}
 	if e.seenOK(t, localapi.Entry{Key: hidden.ID, Version: hidden.ID}) {
 		t.Fatal("confirmed a message outside both lists")

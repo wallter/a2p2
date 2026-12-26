@@ -151,7 +151,7 @@ func TestConsoleSkipsWriterHistoryButKeepsTheLocalDirectory(t *testing.T) {
 	e.agent("quiet")
 	e.send(SendInput{Agent: alice, Text: "one"})
 	ctx := t.Context()
-	page, err := e.s.PageStatus(ctx, nil)
+	page, err := e.s.PageStatus(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}

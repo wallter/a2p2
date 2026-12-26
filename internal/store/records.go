@@ -134,6 +134,7 @@ func (s *Store) Seen(ctx context.Context, agent, room string, plan func(*Reader)
 			return nil
 		}
 		stateOf(tx).inboxLabel = agent
+		changesOnly(tx, noRoom)
 		at, err := newestRowid(tx)
 		if err != nil {
 			return err

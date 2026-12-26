@@ -88,7 +88,7 @@ module.exports = ({ base, spec, net, calls, posts, errors, inPage, idle, sleep, 
       return tracked(fetch(new URL(path, base), o).then(async r => {
         const h = new Headers(r.headers);
         h.delete("content-length");
-        return new Response(JSON.stringify({ ...await r.json(), history_version: "empty" }), { status: r.status, headers: h });
+        return new Response(JSON.stringify({ ...await r.json(), room_versions: { [new URL(path, base).searchParams.get("room")]: "empty" } }), { status: r.status, headers: h });
       }));
     }
     // The daemon's own answer, emptied: its headers (the run) are kept.

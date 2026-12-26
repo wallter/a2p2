@@ -41,7 +41,7 @@ func statusError(code int) error {
 func (c *Control) Call(ctx context.Context, computer string, q remote.Request) (remote.Reply, error) {
 	body, err := json.Marshal(q)
 	if err != nil {
-		return remote.Reply{Code: "bad_request", Error: err.Error()}, nil
+		return remote.Reply{Code: remote.CodeBadRequest, Error: err.Error()}, nil
 	}
 	if len(body) > remote.MaxRequest {
 		return tooBigRequest, nil
@@ -189,7 +189,7 @@ func (c *Control) dial(ctx context.Context, computer, proto string) (*tls.Conn, 
 func readReply(resp *http.Response) (remote.Reply, error) {
 	defer resp.Body.Close()
 	if resp.StatusCode == http.StatusForbidden {
-		return remote.Reply{Code: "not_allowed", Error: "the other computer shares no room with this one"}, nil
+		return remote.Reply{Code: remote.CodeNotAllowed, Error: "the other computer shares no room with this one"}, nil
 	}
 	if resp.StatusCode != http.StatusOK {
 		return remote.Reply{}, statusError(resp.StatusCode)

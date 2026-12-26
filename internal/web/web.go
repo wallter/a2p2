@@ -1,6 +1,7 @@
 // Package web serves the page for the person of this computer on a loopback
 // address: the plain files of static and the JSON routes under /api that they
-// call. web.go holds the routes and their guards, calls.go the calls of the local
+// call. web.go holds the routes and their guards, static.go the plain files,
+// limits.go the time limits, calls.go the calls of the local
 // API that the page may make, state.go what the page polls, actions.go what the
 // person does, remote.go the calls to other computers, download.go the files,
 // session.go the sign-in. Package door serves the same files to a phone, with
@@ -63,8 +64,8 @@ func (sv *server) handler() http.Handler {
 	mux.HandleFunc("POST /api/answer", sv.api(sv.answerPrompt))
 	mux.HandleFunc("GET /api/file", sv.raw(sv.file))
 	mux.HandleFunc("GET /api/remote", sv.api(sv.computers))
-	mux.HandleFunc("GET /api/remote/{computer}/{op}", sv.api(sv.elsewhere))
-	mux.HandleFunc("POST /api/remote/{computer}/{op}", sv.api(sv.elsewhere))
+	mux.HandleFunc("GET /api/remote/{computer}/{op}", sv.asking(sv.elsewhere))
+	mux.HandleFunc("POST /api/remote/{computer}/{op}", sv.asking(sv.elsewhere))
 	calls := localapi.Calls(sv.s, localapi.Info{})
 	for _, c := range pageCalls {
 		mux.HandleFunc(c.route, sv.api(sv.listed(c, calls[c.call])))
@@ -130,11 +131,19 @@ func JSONBody(w http.ResponseWriter, r *http.Request) bool {
 }
 
 func (sv *server) api(fn func(*http.Request) (any, error)) http.HandlerFunc {
+	return sv.within(func(*http.Request) time.Duration { return remote.Timeout }, fn)
+}
+
+func (sv *server) asking(fn func(*http.Request) (any, error)) http.HandlerFunc {
+	return sv.within(func(r *http.Request) time.Duration { return AskLimit(r.PathValue("op")) }, fn)
+}
+
+func (sv *server) within(limit func(*http.Request) time.Duration, fn func(*http.Request) (any, error)) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if !sv.allowed(w, r) {
 			return
 		}
-		ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
+		ctx, cancel := context.WithTimeout(r.Context(), limit(r))
 		defer cancel()
 		v, err := fn(r.WithContext(ctx))
 		if err != nil {

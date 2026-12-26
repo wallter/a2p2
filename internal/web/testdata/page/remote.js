@@ -6,7 +6,7 @@ module.exports = ({ ctx, document, $, inPage, stored, preferences, win }) => {
   async function run() {
     const assert = require("node:assert/strict");
     const id = "b".repeat(64), room = "r_1", asked = [];
-    let now = 1e12, fail = {}, may = ["see", "write"], changed = "1", prompts;
+    let now = 1e12, fail = {}, may = ["see", "write"], changed = "1", prompts, versions, alerts;
     inPage("Date").now = () => now;
     inPage(`signedOut = ""`);
     const entry = (n, more = {}) => ({ key: "k" + n, id: String(n).repeat(64), version: "v" + n, kind: "message", room, from: "bob@bbbbbbbb", from_node: id,
@@ -14,8 +14,8 @@ module.exports = ({ ctx, document, $, inPage, stored, preferences, win }) => {
     const answers = {
       status: () => ({ node: "of no weight", name: "at\u202ework", human: "human@bbbbbbbb", local: room, waiting: 1, changed, may, prompts }),
       prompts: () => ({ prompts: [{ id: "p1", hash: "h", harness: "claude", session: "s", name: "fix", folder: "/w", tool: "Bash", text: "make", whole: true, since: new Date(now).toISOString() }] }),
-      rooms: () => ({ rooms: [{ id: room, label: "local", members: [{ node: id }] }] }),
-      mail: () => ({ questions: [entry(7, { text: "which?", to: ["human@bbbbbbbb"], choices: ["left"] })], replies: [], activity: { [room]: now } }),
+      rooms: () => ({ rooms: [{ id: room, label: "local", members: [{ node: id }] }], versions }),
+      mail: () => ({ questions: [entry(7, { text: "which?", to: ["human@bbbbbbbb"], choices: ["left"] })], replies: [], activity: { [room]: now }, alerts }),
       agents: () => ({ agents: [{ id: "bob@bbbbbbbb", label: "bob", harness: "claude" }], idle_after_s: 600 }),
       requests: () => ({ requests: [{ id: "q_1", kind: "room", action: "admit", text: "Let it in?" }] }),
       history: (q) => q.before ? { entries: [entry(1)], more: false } : { entries: [entry(2)], more: true },
@@ -42,6 +42,21 @@ module.exports = ({ ctx, document, $, inPage, stored, preferences, win }) => {
     assert.equal(await poll(), "status", "asked for more although nothing changed");
     changed = "2";
     assert.equal(await poll(), "status rooms mail agents requests history history");
+    // It says which room changed: the open one is loaded again only when it is that one.
+    versions = { [room]: "s/1" };
+    changed = "3";
+    assert.equal(await poll(), "status rooms mail agents requests history history");
+    changed = "4";
+    alerts = [{ kind: "new kind", id: "", room: "", text: "this machine: the disk is full\u202e" }];
+    assert.equal(await poll(), "status rooms mail agents requests", "a change elsewhere loads the open room again");
+    assert.equal($("alerts").textContent, "that machine: the disk is full\\u{202e}");
+    versions = { [room]: "s/2" };
+    changed = "5";
+    assert.equal(await poll(), "status rooms mail agents requests history history");
+    // The sessions view asks through the same memory.
+    asked.length = 0;
+    await inPage("askComputer")(id, ["mail"]);
+    assert.equal(asked.join(" "), "status");
     assert.deepEqual([...(await inPage(`api("/api/thread?id=x")`)).entries].map((m) => m.text), ["text 3", "text 4"]);
     prompts = "run/1";
     assert.equal(await poll(), "status prompts");

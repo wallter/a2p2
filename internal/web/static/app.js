@@ -47,7 +47,8 @@ async function refresh(force) {
     syncUpdates(updatesHadFocus);
     syncPrompt();
     if (rid) {
-      if (S.shown !== rid || d.history_version == null || S.historyVersion !== d.history_version) {
+      const version = d.room_versions?.[rid];
+      if (S.shown !== rid || version == null || S.roomVersion !== version) {
         const h = await loadHistory(rid);
         if (gen !== S.gen || olderGen !== S.olderGen) { again = true; return; }
         const page = h.entries || [];
@@ -74,7 +75,7 @@ async function refresh(force) {
         S.older = older;
         S.boundary = page.length ? page[0].id : "";
         S.shown = rid;
-        S.historyVersion = d.history_version;
+        S.roomVersion = version;
       }
 
       const ord = unreadFor(rid);

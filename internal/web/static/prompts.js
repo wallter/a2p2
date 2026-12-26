@@ -6,7 +6,6 @@
 const PROMPT_REST = 700; // ms after the dialog opened, and for a key after the button was reached, in which nothing is allowed
 const openPrompts = (c) => c.id === far ? S.prompts : c.prompts;
 const promptOf = (s, c) => reachable(c) ? openPrompts(c).find((p) => p.harness === s.harness && p.session === s.id) : undefined;
-const promptPath = (c, op) => c.id ? "/api/remote/" + encodeURIComponent(c.id) + "/" + op : "/api/" + op;
 
 function promptCard(c, p) {
   const card = el("div", "qcard prompt",
@@ -83,7 +82,7 @@ async function answerPrompt(verdict) {
   s.state.textContent = "Answering…";
   let text = "", again = false;
   try {
-    const { outcome } = await localApi(promptPath(s.c, "answer"), { id: s.p.id, hash: s.p.hash, verdict });
+    const { outcome } = await localApi(s.c.id ? pathAt(s.c.id, "answer") : "/api/answer", { id: s.p.id, hash: s.p.hash, verdict });
     text = outcome === "done" ? (verdict === "once" ? "Allowed once." : "Denied.")
       : outcome === "given" ? "The session has your answer, but a2p2 cannot tell whether it counted: it may have been answered there first."
       : outcome === "already" ? "Already answered. This answer did nothing."

@@ -18,7 +18,7 @@ module.exports = ({ win, stored, $, inPage, posts, idle, preferences }) => {
       if (mode === "down") throw new TypeError("Failed to fetch");
       if (mode === "restarted") return new Response("{}", { status: 401 });
       if (o?.method === "POST") posts.push(path);
-      const body = path.startsWith("/api/state") ? { run: "r", status, history_version: 1, questions: [question] } : { entries: [] };
+      const body = path.startsWith("/api/state") ? { run: "r", status, room_versions: { [room]: 1, [other]: 1 }, questions: [question] } : { entries: [] };
       return new Response(JSON.stringify(body), { headers: { "A2P2-Run": "r" } });
     };
   }

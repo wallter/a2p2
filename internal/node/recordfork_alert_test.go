@@ -78,6 +78,9 @@ func TestRecordStreamForkRaisesAlertForADay(t *testing.T) {
 		strings.Contains(as[0].Text, short(g1.Author())) {
 		t.Fatalf("fork alerts %+v", as)
 	}
+	if page, err := e.s.PageAlerts(ctx); err != nil || len(page) != 1 || page[0].Text != as[0].Text {
+		t.Fatalf("alerts of the page: %+v, %v", page, err)
+	}
 	now = first.Add(RecordForkAlertFor + time.Minute)
 	if as := forkAlerts(t, e.s); len(as) != 1 {
 		t.Fatalf("alert gone before 24 hours: %+v", as)
@@ -142,7 +145,7 @@ func TestForkAlertsDistinguishMatchingPrefixesAndKeepRoomCounts(t *testing.T) {
 	add(victim.key, room, "00000000000000e1")
 	add(victim.key, room, "00000000000000e2")
 	add(victim.key, second.ID, "00000000000000e1")
-	page, err := s.PageStatus(ctx, nil)
+	page, err := s.PageStatus(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -177,7 +180,7 @@ func TestForkAlertsDistinguishMatchingPrefixesAndKeepRoomCounts(t *testing.T) {
 		}
 	}
 	*victim.clock = now.Add(RecordForkAlertFor)
-	page, err = s.PageStatus(ctx, nil)
+	page, err = s.PageStatus(ctx)
 	if err != nil || len(page.Alerts) != 0 || !maps.Equal(page.Status.RecordForks, counts) {
 		t.Fatalf("after expiry: %v %+v %v", page.Status.RecordForks, page.Alerts, err)
 	}

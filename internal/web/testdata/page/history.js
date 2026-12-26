@@ -13,7 +13,7 @@ module.exports = ({ ctx, $, inPage, idle, calls }) => {
     let version = 0, older = message("earlier");
     const calls = [];
     ctx.api = async path => {
-      if (path.startsWith("/api/state")) return { status, history_version: version };
+      if (path.startsWith("/api/state")) return { status, room_versions: { local: version, other: version } };
       assert.match(path, /^\/api\/history/);
       const q = new URL(path, "http://localhost").searchParams;
       calls.push(q.get("before") || q.get("room"));

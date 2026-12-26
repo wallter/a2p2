@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/wallter/a2p2/internal/localapi"
 	"github.com/wallter/a2p2/internal/remote"
@@ -19,10 +20,14 @@ type otherComputer struct {
 	rights func(context.Context, string) ([]remote.Right, error)
 	fail   int
 	calls  []remote.Request
+	left   time.Duration // the last call had
 }
 
 func (o *otherComputer) Call(ctx context.Context, _ string, q remote.Request) (remote.Reply, error) {
 	o.calls = append(o.calls, q)
+	if end, ok := ctx.Deadline(); ok {
+		o.left = time.Until(end)
+	}
 	r := o.serve(ctx, "here", q)
 	if o.fail > 0 {
 		o.fail--

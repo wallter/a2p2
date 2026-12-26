@@ -55,7 +55,7 @@ const win = {
   // the script's own polling is not started; the scenario calls refresh, or runs what was registered
   listeners: {}, addEventListener: (ev, fn) => { win.listeners[ev] = fn; },
   setInterval: (fn, ms) => { intervals.push({ fn, ms }); return 0; },
-  setTimeout, clearTimeout, AbortController, console, Date, JSON, Promise, Set, Map, Math, URL, URLSearchParams, Uint8Array, crypto,
+  setTimeout, clearTimeout, AbortController, AbortSignal, console, Date, JSON, Promise, Set, Map, Math, URL, URLSearchParams, Uint8Array, crypto,
   Error, String, Number, Array, Object, RegExp, Boolean, isNaN, parseInt,
   encodeURIComponent, decodeURIComponent,
 };

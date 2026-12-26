@@ -54,6 +54,7 @@ func (s *Store) WriteRef(ctx context.Context, now time.Time, ref ClientRef,
 			return err
 		}
 		f, err := placeLocal(tx, r, now)
+		changesOnly(tx, f.Room)
 		if err != nil {
 			return err
 		}

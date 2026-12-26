@@ -7,7 +7,7 @@ module.exports = ({ html, win, ctx, document, $, idle, sleep, calls, stored, int
   function titleServer() {
     const roomA = "1".repeat(64);
     const server = { calls: [], status: 200, state: {
-      run: "r", history_version: 1, alerts: [], questions: [], requests: [], unread: [], unread_counts: {},
+      run: "r", room_versions: { [roomA]: 1 }, alerts: [], questions: [], requests: [], unread: [], unread_counts: {},
       status: { node: "a".repeat(64), local: roomA, human: "human@a", rooms: [{ id: roomA, label: "team" }], agents: [] },
     } };
     stored.set("a2p2.session", "t");

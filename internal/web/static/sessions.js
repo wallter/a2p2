@@ -44,17 +44,14 @@ async function askSessions(c, every) {
   if (c.busy || Date.now() - c.at < every) return;
   c.busy = true;
   asking++;
-  const ask = (op) => localApi(c.id ? "/api/remote/" + encodeURIComponent(c.id) + "/" + op : "/api/" + op);
   try {
-    const { sessions, notes } = await ask("sessions");
+    const { sessions, notes } = await (c.id ? askAt(c.id, "sessions") : localApi("/api/sessions"));
     if (c.id !== far && !c.id) {
-      const d = await ask("state");
+      const d = await localApi("/api/state");
       Object.assign(c, { name: d.status.name, prompts: d.prompts || [], questions: d.questions || [], requests: (d.requests || []).length });
     } else if (c.id !== far) {
-      const st = await ask("status");
-      if (st.changed !== c.changed) c.questions = (await ask("mail")).questions || [];
-      if (st.prompts !== c.promptsAt) c.prompts = st.prompts ? (await ask("prompts")).prompts : [];
-      Object.assign(c, { changed: st.changed, promptsAt: st.prompts, requests: st.waiting || 0 });
+      const { status, mail, prompts } = await askComputer(c.id, ["mail"]);
+      Object.assign(c, { questions: mail.questions || [], prompts: prompts.prompts, requests: status.waiting || 0 });
     }
     Object.assign(c, { sessions, notes: notes || [], error: "", at: Date.now(), answered: Date.now() });
   } catch (e) {
@@ -99,6 +96,12 @@ function place(box, rows) {
   if (focus !== document.activeElement && box.contains(focus)) focus.focus({ preventScroll: true });
 }
 
+// The first page is empty: say what is missing, and how it gets there.
+for (const id of ["install-tip", "sessions-help"]) {
+  $(id).append(el("p", "", "A session is a coding agent at work, such as Claude Code or Codex in a terminal."),
+    el("p", "", "To connect one, run ", el("code", "", "a2p2 install claude"), " (or codex, agy, opencode) at the computer, then start a new session there."));
+}
+
 function renderSessions() {
   const own = boardOf(far), n = waitingSessions(own);
   put($("sessions-waiting"), n ? String(n) : "");
@@ -114,6 +117,7 @@ function renderSessions() {
     where.length === 1 ? " on " + boardText(where[0]) : ": " + where.map((c) => waitsAt(c) + " on " + boardText(c)).join(", ")) + "."
     : shown.some((c) => c.state === "ready" && !c.sessions && !c.error) ? "Asking…"
     : shown.every(reachable) ? "Nothing waits for you." : "Nothing waits for you on the computers that answered.");
+  $("sessions-help").hidden = !shown.every((c) => reachable(c) && c.sessions && !c.sessions.length);
   const still = Date.now() < stayUntil;
   for (const c of shown) if (c.box || !still) drawGroup(c, still, shown.length > 1);
   if (still) return;
