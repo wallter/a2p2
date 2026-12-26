@@ -5,8 +5,8 @@
 # (mesh and hub) at the same time, each to its own
 # log in .prerelease/. When every step passed and the tree was clean
 # and on the same commit from start to end, it writes .prerelease/stamp:
-# "<commit> <UTC time> linux=host|docker", which `make tag` requires to
-# name HEAD. On Linux with go.mod's Go, check-linux would repeat what check
+# "<commit> <UTC time> offline=traced|skipped linux=host|docker", which
+# `make tag` requires to name HEAD. On Linux with go.mod's Go, check-linux would repeat what check
 # runs on the host, so it is skipped (linux=host);
 # A2P2_PRERELEASE_LINUX_DOCKER=1 runs it all the same.
 set -u
@@ -31,6 +31,8 @@ clean0=$(git status --porcelain)
 # A release is never made with the web page untested: without node, Chrome or
 # playwright-core those steps fail here instead of being skipped.
 export A2P2_REQUIRE_NODE=1 A2P2_REQUIRE_BROWSER=1
+# Nor with the network calls untraced where strace exists. Elsewhere the stamp says so.
+[ "$(uname -s)" != Linux ] || export A2P2_REQUIRE_OFFLINE=1
 # Nor with the history unscanned: without the patterns file public-check fails.
 export A2P2_REQUIRE_PRIVATE_PATTERNS=1
 
@@ -68,5 +70,10 @@ if [ -n "$clean0" ] || [ -n "$(git status --porcelain)" ] || [ "$(git rev-parse 
   echo "prerelease: passed, but the tree was not clean or HEAD moved: no stamp"
   exit 0
 fi
-echo "$head0 $(date -u +%Y-%m-%dT%H:%M:%SZ) linux=$linux" > "$dir/stamp"
+offline=traced
+if grep -q '^gate: skip: ' "$dir/offline-test.log"; then
+  offline=skipped
+  echo "prerelease: offline-test was skipped here, and the stamp says so"
+fi
+echo "$head0 $(date -u +%Y-%m-%dT%H:%M:%SZ) offline=$offline linux=$linux" > "$dir/stamp"
 echo "prerelease: stamp written for $head0 ($dir/stamp); next: make tag VERSION=vX.Y.Z"

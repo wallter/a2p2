@@ -29,7 +29,8 @@ mkdir -p "$logdir" || exit 2
 names=(); pids=(); done_=(); budgets=(); over=()
 t0=$(date +%s)
 groups=0
-[ -n "${A2P2_GATE:-}" ] || groups=1
+inner=${A2P2_GATE:-}
+[ -n "$inner" ] || groups=1
 export A2P2_GATE=1
 for arg in "$@"; do
   n=${arg%%=*}; case $n in */*) groups=1 ;; esac
@@ -68,7 +69,7 @@ stop() {
 }
 trap stop INT TERM
 
-failed=""; skipped=""; left=${#pids[@]}
+failed=""; skipped=""; reasons=""; left=${#pids[@]}
 while [ "$left" -gt 0 ]; do
   for i in "${!pids[@]}"; do
     [ "${done_[$i]}" = 0 ] || continue
@@ -103,8 +104,10 @@ while [ "$left" -gt 0 ]; do
       # A step that could not run prints "gate: skip: REASON" on a line of its
       # own, anywhere in its log (make echoes its recipe first). Only that
       # line counts, and only with exit 0: a failure is a failure.
-      printf 'skip  %-12s %4ss  (%s)\n' "${names[$i]}" "$secs" "$(grep -m1 '^gate: skip: ' "$logdir/${names[$i]}.log" | sed 's/^gate: skip: //')"
+      reason=$(grep -m1 '^gate: skip: ' "$logdir/${names[$i]}.log" | sed 's/^gate: skip: //')
+      printf 'skip  %-12s %4ss  (%s)\n' "${names[$i]}" "$secs" "$reason"
       skipped="$skipped ${names[$i]}"
+      reasons="${reasons:+$reasons; }${names[$i]}: $reason"
     elif [ "$rc" = 0 ]; then
       printf 'ok    %-12s %4ss\n' "${names[$i]}" "$secs"
     else
@@ -125,6 +128,7 @@ if [ -n "$failed" ]; then
 fi
 [ "$own" = 1 ] && rm -rf "$logdir"
 if [ -n "$skipped" ]; then
+  [ -z "$inner" ] || echo "gate: skip: $reasons"  # for the gate this one is a step of
   set -- $skipped
   echo "gate: $(( ${#names[@]} - $# )) of ${#names[@]} steps passed, $# skipped ($(echo $skipped | sed 's/^ //; s/ /, /g')) in ${total}s"
 else
