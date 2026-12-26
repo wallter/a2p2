@@ -216,7 +216,6 @@ func TestHermesEditNeverTurnsAValidFileIntoAnInvalidOne(t *testing.T) {
 
 func TestOpenCodeAndPiRefuseWhatTheyCannotEditExactly(t *testing.T) {
 	for _, c := range []struct{ name, body string }{
-		{"opencode", "{\n  // mine\n  \"theme\": \"x\",\n}\n"},
 		{"opencode", "[1, 2]\n"},
 		{"opencode", "{\"mcp\": [1]}\n"},
 		{"opencode", "{\"a\": 1} {\"b\": 2}\n"},
@@ -243,7 +242,7 @@ func TestOpenCodeAndPiRefuseWhatTheyCannotEditExactly(t *testing.T) {
 		t.Fatal(err)
 	}
 	if b, _ := os.ReadFile(jsonc); !strings.Contains(string(b), "// mine") {
-		t.Errorf("opencode.jsonc edited: %s", b)
+		t.Errorf("the comment is gone: %s", b)
 	}
 }
 

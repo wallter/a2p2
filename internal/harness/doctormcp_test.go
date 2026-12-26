@@ -59,7 +59,7 @@ func TestDoctorChecksTheFileAdapters(t *testing.T) {
 		t.Fatalf("jsonc: %v %q %v", ok, cmd, err)
 	}
 	var v map[string]any
-	if err := json.Unmarshal(stripJSONC([]byte(`{"a":"x//y","b":[1,2,],}`)), &v); err != nil || v["a"] != "x//y" {
+	if err := json.Unmarshal(blank([]byte(`{"a":"x//y","b":[1,2,],}`)), &v); err != nil || v["a"] != "x//y" {
 		t.Fatalf("strip: %v %v", v, err)
 	}
 }

@@ -80,6 +80,10 @@ func (r *record) check(file string, o Options) error {
 	if filepath.IsAbs(r.File) && real(r.File) == real(file) {
 		return nil
 	}
+	// The file was renamed to another beside it.
+	if _, err := os.Lstat(r.File); errors.Is(err, os.ErrNotExist) && real(filepath.Dir(r.File)) == real(filepath.Dir(file)) {
+		return nil
+	}
 	p, _ := recordPath(r.Harness, o, false)
 	return fmt.Errorf("a2p2 installed into %s, but %s uses %s here; nothing was changed. Run uninstall with the settings folder "+
 		"that install had, or, if that is gone, move %s aside", r.File, r.Harness, file, p)

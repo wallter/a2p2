@@ -85,7 +85,7 @@ nothing (D44).
 | Claude Code | `claude mcp add --scope user`, in `~/.claude.json` | `UserPromptSubmit`, the wake hook and `PermissionRequest`, in `~/.claude/settings.json` | none written; Claude Code asks |
 | Codex CLI | `codex mcp add`, in `~/.codex/config.toml` | `UserPromptSubmit` and the wake hook, in `~/.codex/hooks.json` | none written ([headless Codex](#headless-codex)) |
 | Antigravity CLI | `agy mcp add`, in `~/.gemini/config/mcp_config.json` | `PreInvocation`, in `~/.gemini/config/hooks.json` | none; headless `agy` denies tools not allowed |
-| OpenCode | `mcp.servers.a2p2` in `~/.config/opencode/opencode.json` (refused if not plain JSON; an entry in the older place `mcp.a2p2` is moved) | plugin, `plugins/a2p2/` beside that file | none; the default agent runs every tool without asking |
+| OpenCode | `mcp.servers.a2p2` in `~/.config/opencode/opencode.json`, or in `opencode.jsonc` where only that is there (an entry in the older place `mcp.a2p2` is moved) | plugin, `plugins/a2p2/` beside that file | none; the default agent runs every tool without asking |
 | Hermes Agent | `a2p2` under `mcp_servers` in `~/.hermes/config.yaml` | plugin, `~/.hermes/plugins/a2p2/`, listed in `plugins.enabled` | none; `hermes -z` approves every call |
 | Pi | `mcpServers.a2p2` in `~/.pi/agent/mcp.json` | plugin, `~/.pi/agent/extensions/a2p2.js` | none; Pi runs every tool without asking (its `security.md`) |
 
@@ -96,6 +96,11 @@ nothing (D44).
   Hermes and OpenCode names it, because their MCP servers would not get it otherwise
   ([which get it](#a2p2-home-in-mcp-servers)). `a2p2 doctor` reports an entry that is for
   another home than the current one.
+- The settings of OpenCode and Pi may have comments and trailing commas. a2p2 edits such a
+  file in place and keeps every one. Where it cannot (a comment inside the entry named
+  `a2p2`, or a file that is not a JSON object), it changes nothing, names the file and
+  prints the entry to add by hand. Run `a2p2 install NAME` again after adding it; that
+  adds the plugin.
 - A plugin file that a2p2 did not write is never overwritten.
 - `install` first checks that it can write in the folders of the files it changes. If it
   cannot, it changes nothing.

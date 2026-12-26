@@ -66,7 +66,7 @@ func (a fileAdapter) install(name string, o Options) (string, error) {
 	}
 	b, err := a.add(orig, o)
 	if err != nil {
-		return "", err
+		return "", fmt.Errorf("%s: %w", path, err)
 	}
 	p := prefix(o)
 	rec, err := loadRecord(name, o)
@@ -148,7 +148,7 @@ func (a fileAdapter) uninstall(name string, o Options) (string, error) {
 	if existed {
 		b, had, err := a.del(cur)
 		if err != nil {
-			return "", err
+			return "", fmt.Errorf("%s: %w", path, err)
 		}
 		if had {
 			rep = append(rep, prefixed(o.DryRun, "remove "+a.what+" from "+path))
