@@ -34,7 +34,7 @@ func (m *Machine) register(ctx context.Context, a store.Agent, defaultLevel stri
 func (m *Machine) Prune(ctx context.Context) error {
 	m.pruneDue.Store(false)
 	run := func() error {
-		n, err := m.st.ExpireText(ctx, m.now(), m.undecided)
+		n, err := m.st.ExpireText(ctx, m.clock.steady(), m.undecided)
 		if err == nil && n > 0 {
 			m.wakes.touchAll()
 		}
@@ -50,6 +50,7 @@ func (m *Machine) Prune(ctx context.Context) error {
 		m.pruneDue.Store(true)
 		return err
 	}
+	m.clock.keep(ctx, m.st)
 	return nil
 }
 

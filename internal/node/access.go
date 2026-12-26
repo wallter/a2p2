@@ -25,7 +25,7 @@ func (r *Rooms) recordPlan(st members.State, look func(string) *core.VerifiedEnt
 		}
 	}
 	return func(rd *store.Reader) (store.RecordPlan, error) {
-		p := store.RecordPlan{Now: now}
+		p := store.RecordPlan{Now: now, Steady: r.m.clock.steady()}
 		switch {
 		case author == r.m.ID:
 			return p, nil

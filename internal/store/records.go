@@ -53,6 +53,9 @@ func (e *NotPlaced) Error() string { return "record not placed: " + string(e.Out
 
 type PutOpts struct {
 	Now time.Time
+	// Steady is the time by which text is past retention and not kept at all;
+	// zero is Now. It is behind Now while the clock is in doubt.
+	Steady time.Time
 
 	MayRead bool
 

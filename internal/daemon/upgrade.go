@@ -20,16 +20,14 @@ func UpgradeCopy(home string) (says string, ok bool) {
 		c.Version, c.Path, c.Made.Add(store.UpgradeCopyKeep).Format(time.DateOnly), databasePath(home), databaseFile), true
 }
 
-func dropOldUpgradeCopy(home string) {
-	if err := store.DropOldUpgradeCopy(home, time.Now()); err != nil {
+func dropOldUpgradeCopy(home string, now time.Time) {
+	if err := store.DropOldUpgradeCopy(home, now); err != nil {
 		slog.Warn("the old copy from before an upgrade could not be removed", "err", err)
 	}
 }
 
-// tendUpgradeCopy runs after a good start: an old copy goes, and the log says
-// where a kept one is.
-func tendUpgradeCopy(home string) {
-	dropOldUpgradeCopy(home)
+// sayUpgradeCopy runs after a good start.
+func sayUpgradeCopy(home string) {
 	if says, ok := UpgradeCopy(home); ok {
 		slog.Info(says)
 	}

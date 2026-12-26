@@ -189,6 +189,10 @@ func confirmedText(v *roomView, agent, msg string) (bool, error) {
 type MachineOpts struct {
 	Now  func() time.Time
 	Rand func([]byte)
+
+	// Running is how long the process has run, by a clock that nobody can set.
+	// Without it a Now that is given is taken as right.
+	Running func() time.Duration
 }
 
 type Machine struct {
@@ -209,6 +213,7 @@ type Machine struct {
 	out map[string]string
 
 	pruneDue atomic.Bool
+	clock    steadyClock
 
 	fronts func() map[string]readFront
 
@@ -289,8 +294,10 @@ func NewMachine(st *store.Store, key *core.PrivateKey, o MachineOpts) *Machine {
 	m := &Machine{ID: key.NodeID(), st: st, key: key,
 		now: o.Now, rand: o.Rand, out: map[string]string{}}
 	if m.now == nil {
-		m.now = time.Now
+		start := time.Now()
+		m.now, o.Running = time.Now, func() time.Duration { return time.Since(start) }
 	}
+	m.clock.now, m.clock.running = m.now, o.Running
 	if m.rand == nil {
 		m.rand = func(b []byte) { _, _ = rand.Read(b) }
 	}

@@ -17,8 +17,7 @@ write-ahead log held, and copies pages as they are (never `VACUUM`, which may
 renumber rowids). If that fails, nothing is migrated and the daemon exits 6. One
 transaction for all steps means a crash leaves the old schema, so the next
 start copies the same state again. Only the newest copy is kept;
-`store.UpgradeCopyKeep` (14 days) after it was made, a good start or the
-daemon's hourly pass removes it. It keeps text withdrawn or expired since, so it is short-lived;
+`store.UpgradeCopyKeep` (14 days) after it was made, the daemon removes it. It keeps text withdrawn or expired since, so it is short-lived;
 the start's log line and `doctor` name it.
 
 **Backup (D222).** `a2p2 backup` needs no daemon call: it takes the same kind
@@ -87,6 +86,18 @@ invalid): the latest of those leave the log in the batch's commit
 and offer. Text past expiry becomes `expired` permanently. The daemon
 deletes withdrawn text when it stores the withdraw [R6].
 
+**A clock that is wrong deletes nothing (D237).** Text past 30 days by the
+clock is hidden at once. It is deleted only by a clock that agrees with the time the
+daemon ran, which nobody can set: `Machine.SteadyTime` compares the two, from a mark in
+the table `clock`. If the clock is more than a day off (`ClockJump`), the daemon
+goes on with the time that has passed for certain until it has run for 24 hours
+(`ClockWait`), counted over restarts, and logs one warning. A computer that was
+off for weeks thus deletes a day later. The same time decides about the bytes of
+files, the keys of sends, decided sends with files, the names of sessions, the copy from
+before an upgrade, and whether text that arrives is kept
+(`TestAClockThatIsWrongForAWhileDeletesNothing`). Not covered: a clock that
+stays wrong for longer than that.
+
 **The starts of streams.** Every start of a daemon begins a stream in each
 room it writes in, and every view of a room needs the first record of each:
 its time and the streams it goes on from. The store keeps those links in
@@ -104,7 +115,8 @@ file as free pages, which later writes use.
 **An idle machine writes nothing.** The periodic work (the file sweep, the
 pruning pass, the invite secrets, the queued deletions) reads first and
 opens a write transaction only when something is due, so it commits
-nothing and tells no waiting inbox or page that something changed. An open
+nothing and tells no waiting inbox or page that something changed. The mark of the
+clock is one row about every 3 hours, which signals nothing. An open
 setup permission is the exception: the time it was last looked at is saved
 each minute [D98], without signalling an inbox. Each
 minute the daemon also truncates the write-ahead log, so that removed text

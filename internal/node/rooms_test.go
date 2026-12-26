@@ -28,6 +28,8 @@ type lnode struct {
 	r     *Rooms
 	clock *time.Time
 	n     atomic.Uint64
+
+	running func() time.Duration // from the next open on; nil: the clock is right
 }
 
 func newLNode(t *testing.T, name string, clock *time.Time) *lnode {
@@ -55,7 +57,8 @@ func (n *lnode) open() {
 	n.st = st
 	old := n.m
 	n.m = NewMachine(st, n.key, MachineOpts{
-		Now: func() time.Time { return *n.clock },
+		Now:     func() time.Time { return *n.clock },
+		Running: n.running,
 		Rand: func(b []byte) {
 			var c [8]byte
 			binary.BigEndian.PutUint64(c[:], n.n.Add(1))

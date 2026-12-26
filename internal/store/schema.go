@@ -20,6 +20,7 @@ var migrations = []string{
 	levelsStep,
 	positionsStep,
 	grantsStep,
+	clockStep,
 }
 
 // levelsStep brings a home of version 27 to 28. An agent registered before
