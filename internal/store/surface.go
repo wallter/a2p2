@@ -84,7 +84,8 @@ const (
 	historySelect = messageSelect + historyWhere
 	historyOrder  = `ORDER BY created DESC, author DESC, seq DESC, id DESC LIMIT ?`
 	historyStart  = historySelect + historyOrder
-	historyBefore = historySelect + `AND (created, author, seq, id) < (?, ?, ?, ?) ` + historyOrder
+	historyPast   = `AND (created, author, seq, id) < (?, ?, ?, ?) `
+	historyBefore = historySelect + historyPast + historyOrder
 )
 
 const earlierPlaces = `SELECT created, author, seq, id,
@@ -120,10 +121,15 @@ func (rd *Reader) EarlierPlaces(room string, before time.Time, limit int, visit 
 }
 
 func (rd *Reader) ReadHistory(room string, p Place, limit int, visit func(ReadRecord, bool)) error {
+	query, args := historyArgs(room, p, limit, historyStart, historyBefore)
+	return rd.readMessages(visit, query, args...)
+}
+
+func historyArgs(room string, p Place, limit int, start, before string) (string, []any) {
 	if p.Created.IsZero() {
-		return rd.readMessages(visit, historyStart, room, ReasonLive, limit)
+		return start, []any{room, ReasonLive, limit}
 	}
-	return rd.readMessages(visit, historyBefore, room, ReasonLive, ms(p.Created), p.Author, p.Seq, p.ID, limit)
+	return before, []any{room, ReasonLive, ms(p.Created), p.Author, p.Seq, p.ID, limit}
 }
 
 type MissingRecord struct {

@@ -111,9 +111,10 @@ func (rd *Reader) readLocal(capacity int, where string, args ...any) ([]ReadReco
 	return out, nil
 }
 
-const messageSelect = `SELECT hdr, octet_length(sig), body, reason, effect,
+const messageColumns = `hdr, octet_length(sig), body, reason, effect,
 	EXISTS (SELECT 1 FROM records AS t WHERE t.room = records.room AND t.ref = records.id)
 	FROM records `
+const messageSelect = `SELECT ` + messageColumns
 const fullThread = messageSelect + whereByThread + " UNION ALL " + messageSelect + whereThreadRoot
 
 const traceRecord = messageSelect + `WHERE room = ? AND id = ?`
