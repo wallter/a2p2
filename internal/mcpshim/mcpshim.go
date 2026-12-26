@@ -95,11 +95,6 @@ func (sh *shim) self(ctx context.Context) (local, node string) {
 	return sh.local, sh.node
 }
 
-func (sh *shim) localRoom(ctx context.Context) string {
-	l, _ := sh.self(ctx)
-	return l
-}
-
 const (
 	descAck      = "Mark a message handled without replying."
 	descAskHuman = "Ask local person (reply arrives in inbox or skipped). Grants no permission. Never assume yes."

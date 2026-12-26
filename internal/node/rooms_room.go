@@ -120,7 +120,7 @@ func (r *Rooms) pinJoin(ctx context.Context, createWire []byte, invite string, g
 	}
 	v, err := e.Verified(nil)
 	if err != nil {
-		return 0, userErr("create entry: %s", CodeBadSignature)
+		return 0, userErr("create entry: %s", core.CodeBadSignature)
 	}
 	return r.pinWith(ctx, v, func(row store.LogRow, ms []store.RoomMember) (int64, error) {
 		return r.m.st.JoinLogRoom(ctx, invite, gen, v.Fields().Label, row, ms, r.m.now())

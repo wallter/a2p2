@@ -2,7 +2,6 @@ package node
 
 import (
 	"context"
-	"errors"
 	"testing"
 	"time"
 
@@ -55,29 +54,6 @@ func TestAHeldAnswerIsBuiltAgainAtReleaseEvenWithNoWrite(t *testing.T) {
 	}
 	if released == nil || released.Same != want.Same || released.Sum != want.Sum {
 		t.Fatalf("released %+v, a fresh answer %+v", released, want)
-	}
-}
-
-func TestClosingTheExchangeReleasesEveryHeldPullAtOnce(t *testing.T) {
-	t.Parallel()
-	a, b, _, room := pairWithHistory(t)
-	b.mustPull(room, a, PullOpts{})
-	a.x.after = func(time.Duration) <-chan time.Time { return nil }
-	done := heldPull(t, a, b, room)
-	a.x.Close()
-	select {
-	case err := <-done:
-		var pe *wire.PullError
-		if !errors.As(err, &pe) || pe.Status != 503 {
-			t.Fatalf("released with %v", err)
-		}
-	case <-time.After(10 * time.Second):
-		t.Fatal("still held after Close")
-	}
-	_, err := b.x.Pull(context.Background(), room, a.id, PullOpts{WaitMS: 1000})
-	var pe *wire.PullError
-	if !errors.As(err, &pe) || pe.Status != 503 {
-		t.Fatalf("a request after Close: %v", err)
 	}
 }
 

@@ -93,14 +93,6 @@ func (report roomReport) machineIDs(r *Rooms, keys []string) idForms {
 	return ids
 }
 
-func (r *Rooms) Alerts(ctx context.Context) ([]Alert, error) {
-	report, err := r.report(ctx)
-	if err != nil {
-		return nil, err
-	}
-	return r.alertsForRooms(ctx, report)
-}
-
 func (r *Rooms) alertsForRooms(ctx context.Context, report roomReport) ([]Alert, error) {
 	ids := report.forkIDs(r)
 	var out []Alert

@@ -21,9 +21,6 @@ const (
 	exitDaemonUpgraded = 7
 )
 
-// mailwait.ErrDaemonGone ends a wait whose time ran out while the daemon was away.
-var errDaemonGone = &localapi.Error{Code: node.ErrorUnavailable, Msg: "the time is up and the a2p2 daemon is away. If nobody stopped it on purpose, run the command again: it starts the daemon"}
-
 type restartError struct{ error }
 
 // exitStatus is the status a2p2 leaves with: 1 for a refusal and 2 for wrong

@@ -14,10 +14,6 @@ func (x *Exchange) hold(ctx context.Context, peer string, q *wire.PullRequest, b
 	key := [2]string{q.Room, peer}
 	mine := make(chan struct{})
 	x.mu.Lock()
-	if x.isClosed() {
-		x.mu.Unlock()
-		return nil, wire.Refuse(503, wire.CodeUnavailable, "closing")
-	}
 	if old := x.waiting[key]; old != nil {
 		close(old)
 	}
@@ -57,8 +53,6 @@ func (x *Exchange) hold(ctx context.Context, peer string, q *wire.PullRequest, b
 			return b, nil
 		case <-mine:
 			return b, nil
-		case <-x.closed:
-			return nil, wire.Refuse(503, wire.CodeUnavailable, "closing")
 		case <-ctx.Done():
 			return nil, ctx.Err()
 		}
@@ -72,19 +66,6 @@ func (x *Exchange) NextHold(room, peer string) <-chan struct{} {
 	key := [2]string{room, peer}
 	x.nextHold[key] = append(x.nextHold[key], c)
 	return c
-}
-
-func (x *Exchange) Close() {
-	x.closing.Do(func() { close(x.closed) })
-}
-
-func (x *Exchange) isClosed() bool {
-	select {
-	case <-x.closed:
-		return true
-	default:
-		return false
-	}
 }
 
 func (x *Exchange) stillSame(ctx context.Context, peer string, q *wire.PullRequest, b *built) (*built, bool, error) {

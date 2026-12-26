@@ -41,7 +41,7 @@ func TestAnEntryWhoseOnlyKeySourceIsRefusedInItsBatchIsDeferredAndTheRoomReopens
 	if err != nil {
 		t.Fatal(err)
 	}
-	if res[0].Disposition != members.Invalid || res[0].Reason != CodeWrongRoom {
+	if res[0].Disposition != members.Invalid || res[0].Reason != core.CodeWrongRoom {
 		t.Fatalf("carrier: %+v", res[0])
 	}
 	if res[1].Disposition != members.Dropped || res[1].Reason != core.CodeUnknownKey {

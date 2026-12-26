@@ -4,20 +4,6 @@ import (
 	"github.com/wallter/a2p2/internal/members"
 )
 
-func (r *Rooms) Offer(room string) ([][]byte, error) {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	rl := r.rooms[room]
-	if rl == nil {
-		return nil, ErrNoRoom
-	}
-	var out [][]byte
-	for _, v := range rl.mach.Offer() {
-		out = append(out, v.Wire())
-	}
-	return out, nil
-}
-
 func (r *Rooms) State(room string) (members.State, error) {
 	r.smu.Lock()
 	defer r.smu.Unlock()
