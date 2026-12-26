@@ -116,3 +116,32 @@ func TestFileAdapterDryRunAndMissingCLI(t *testing.T) {
 		}
 	}
 }
+
+func TestUninstallPutsBackSettingsWithAnEmptyListOfServers(t *testing.T) {
+	for name, texts := range map[string][]string{
+		"pi":       {`{"mcpServers":{}}`, "{\n  \"theme\": \"x\",\n  \"mcpServers\": {}\n}\n"},
+		"opencode": {`{"mcp":{}}`, `{"mcp":{"servers":{}}}`},
+	} {
+		for _, text := range texts {
+			o, _ := setup(t)
+			p := adapterPath(t, name, o)
+			writeFile(t, p, text)
+			before := tree(t, o.HomeDir)
+			for range 2 {
+				must(Install(name, o))
+			}
+			rep := must(Uninstall(name, o))
+			if got := tree(t, o.HomeDir); !reflect.DeepEqual(got, before) {
+				t.Errorf("%s: %s is %q\n%s", name, text, readString(t, p), rep)
+			}
+
+			// What the person changed meanwhile stays, and so does the backup.
+			must(Install(name, o))
+			writeFile(t, p, strings.Replace(readString(t, p), "{", `{"mine":1,`, 1))
+			rep = must(Uninstall(name, o))
+			if got := readString(t, p); !strings.Contains(got, "mine") || readString(t, p+bakSuffix) != text || !strings.Contains(rep, "has changed since") {
+				t.Errorf("%s: %s\n%s", name, got, rep)
+			}
+		}
+	}
+}
