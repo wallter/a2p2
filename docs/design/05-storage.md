@@ -119,6 +119,15 @@ each agent and room, and a row for a stream only where the mark does not say it
 meaning: nothing may run `VACUUM`. What a step or a leave frees stays in the
 file as free pages, which later writes use.
 
+**Statements stay compiled.** The one connection of the store keeps up to 256 compiled
+statements. One whose rows are still open is compiled a second time, and no PRAGMA is kept.
+
+**Dates of reports (D255).** A report of a peer that says the same as the one before changes
+no row of `observed`: its date stays in memory, and readers use the newer one. All dates are
+written in one commit at most every five minutes and when the store is closed; after a crash
+they are up to five minutes old. An agent's `last_seen_at` is written once a minute if nothing
+else about it changed and no other agent was seen since.
+
 **An idle machine writes nothing.** The periodic work (the file sweep, the
 pruning pass, the invite secrets, the queued deletions) reads first and
 opens a write transaction only when something is due, so it commits

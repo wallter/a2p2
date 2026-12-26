@@ -208,6 +208,7 @@ the Go version of go.mod, `make prerelease` skips `check-linux` unless
 - `install.sh` with a directory or link of another user, and ACLs; `install.ps1`'s ownership
   and junction refusals.
 - Throughput and memory. `internal/scale` (build tag `scale`, see its package comment)
-  makes large homes and prints tables; no test run includes it. The gate checks query plans
+  makes large homes and prints tables (`SCALE_DELAY_MS` adds a delay between the machines);
+  no test run includes it, and `make vet` builds it. The gate checks query plans
   (D56, D156), not time. Benchmarks (`git grep 'func Benchmark'`) run with
   `go test PACKAGE -run '^$' -bench NAME -benchmem`.

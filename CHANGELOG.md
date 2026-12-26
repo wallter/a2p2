@@ -38,6 +38,10 @@ refuses it after the upgrade, and the copy `before-upgrade-30.db` is the way bac
 - Remote Control says what it knows of a computer it cannot reach, reconnects sooner and waits longer for a slow one.
 - Downloads of files run beside the message rounds, so a slow one no longer holds up other rooms.
 - The page says within 20 seconds that a line is dead, and shows every alert, also of another computer.
+- With 50 rooms and 300 agents `a2p2 status` takes 3 ms, not 108, and the page 8 ms after a message, not 138.
+- A computer with nothing to say writes almost nothing to its disk: about 70 KiB a minute, not 1.3 MiB.
+- A file that is sent is written to the disk once, not twice, and needs its size in free space only once.
+- A search in a long history takes less than half the time.
 - The page loads faster on a phone (first load 106 KB instead of 317 KB) and reloads a room only when it changed.
 - `a2p2 status` and `doctor` warn about a computer not heard from for an hour; a listener that failed makes `doctor` fail.
 - `a2p2 ui` over SSH says how to reach the page. Permission times show your time zone.
@@ -62,6 +66,7 @@ refuses it after the upgrade, and the copy `before-upgrade-30.db` is the way bac
 - `make check` gives the same result in an agent's shell and a plain one, and leaves no processes behind.
 - `make prerelease` and `make tag` need the private patterns file; prerelease also runs `make compat` and `make offline-test`.
 - The comparisons with the delivery model run in their own step, without the race detector.
+- New packages `internal/grants` and `internal/mailwait`; test files are named for their subject; `make vet` also builds `internal/scale`.
 - Shorter documents: older decisions and changelog entries are linked at the tag v0.24.0.
 
 ## [0.24.0] - 2026-12-25

@@ -390,12 +390,13 @@ file operations: the home is the person's. On Windows a power loss can
 undo a rename that was not flushed; a start reconciles, and a blob that
 is gone is fetched again. An upload goes only to a machine that asked
 for that file by hash, so a member removed at that instant learns nothing
-from it. While an approved send is being published, its staged copy and
-its new copy exist together: a machine needs free space for twice the
-size of a send, and its pulls may wait until that copy finishes. A send
+from it. While an approved send is being published, its staged file is hashed and
+gets a second name in the blob folder: a hard link, or, where the file
+system has none, a copy that needs its size again (D256). Pulls may wait
+until that finishes. The staged name goes when the record is stored. A send
 declined or expired after approval's first check of its expiry can still
-cost one copy of its files, which is then removed; one already expired
-when approval starts copies nothing. On Windows a download's snapshot
+put its files in place, which are then removed; one already expired
+when approval starts puts nothing there. On Windows a download's snapshot
 still open at a start cannot be removed then and is left for a later
 start.
 Attacks on the program that later opens a file

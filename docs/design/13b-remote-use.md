@@ -26,7 +26,7 @@ asker (`may`).
 `not_reachable` has several causes. The text says what is known here and guesses only at the
 rest (`TestAComputerThatDoesNotAnswerIsDescribedByWhatIsKnownOfIt`):
 
-- Whether messages still pass, from `observed`. If the last one came less than 3 minutes ago, that
+- Whether messages still pass, from `observed` and the newer dates in memory. If the last one came less than 3 minutes ago, that
   computer is on, so it does not let this one in; else it is off or not connected.
 - What it said when it last answered, and when: allowed, not allowed, too old. This is in memory, so a restart of
   the daemon forgets it.

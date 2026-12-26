@@ -211,6 +211,9 @@ details or a parent preview. After each room it keeps the newest page
 across the rooms read so far, in the same order as history. It retains
 correspondent IDs from each room's page to detect ambiguous short IDs.
 History and search take room IDs and display labels from one room list.
+For a word of plain ASCII without quotes, `\` and `/`, the store first looks for it in the
+stored bytes, in small letters, and decodes only the messages that may hold it. Text with `\u`
+escapes, K (U+212A) or İ, and edited messages are always decoded.
 Only the final page gets shown-text receipts, and only when the caller
 names an agent (on the CLI, `a2p2 history` without `--as LABEL`
 or `--person` run anonymously and create no shown-text receipt, so a later `ack`
@@ -296,6 +299,10 @@ display names to the room list. The browser receives agent labels and
 activity without the working directories used for local hook routing.
 The recipient picker uses the local directory and the displayed messages.
 Only full status and peer discovery scan room history for writers.
+
+**What the person has unread (D254)** is kept for each room (`page_look.go`) until a counter of
+the room moves, a text of it ends or a minute has passed. The page, its alerts, status, doctor
+and Remote Control share these parts.
 
 **What listens for an agent.** `Surface.Listener` gives one state per label:
 `open` with the kind (`wait`, `watch`, `wake_hook`, `inbox`) and since when,

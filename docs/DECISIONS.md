@@ -265,6 +265,10 @@ date. Append a new entry at the end of the file, with its index row.
 | D250 | MCP results and arguments carry only what an agent acts on | 2026-12-26 | current | [here](#d250) |
 | D251 | Uninstall needs no record; `uninstall --all` | 2026-12-26 | current | [here](#d251) |
 | D252 | Commented settings are edited in place | 2026-12-26 | current | [here](#d252) |
+| D253 | The permissions of Remote Control, waiting and hooks are packages with small interfaces | 2026-12-26 | current | [here](#d253) |
+| D254 | A look at the person's mail is kept for each room | 2026-12-26 | current | [here](#d254) |
+| D255 | When a peer was last heard is kept in memory | 2026-12-26 | current | [here](#d255) |
+| D256 | An approved file is linked, not copied | 2026-12-26 | current | [here](#d256) |
 
 ## Entries in full
 
@@ -840,3 +844,40 @@ refuses, and prints the entry to paste, only where a comment would be lost or th
 **Why.** OpenCode documents JSONC, and pasting by hand is work a person should not have.
 **Rejected.** A JSONC library (it rewrites the layout); printing only.
 **Revisit if** a third harness needs JSONC or refusals show up in reports.
+
+<a id="d253"></a>
+## D253. The permissions of Remote Control, waiting and hooks are packages with small interfaces (2026-12-26)
+**What.** `internal/grants` holds the permissions, devices and door settings; `node` hands it out as `Surface.Grants()`.
+`internal/mailwait` waits for mail through restarts of the daemon, for `a2p2 wait` and the wake hook. The run of a hook is in
+`internal/harness` (`RunHook`, `Watch`, `MailWakes`), the start of the MCP server in `internal/mcpshim` (`Run`).
+**Why.** The rules for who may control this computer were spread over `node`, and `cmd/a2p2` held behaviour that only its own tests reached.
+**Rejected.** A package for the wake hook alone (ten names of `harness` would have to be exported for it).
+**Revisit if** a second program needs a hook without the settings files of the harnesses.
+
+<a id="d254"></a>
+## D254. A look at the person's mail is kept for each room (2026-12-26)
+**What.** `Surface` keeps what each room gave, with a sum of counters that only grow (messages, what the person read, the wakes of the
+room). A look walks only the rooms whose sum changed or where a text ended. The page, alerts, doctor, status and Remote Control share it.
+A part lives a minute at most.
+**Why.** `status` took 108 ms and the page 138 ms after any message in a home of 50 rooms and 300 agents; now 2.6 and 8 ms.
+**Rejected.** Keeping whole looks longer (any message ends them); a table in the database.
+**Revisit if** a write is found that changes a look and moves no counter. A random test compares both after every step; the minute is
+only a second net. A write that names no room, such as a new agent, still costs one whole walk.
+
+<a id="d255"></a>
+## D255. When a peer was last heard is kept in memory (2026-12-26)
+**What.** A report that says the same as the last one writes nothing. Its date stays in memory and every reader takes the newer one. All
+dates go to the disk in one commit at most every 5 minutes, and at a clean stop.
+**Why.** An idle computer wrote about 1.3 MiB in 100 commits a minute only for these dates; now about 70 KiB in one commit every 10 minutes.
+**Rejected.** Fewer rounds between the computers (slower news); no date for a report without news (a quiet peer would look silent).
+**Revisit if** something decides by these dates where 5 minutes count after a crash.
+
+<a id="d256"></a>
+## D256. An approved file is linked, not copied (2026-12-26)
+**What.** The staged copy is synced and private to a2p2. At the approval it gets a second name in the blob folder. That link is hashed,
+opened without following links, and must be the file that was staged; then it takes the name of its hash. A send that fails takes the
+name away and the staged file stays. Without hard links it is copied as before.
+**Why.** Sending 100 MB wrote 200 MB.
+**Rejected.** Moving the file (a failed send would lose it); a link for the reader of a received file (an agent may edit it, and an edit
+must not change what this computer serves).
+**Revisit if** file systems that copy by reference are common (`FICLONE`).
