@@ -28,7 +28,7 @@ import (
 type daemonForCLI struct {
 	brokenOut bool
 	ctx       context.Context
-	pace      waitPace
+	pace      Pace
 	stream    chan string
 	input     io.Reader // answers to questions, in place of the answers of run
 	outTerm   bool      // stdout is a terminal too

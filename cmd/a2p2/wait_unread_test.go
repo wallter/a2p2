@@ -78,7 +78,7 @@ func TestAWaitSaysWhatItLeavesUnread(t *testing.T) {
 func TestAWaitStartsADaemonThatCrashedButNoneThatWasStopped(t *testing.T) {
 	d := newDaemonForCLI(t)
 	d.home = t.TempDir()
-	d.pace = waitPace{retry: 5 * time.Millisecond, retryCap: 20 * time.Millisecond}
+	d.pace = Pace{Retry: 5 * time.Millisecond, RetryCap: 20 * time.Millisecond}
 	registerBob(t, d)
 	var starts atomic.Int32
 	may := make(chan struct{}) // the server of d is this test's until then

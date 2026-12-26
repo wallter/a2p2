@@ -49,17 +49,17 @@ func (c *cmd) hookWake(cl *localapi.Client, name, agent, session string, stdin *
 		answers, takeover = make(chan bool), time.Now().Add(hookTakeover)
 		go readAnswers(ctx, end, stdin, answers)
 	}
-	w := mailWait{cl: cl, pace: c.pace, home: c.home, q: localapi.MailReq{Hook: true, Session: harness.SessionOf(name, session, getenv).ID, SettleMS: c.pace.filled().settle.Milliseconds(),
+	w := Wait{Client: cl, Pace: c.pace, Home: c.home, Start: connectDaemon, Req: localapi.MailReq{Hook: true, Session: harness.SessionOf(name, session, getenv).ID, SettleMS: c.pace.Filled().Settle.Milliseconds(),
 		InboxReq: localapi.InboxReq{Agent: agent, Listen: &localapi.ListenReq{Kind: node.ListenHook, Since: time.Now()}}}}
 	for failed := 0; ; {
-		res, _, err := w.next(ctx)
+		res, _, err := w.Next(ctx)
 		if ctx.Err() != nil {
 			return nil // not reported, so the next hook wakes
 		}
 		// The daemon was replaced during this wait: that wakes once. A hook that
 		// is refused at once ends, or it would wake the session after every turn.
 		replaced := localapi.IsVersion(err)
-		if replaced && w.calls == 1 {
+		if replaced && w.Calls == 1 {
 			return nil
 		}
 		if err != nil && !replaced { // another wait is open
@@ -75,7 +75,7 @@ func (c *cmd) hookWake(cl *localapi.Client, name, agent, session string, stdin *
 		if name == "claude" { // the exit is the wake: nothing can answer it
 			fmt.Fprintln(c.stderr(), harness.WakePrompt)
 			if !replaced {
-				_ = w.reported(res.Signal, true)
+				_ = w.Report(localapi.ReportedReq{Entries: res.Signal, Signal: true})
 			}
 			return childExit(exitWake)
 		}
@@ -85,18 +85,18 @@ func (c *cmd) hookWake(cl *localapi.Client, name, agent, session string, stdin *
 		}
 		if err == nil { // before the check of ctx: a plugin answers and then ends the wait
 			failed = 0
-			_ = w.reported(res.Signal, true)
+			_ = w.Report(localapi.ReportedReq{Entries: res.Signal, Signal: true})
 		}
 		if ctx.Err() != nil {
 			return nil
 		}
 		if err != nil {
 			if failed++; failed < wakeTries {
-				rest(ctx, w.pace.filled().retry<<(2*(failed-1)))
+				rest(ctx, w.Pace.Filled().Retry<<(2*(failed-1)))
 				continue
 			}
 			failed = 0
-			_ = w.report(localapi.ReportedReq{Entries: res.Signal, Signal: true, Failed: name + ": " + errorText(err)})
+			_ = w.Report(localapi.ReportedReq{Entries: res.Signal, Signal: true, Failed: name + ": " + errorText(err)})
 		}
 		if name == "codex" {
 			return err // the end of the next turn starts another

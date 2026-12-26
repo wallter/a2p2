@@ -48,7 +48,7 @@ func TestExitCodesTellARefusalFromAServerFailure(t *testing.T) {
 		want int
 	}{
 		{nil, 0},
-		{errWaitRanOut, 3},
+		{ErrRanOut, 3},
 		{usagef("x"), 2},
 		{&localapi.Error{User: true, Code: node.ErrorInvalid}, 2},
 		{&localapi.Error{User: true, Code: node.ErrorTooLarge, Msg: "the recipient list does not fit"}, 2},
@@ -76,7 +76,7 @@ func TestARefusalExitsOneAndWrongUsageTwo(t *testing.T) {
 		{&localapi.Error{User: true, Code: node.ErrorInvalid}, 2},
 		{usagef("x"), 2},
 		{waitFailed{refused}, 2},
-		{errWaitRanOut, 3},
+		{ErrRanOut, 3},
 	} {
 		if got := exitStatus(tc.err); got != tc.want {
 			t.Errorf("%v: exit %d, want %d", tc.err, got, tc.want)

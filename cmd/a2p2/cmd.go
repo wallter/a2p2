@@ -54,7 +54,7 @@ type cmd struct {
 	term        func() bool
 	outTerm     func() bool                            // of stdout and stderr
 	restart     func(path string, args []string) error // startAgain, but for tests
-	pace        waitPace
+	pace        Pace
 	flags       flagSink
 	helpText    strings.Builder
 	help        bool

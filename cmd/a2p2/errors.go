@@ -95,7 +95,7 @@ func (e childExit) Error() string { return fmt.Sprintf("exit status %d", int(e))
 // before it printed anything of its own.
 func reportJSON(w io.Writer, err error) error {
 	var child childExit
-	if errors.Is(err, errWaitRanOut) || errors.As(err, &child) || errors.As(err, new(signalStop)) {
+	if errors.Is(err, ErrRanOut) || errors.As(err, &child) || errors.As(err, new(signalStop)) {
 		return err
 	}
 	out := struct {
@@ -145,4 +145,9 @@ func cliError(err *localapi.Error) error {
 		return say("this machine has no message with that ID. Run a2p2 history --room ROOM to find a message ID")
 	}
 	return err
+}
+
+// unreachable is Away for a command, whose own refusals can quote any text.
+func unreachable(err error) bool {
+	return !errors.Is(err, errUsage) && !errors.Is(err, errNoTerminal) && Away(err)
 }

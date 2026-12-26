@@ -23,7 +23,7 @@ func (d *daemonForCLI) startWake(ctx context.Context, agent string) chan wakeRun
 	c.home = d.home // no config.json there; never the person's
 	var errOut bytes.Buffer
 	c.errOut = &errOut
-	c.pace = waitPace{retry: 5 * time.Millisecond, retryCap: 20 * time.Millisecond, settle: time.Millisecond}
+	c.pace = Pace{Retry: 5 * time.Millisecond, RetryCap: 20 * time.Millisecond, Settle: time.Millisecond}
 	done := make(chan wakeRun, 1)
 	go func() {
 		err := c.hookWake(d.cl, "claude", agent, "", nil)

@@ -26,7 +26,7 @@ func (d *daemonForCLI) wakeHookOf(t *testing.T, name, agent, session string) wak
 	t.Helper()
 	c := newCmd(t.Context(), "hook")
 	c.home = t.TempDir()
-	c.pace = waitPace{retry: 5 * time.Millisecond, retryCap: 20 * time.Millisecond, settle: time.Millisecond}
+	c.pace = Pace{Retry: 5 * time.Millisecond, RetryCap: 20 * time.Millisecond, Settle: time.Millisecond}
 	r, w := io.Pipe()
 	in, answers := io.Pipe()
 	c.out, c.rawIn = w, in

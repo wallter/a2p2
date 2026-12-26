@@ -25,12 +25,12 @@ const (
 // watchMail gives the adapter a signal for each batch of new mail, until it is
 // stopped. It remembers what it signalled, so that a daemon that has restarted
 // and forgot makes no second signal.
-func (c *cmd) watchMail(w *mailWait, path string) error {
+func (c *cmd) watchMail(w *Wait, path string) error {
 	ctx, stop := signal.NotifyContext(c.ctx, syscall.SIGHUP)
 	defer stop()
 	told := map[localapi.SeenEntry]bool{}
 	for failures := 0; ; {
-		res, _, err := w.next(ctx)
+		res, _, err := w.Next(ctx)
 		if ctx.Err() != nil {
 			return nil
 		}
@@ -65,8 +65,8 @@ func (c *cmd) watchMail(w *mailWait, path string) error {
 		for _, e := range res.Signal {
 			told[e] = true
 		}
-		if err := w.reported(res.Signal, true); err != nil {
-			w.pause(ctx)
+		if err := w.Report(localapi.ReportedReq{Entries: res.Signal, Signal: true}); err != nil {
+			w.Pause(ctx)
 		}
 	}
 }
