@@ -147,11 +147,11 @@ const (
 // sends with files in the room, or in every room if it is empty.
 func (rd *Reader) UnconfirmedSends(room, agent string, visit func(Request, SendDraft)) error {
 	args := []any{RequestSendFiles, agent, requestMarkPrefix, RequestPending}
-	st := stateOf(rd.tx).s.allSendDecisions
+	q := allSendDecisions
 	if room != "" {
-		st, args = stateOf(rd.tx).s.sendDecisions, append(args, room)
+		q, args = sendDecisions, append(args, room)
 	}
-	rows, err := rd.tx.Stmt(st).Query(args...)
+	rows, err := rd.tx.Query(q, args...)
 	if err != nil {
 		return err
 	}

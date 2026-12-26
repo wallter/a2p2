@@ -14,8 +14,6 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
-
-	_ "modernc.org/sqlite"
 )
 
 var ErrNotFound = errors.New("not found")
@@ -29,8 +27,6 @@ type Store struct {
 	wal string
 
 	registerWindow int
-
-	roomStreams, sendDecisions, allSendDecisions *sql.Stmt
 
 	changes        atomic.Int64
 	inboxChanges   atomic.Int64
@@ -100,11 +96,12 @@ func openWith(path, syncMode string, snapshot snapshotFunc) (*Store, error) {
 		"&_pragma=busy_timeout(5000)&_pragma=foreign_keys(1)" +
 
 		"&_pragma=secure_delete(1)"
-	db, err := sql.Open("sqlite", dsn)
+	c, err := newConnector(dsn)
 	if err != nil {
 		return nil, err
 	}
 
+	db := sql.OpenDB(c)
 	db.SetMaxOpenConns(1)
 	s := &Store{db: db, wal: path + "-wal", root: filepath.Dir(path)}
 	if err := s.migrate(); err != nil {
@@ -114,12 +111,6 @@ func openWith(path, syncMode string, snapshot snapshotFunc) (*Store, error) {
 			return nil, fmt.Errorf("%s. %s (%w)", f.What(), f.Do(), err)
 		}
 		return nil, fmt.Errorf("migrate %s: %w", path, err)
-	}
-	for q, st := range map[string]**sql.Stmt{sqlRoomStreams: &s.roomStreams, sendDecisions: &s.sendDecisions, allSendDecisions: &s.allSendDecisions} {
-		if *st, err = db.Prepare(q); err != nil {
-			db.Close()
-			return nil, fmt.Errorf("prepare inbox queries: %w", err)
-		}
 	}
 	return s, nil
 }

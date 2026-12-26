@@ -94,14 +94,11 @@ func (rd *Reader) positionAt(p *streamPlace, mark int64) (int64, error) {
 	case mark < p.first:
 		return 0, nil
 	}
-	st, err := rd.tx.Prepare(`SELECT rowid FROM records WHERE room = ? AND author = ? AND epoch = ? AND seq = ?`)
-	if err != nil {
-		return 0, err
-	}
-	defer st.Close()
+	var err error
 	n := sort.Search(int(p.contig), func(i int) bool {
 		var row int64
-		err = cmp.Or(err, st.QueryRow(p.room, p.Author, p.Epoch, i+1).Scan(&row))
+		err = cmp.Or(err, rd.tx.QueryRow(`SELECT rowid FROM records WHERE room = ? AND author = ? AND epoch = ? AND seq = ?`,
+			p.room, p.Author, p.Epoch, i+1).Scan(&row))
 		return row > mark
 	})
 	return int64(n), err
