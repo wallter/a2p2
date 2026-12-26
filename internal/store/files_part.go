@@ -81,6 +81,7 @@ func (s *Store) OpenPart(p FilePart, have int64) (*os.File, error) {
 
 func (s *Store) PartHave(ctx context.Context, p FilePart, have int64) error {
 	return s.tx(ctx, func(tx *sql.Tx) error {
+		changesOnly(tx, p.Room)
 		res, err := tx.Exec(`UPDATE file_parts SET have = ? WHERE room = ? AND msg = ? AND sha256 = ? AND size >= ?`,
 			have, p.Room, p.Msg, p.SHA384, have)
 		if err != nil {

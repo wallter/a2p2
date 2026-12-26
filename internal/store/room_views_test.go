@@ -1,6 +1,7 @@
 package store
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/wallter/a2p2/internal/core"
@@ -51,6 +52,15 @@ func TestARoomsVersionMovesWithItsOwnMessagesOnly(t *testing.T) {
 	step("a withdrawal", true, write(mk(t, a, core.RecordFields{Kind: core.KindWithdraw, Seq: 3, Prev: edit.ID(), Ref: m.ID()})))
 	b := mk(t, testKey("b"), core.RecordFields{Text: "from another machine"})
 	step("a record that arrived", true, func() error { _, err := s.PutRecord(t.Context(), b, PutOpts{Now: t0, MayRead: true}); return err })
+	sha := core.SHA384Hex([]byte("file"))
+	part, err := s.ReservePart(t.Context(), testRoom, m.ID(), sha, 4, t0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	step("a piece of a file", true, func() error { return s.PartHave(t.Context(), part, 2) })
+	step("a peer's answer about a file", true, func() error {
+		return s.NoteFileObs(t.Context(), testRoom, m.ID(), sha, "peer", AnswerHas, t0)
+	})
 	step("a pull without news", false, func() error {
 		_, err := s.Exchange(t.Context(), testRoom, 1, func(*Tx) error { return nil })
 		return err
@@ -61,5 +71,13 @@ func TestARoomsVersionMovesWithItsOwnMessagesOnly(t *testing.T) {
 	}
 	if s.RoomVersion(other) == was {
 		t.Error("a change that names no room must count for every room")
+	}
+}
+
+func TestThePollForEndedTextsDoesNotWalkAllRecords(t *testing.T) {
+	t.Parallel()
+	s, _ := openTest(t)
+	if plan := queryPlan(t, s, sqlExpiredCreations); !strings.Contains(plan[0], "SEARCH records USING INDEX records_expiry (created<?)") {
+		t.Fatal(plan)
 	}
 }

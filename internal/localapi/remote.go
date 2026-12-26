@@ -83,7 +83,6 @@ type (
 // (package remote): every handler acts as the person here.
 func RemoteHost(s *node.Surface, version string, board *prompts.Board) remote.Host {
 	start := rand.Text() // the counts of HistoryVersion and RoomVersions begin anew with the daemon
-	var looks node.PageMemo
 	h := remote.Host{
 		Rights: s.Grants().Rights, Note: s.Grants().Note, Now: time.Now,
 		Refusal: func(err error) (string, bool) {
@@ -108,7 +107,7 @@ func RemoteHost(s *node.Surface, version string, board *prompts.Board) remote.Ho
 				return remote.Done{Result: st}, err
 			}),
 			"mail": on(func(ctx context.Context, _ Empty, _ remote.Ask) (remote.Done, error) {
-				m, err := remoteMail(ctx, s, &looks)
+				m, err := remoteMail(ctx, s)
 				return remote.Done{Result: m}, err
 			}),
 			"rooms": on(func(ctx context.Context, r RoomListReq, _ remote.Ask) (remote.Done, error) {
@@ -169,7 +168,7 @@ func RemoteHost(s *node.Surface, version string, board *prompts.Board) remote.Ho
 				if r.ID == "" || r.Version == "" {
 					return remote.Done{}, userErr("name the message and the version that the person read")
 				}
-				h, err := s.PersonAck(ctx, nil, r.ID, r.Version)
+				h, err := s.PersonAck(ctx, r.ID, r.Version)
 				return remote.Done{Result: AckResp{Handled: h.ID, Already: h.Already}, About: h.Room, Again: h.Already}, err
 			}),
 		},
@@ -178,8 +177,8 @@ func RemoteHost(s *node.Surface, version string, board *prompts.Board) remote.Ho
 	return h
 }
 
-func remoteMail(ctx context.Context, s *node.Surface, looks *node.PageMemo) (RemoteMail, error) {
-	in, err := s.LookAtPage(ctx, looks, "")
+func remoteMail(ctx context.Context, s *node.Surface) (RemoteMail, error) {
+	in, err := s.LookAtPage(ctx, "")
 	if err != nil {
 		return RemoteMail{}, err
 	}

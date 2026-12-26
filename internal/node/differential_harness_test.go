@@ -216,6 +216,9 @@ func (h *harness) clone() *harness {
 	}
 	for n, s := range h.sims {
 		cs := &sim{name: n, agents: slices.Clone(s.agents), key: s.key, latest: s.latest, path: filepath.Join(h.t.TempDir(), "a2p2.db")}
+		if err := s.st.WriteDates(context.Background()); err != nil {
+			h.t.Fatal(err)
+		}
 		copyDB(h.t, s.path, cs.path)
 		st, err := store.OpenTest(cs.path)
 		if err != nil {

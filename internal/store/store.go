@@ -14,8 +14,6 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
-
-	_ "modernc.org/sqlite"
 )
 
 var ErrNotFound = errors.New("not found")
@@ -29,8 +27,6 @@ type Store struct {
 	wal string
 
 	registerWindow int
-
-	roomStreams, sendDecisions, allSendDecisions *sql.Stmt
 
 	changes        atomic.Int64
 	inboxChanges   atomic.Int64
@@ -59,6 +55,7 @@ type Store struct {
 	starts streamStarts
 	rooms  roomsKept
 	faults faults
+	dates  observedDates
 }
 
 func (s *Store) Changes() int64 { return s.changes.Load() }
@@ -100,11 +97,12 @@ func openWith(path, syncMode string, snapshot snapshotFunc) (*Store, error) {
 		"&_pragma=busy_timeout(5000)&_pragma=foreign_keys(1)" +
 
 		"&_pragma=secure_delete(1)"
-	db, err := sql.Open("sqlite", dsn)
+	c, err := newConnector(dsn)
 	if err != nil {
 		return nil, err
 	}
 
+	db := sql.OpenDB(c)
 	db.SetMaxOpenConns(1)
 	s := &Store{db: db, wal: path + "-wal", root: filepath.Dir(path)}
 	if err := s.migrate(); err != nil {
@@ -114,12 +112,6 @@ func openWith(path, syncMode string, snapshot snapshotFunc) (*Store, error) {
 			return nil, fmt.Errorf("%s. %s (%w)", f.What(), f.Do(), err)
 		}
 		return nil, fmt.Errorf("migrate %s: %w", path, err)
-	}
-	for q, st := range map[string]**sql.Stmt{sqlRoomStreams: &s.roomStreams, sendDecisions: &s.sendDecisions, allSendDecisions: &s.allSendDecisions} {
-		if *st, err = db.Prepare(q); err != nil {
-			db.Close()
-			return nil, fmt.Errorf("prepare inbox queries: %w", err)
-		}
 	}
 	return s, nil
 }
@@ -152,7 +144,7 @@ func fileURI(path string) string {
 
 func (s *Store) Close() error {
 	s.noPendingJoins.Store(-1)
-	return s.db.Close()
+	return errors.Join(s.WriteDates(context.Background()), s.db.Close())
 }
 
 // Scrub empties the write-ahead log, so that no removed text stays in it.
@@ -189,7 +181,7 @@ func (s *Store) tx(ctx context.Context, fn func(*sql.Tx) error) error {
 	return s.fault(s.commit(ctx, fn))
 }
 
-func (s *Store) commit(ctx context.Context, fn func(*sql.Tx) error) error {
+func (s *Store) commit(ctx context.Context, fn func(*sql.Tx) error) (err error) {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
@@ -201,6 +193,11 @@ func (s *Store) commit(ctx context.Context, fn func(*sql.Tx) error) error {
 		tx.Rollback()
 		return endedBy(ctx, err)
 	}
+	defer func() {
+		if err == nil {
+			s.dates.commit(&ts.dates)
+		}
+	}()
 	if ts.nothing {
 		return endedBy(ctx, tx.Commit())
 	}

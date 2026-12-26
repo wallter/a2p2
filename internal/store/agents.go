@@ -28,6 +28,9 @@ const ActiveEvery = time.Minute
 // touchAgent registers an agent. That is no activity: last_active_at is only
 // for calls the agent makes.
 func touchAgent(tx *sql.Tx, a Agent, now time.Time, keepRoute bool) (Agent, error) {
+	if kept, ok, err := seenLately(tx, a, now, keepRoute); err != nil || ok {
+		return kept, err
+	}
 	seen := ms(now)
 	var active int64
 	err := tx.QueryRow(`INSERT INTO agents (id, label, harness, cwd, first_seen_at, last_seen_at, last_active_at)
@@ -47,6 +50,24 @@ func touchAgent(tx *sql.Tx, a Agent, now time.Time, keepRoute bool) (Agent, erro
 		a.LastActive = fromMS(active)
 	}
 	return a, nil
+}
+
+// seenLately reports whether only the date of the agent would change, by less
+// than ActiveEvery, and not the order in which the agents were seen. Then the
+// date is not worth a write.
+func seenLately(tx *sql.Tx, a Agent, now time.Time, keepRoute bool) (Agent, bool, error) {
+	kept, ok, err := scanAgent(tx.QueryRow("SELECT "+agentColumns+" FROM agents WHERE id = ?", a.ID))
+	if err != nil || !ok {
+		return Agent{}, false, err
+	}
+	sameRoute := kept.Harness == a.Harness && kept.Cwd == a.Cwd || keepRoute && kept.Harness != "" && kept.Cwd != ""
+	if age := now.Sub(kept.LastSeen); !sameRoute || age < 0 || age >= ActiveEvery {
+		return Agent{}, false, nil
+	}
+	var later bool
+	err = tx.QueryRow(`SELECT EXISTS (SELECT 1 FROM agents WHERE last_seen_at >= ? AND id <> ?)`, ms(kept.LastSeen), a.ID).Scan(&later)
+	a.Harness, a.Cwd, a.LastSeen, a.LastActive = kept.Harness, kept.Cwd, fromMS(ms(now)), kept.LastActive
+	return a, err == nil && !later, err
 }
 
 // MarkActive stores that the agent made a call.

@@ -44,6 +44,11 @@ func (s *Store) RoomVersion(room string) int64 {
 	return max(s.views.every.Load(), s.views.slot(room).Load())
 }
 
+// sqlExpiredCreations groups by +room, so that SQLite takes the few rows from the
+// index on created and does not walk all records in the order of the rooms.
+const sqlExpiredCreations = `SELECT room, MAX(created) FROM records
+	WHERE ` + expiryCandidates + ` AND created <= ? GROUP BY +room`
+
 // ExpiredCreations gives, for each room with texts that are past their time and
 // not yet removed, when the newest of them was written.
 func (s *Store) ExpiredCreations(ctx context.Context, now time.Time) (map[string]int64, error) {
@@ -51,8 +56,7 @@ func (s *Store) ExpiredCreations(ctx context.Context, now time.Time) (map[string
 		room string
 		at   int64
 	}
-	rows, err := queryAllCtx(ctx, s.db, `SELECT room, MAX(created) FROM records
-		WHERE reason IN ('live', 'missing') AND created <= ? GROUP BY room`,
+	rows, err := queryAllCtx(ctx, s.db, sqlExpiredCreations,
 		func(rows *sql.Rows) (r row, err error) { return r, rows.Scan(&r.room, &r.at) }, ms(now.Add(-Retention)))
 	out := map[string]int64{}
 	for _, r := range rows {

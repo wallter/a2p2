@@ -12,24 +12,25 @@ import (
 	"github.com/wallter/a2p2/internal/store"
 )
 
-// pageLooks takes looks through one memo and counts the walks of the unread
-// mail they cost.
+// pageLooks takes looks and counts the walks of the unread mail they cost, and
+// the rooms that these walked.
 type pageLooks struct {
-	t     *testing.T
-	s     *Surface
-	memo  PageMemo
-	walks int
+	t            *testing.T
+	s            *Surface
+	walks, rooms int
 }
 
 func newPageLooks(t *testing.T, s *Surface) *pageLooks {
 	l := &pageLooks{t: t, s: s}
-	s.scanned = func(int, time.Time) { l.walks++ }
+	s.scanned = l.count
 	return l
 }
 
+func (l *pageLooks) count(rooms int, _ time.Time) { l.walks++; l.rooms += rooms }
+
 func (l *pageLooks) look(room string) PageInboxView {
 	l.t.Helper()
-	v, err := l.s.LookAtPage(context.Background(), &l.memo, room)
+	v, err := l.s.LookAtPage(context.Background(), room)
 	if err != nil {
 		l.t.Fatal(err)
 	}
@@ -201,8 +202,7 @@ func TestAnotherAgentsReadingDoesNotMakeThePageWalkAgain(t *testing.T) {
 	l := newPageLooks(t, e.s)
 	l.look("")
 	e.read(b)
-	e.s.scanned = func(int, time.Time) { l.walks++ }
-	l.walks = 0
+	e.s.scanned = l.count
 	if _, walked := l.walked(""); walked {
 		t.Fatal("bob's listing and confirming made the person's page walk again")
 	}
@@ -214,7 +214,7 @@ func TestTheMemoEndsAfterItsLifetimeAndAtTextExpiry(t *testing.T) {
 		name          string
 		before, after time.Duration // the clock's age for a look that keeps and one that walks
 	}{
-		{"its lifetime", PageMemoLife - time.Millisecond, PageMemoLife},
+		{"its lifetime", pagePartLife - time.Millisecond, pagePartLife},
 		{"the clock went back", 0, -time.Second},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -236,8 +236,12 @@ func TestTheMemoEndsAfterItsLifetimeAndAtTextExpiry(t *testing.T) {
 			}
 		})
 	}
-	if PageMemoLife > 15*time.Second {
-		t.Fatalf("the memo lives %v, more than 15 s", PageMemoLife)
+	// It bounds how long mail stays hidden if a change is not told: every kind of
+	// change ends a part at once (TestAKeptLookEqualsAWholeWalk), so this can be
+	// longer than the 15 s between the polls of a hidden tab, which else would
+	// walk everything each time.
+	if pagePartLife > time.Minute {
+		t.Fatalf("a part lives %v, more than a minute", pagePartLife)
 	}
 	t.Run("a text expires sooner than the memo", func(t *testing.T) {
 		t.Parallel()
@@ -274,12 +278,12 @@ func TestShortIDMarksFollowMembershipWithoutAWalk(t *testing.T) {
 	}
 }
 
-func TestTheMemoIsBoundedAndGivesOnlyItsOwnReadersResult(t *testing.T) {
+func TestTheKeptLooksAreBoundedAndNoCallerChangesThem(t *testing.T) {
 	t.Parallel()
 	e := newSurf(t)
 	a := e.agent("alice")
 	var rooms []string
-	for i := range 2 * pageMemoRooms {
+	for i := range 2 * pageSelections {
 		r, err := e.s.CreateRoom(t.Context(), "room"+string(rune('a'+i)))
 		if err != nil {
 			t.Fatal(err)
@@ -294,8 +298,12 @@ func TestTheMemoIsBoundedAndGivesOnlyItsOwnReadersResult(t *testing.T) {
 			t.Fatalf("room %d: %s", i, shownOnPage(got))
 		}
 	}
-	if len(l.memo.looks) > pageMemoRooms {
-		t.Fatalf("the memo keeps %d looks, more than %d", len(l.memo.looks), pageMemoRooms)
+	kept := 0
+	for _, p := range e.s.page.of {
+		kept += len(p.view.Entries)
+	}
+	if kept != pageSelections {
+		t.Fatalf("the entries of %d rooms are kept, want %d", kept, pageSelections)
 	}
 	// What a caller does to a result does not reach the next one.
 	last := rooms[len(rooms)-1]
@@ -304,12 +312,6 @@ func TestTheMemoIsBoundedAndGivesOnlyItsOwnReadersResult(t *testing.T) {
 	got.Counts[last] = 99
 	if again, walked := l.walked(last); walked || again.Entries[0].Text == "changed by the caller" || again.Counts[last] != 1 {
 		t.Fatalf("walked %v, %s, counts %v", walked, shownOnPage(again), again.Counts)
-	}
-	// A memo handed to another machine's surface gives that one's mail only.
-	f := newSurfKey(t, 9, Network{}, nil, nil)
-	v, err := f.s.LookAtPage(t.Context(), &l.memo, "")
-	if err != nil || len(v.Entries) != 0 || len(v.Counts) != 0 {
-		t.Fatalf("another surface was given %s, %v, %v", shownOnPage(v), v.Counts, err)
 	}
 }
 
@@ -323,16 +325,20 @@ func TestAWaitingAlertsCallWalksTheUnreadMailOnce(t *testing.T) {
 	// keepHook counts the records a walk reads.
 	reads := 0
 	e.s.m.keepHook = func() { reads++ }
+	ctx, cancel := context.WithTimeout(t.Context(), 2500*time.Millisecond)
+	defer cancel()
+	if as, _ := e.s.Alerts(ctx, time.Minute); len(as) != 0 || reads != 8 {
+		t.Fatalf("alerts %+v; an idle wait of two ticks read %d records of 8", as, reads)
+	}
+	// What one of them walked serves doctor, status, the page and Remote Control.
 	if _, err := e.s.Alerts(t.Context(), 0); err != nil {
 		t.Fatal(err)
 	}
-	once := reads
-	reads = 0
-	ctx, cancel := context.WithTimeout(t.Context(), 2500*time.Millisecond)
-	defer cancel()
-	as, _ := e.s.Alerts(ctx, time.Minute)
-	if len(as) != 0 || once == 0 || reads != once {
-		t.Fatalf("alerts %+v; an idle wait of two ticks read %d records, one look reads %d", as, reads, once)
+	if _, err := e.s.Status(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if reads != 8 {
+		t.Fatalf("two more looks with nothing new read %d records again", reads-8)
 	}
 }
 
@@ -368,7 +374,7 @@ func TestAWaitingAlertsCallEndsForANewQuestion(t *testing.T) {
 	}
 }
 
-// PageInbox is a look at the page's inbox that no memo keeps.
+// PageInbox is a look at the page's inbox that walks all rooms.
 func (s *Surface) PageInbox(ctx context.Context, room string) (PageInboxView, error) {
-	return s.LookAtPage(ctx, nil, room)
+	return s.lookAtPage(ctx, new(pageParts), room)
 }

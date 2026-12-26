@@ -43,7 +43,7 @@ const sqlRoomStreams = `SELECT coalesce(sum(s.contig), 0), coalesce(max(l.rowid)
 
 func (rd *Reader) readRoomStreams(room, self string) (r roomStreams, err error) {
 	r.self, r.version = self, rd.ReadingVersion(streamsSlot, room)
-	err = rd.tx.Stmt(stateOf(rd.tx).s.roomStreams).QueryRow(room, self).Scan(&r.total, &r.newest, &r.open)
+	err = rd.tx.QueryRow(sqlRoomStreams, room, self).Scan(&r.total, &r.newest, &r.open)
 	return r, err
 }
 

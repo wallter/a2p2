@@ -264,7 +264,11 @@ func (v *roomView) walkHistory(at store.Place, limit int, want string, visit fun
 	for n < limit {
 		scanned := 0
 		page = page[:0]
-		err := v.rd.ReadHistory(v.room, at, batch, func(h store.ReadRecord, referenced bool) {
+		passed := func(p store.Place) {
+			scanned++
+			at = p
+		}
+		err := v.rd.SearchHistory(v.room, at, batch, want, passed, func(h store.ReadRecord, referenced bool) {
 			scanned++
 			at = store.Place{Created: h.Fields.Created, Author: h.Author, Seq: h.Fields.Seq, ID: h.ID}
 

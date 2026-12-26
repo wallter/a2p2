@@ -16,7 +16,7 @@ import (
 func (e *surfEnv) openIDs() []string {
 	e.t.Helper()
 	ctx := context.Background()
-	page, err := e.s.LookAtPage(ctx, nil, "")
+	page, err := e.s.PageInbox(ctx, "")
 	if err != nil {
 		e.t.Fatal(err)
 	}
@@ -238,7 +238,7 @@ func benchOldQuestion(b *testing.B, posts int, open bool) {
 	}
 	e.personReads()
 	look := func(b *testing.B) {
-		page, err := e.s.LookAtPage(b.Context(), nil, "")
+		page, err := e.s.PageInbox(b.Context(), "")
 		if err != nil || len(page.Questions) != want || len(page.Entries) != 0 {
 			b.Fatalf("%d questions, %d entries, %v", len(page.Questions), len(page.Entries), err)
 		}

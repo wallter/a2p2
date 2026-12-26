@@ -74,24 +74,8 @@ func (v *roomView) openQuestions() (open map[string]inboxItem, ended []string, e
 // Questions lists what waits for the person: the questions, and unread messages
 // that name the person.
 func (s *Surface) Questions(ctx context.Context) ([]Entry, error) {
-	rs, err := s.readRooms(ctx, "")
-	if err != nil {
-		return nil, err
-	}
-	var out []Entry
-	for _, r := range rs {
-		v, err := s.m.Inbox(ctx, r.ID, HumanLabel)
-		if err != nil {
-			return nil, err
-		}
-		for _, e := range v.Entries {
-			if s.forPerson(e) {
-				out = append(out, e)
-			}
-		}
-	}
-	sortEntries(out)
-	return s.marked(ctx, out)
+	v, err := s.LookAtPage(ctx, "")
+	return v.Questions, err
 }
 
 func (s *Surface) forPerson(e Entry) bool {

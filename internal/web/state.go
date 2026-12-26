@@ -18,7 +18,7 @@ func (sv *server) state(r *http.Request) (any, error) {
 		return map[string]string{"run": run}, nil
 	}
 	ctx := r.Context()
-	in, err := sv.s.LookAtPage(ctx, &sv.looks, query.Get("room"))
+	in, err := sv.s.LookAtPage(ctx, query.Get("room"))
 	if err != nil {
 		return nil, err
 	}
