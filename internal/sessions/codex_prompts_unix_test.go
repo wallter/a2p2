@@ -335,11 +335,18 @@ func TestCodexIsLeftAloneOtherwise(t *testing.T) {
 			t.Parallel()
 			f.decided = func(id int, d string) { t.Errorf("answered %d %q", id, d) }
 			_, lists, stop := watchCodex(t, f)
+			resumed := func() bool {
+				return slices.ContainsFunc(f.called(), func(c string) bool { return strings.HasPrefix(c, "thread/resume") })
+			}
+			// The join may take longer than the pause in which nothing is to happen.
+			for by := time.Now().Add(5 * time.Second); name == "other kinds" && !resumed() && time.Now().Before(by); {
+				time.Sleep(time.Millisecond)
+			}
 			time.Sleep(100 * time.Millisecond)
 			if err := stop(); err != context.Canceled || len(lists) != 0 {
 				t.Errorf("%v, %d lists", err, len(lists))
 			}
-			if joined := slices.ContainsFunc(f.called(), func(c string) bool { return strings.HasPrefix(c, "thread/resume") }); joined != (name == "other kinds") {
+			if joined := resumed(); joined != (name == "other kinds") {
 				t.Errorf("joined: %v", joined)
 			}
 		})
