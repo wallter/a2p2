@@ -121,10 +121,10 @@ func (h *hookFile) namedHook() (cmd, problem, fix string) {
 	return cmd, "", ""
 }
 
-// HookOutput returns the writer for one hook run and the function that ends
+// hookOutput returns the writer for one hook run and the function that ends
 // it. agy expects a JSON object from every run, so a silent one answers {};
 // the other harnesses take empty output.
-func HookOutput(name string, w io.Writer) (out io.Writer, end func()) {
+func hookOutput(name string, w io.Writer) (out io.Writer, end func()) {
 	if name != "agy" {
 		return w, func() {}
 	}

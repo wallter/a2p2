@@ -43,7 +43,7 @@ func TestDoctorSaysWhetherAnIdleClaudeSessionCanBeWoken(t *testing.T) {
 		ok         bool
 		status     string
 		info, fix  string
-		hookListed bool // WakeInstalled, which knows no config key
+		hookListed bool // wakeInstalled, which knows no config key
 	}{
 		{"installed", "", func() {}, true, "", "yes, once the agent has used a2p2", "", true},
 		{"off", daemon.WakeOff, func() {}, false, StatusNo, `"off" in config.json`, "remove", true},
@@ -76,8 +76,8 @@ func TestDoctorSaysWhetherAnIdleClaudeSessionCanBeWoken(t *testing.T) {
 		if c.OK != x.ok || c.Status != x.status || !strings.Contains(c.Info, x.info) || !strings.Contains(c.Fix, x.fix) || (c.Fix == "") != (x.fix == "") {
 			t.Errorf("%s: %+v", x.name, c)
 		}
-		if got := WakeInstalled("claude", o); got != x.hookListed {
-			t.Errorf("%s: WakeInstalled = %v", x.name, got)
+		if got := wakeInstalled("claude", o); got != x.hookListed {
+			t.Errorf("%s: wakeInstalled = %v", x.name, got)
 		}
 	}
 }
@@ -127,10 +127,10 @@ func TestAnInstallFollowsClaudesConfigFolder(t *testing.T) {
 		t.Fatal(err)
 	}
 	run(second)
-	if WakeInstalled("claude", o) {
+	if wakeInstalled("claude", o) {
 		t.Fatal("the first account's hook passed for the second's")
 	}
-	if _, err := Install("claude", o); err != nil || !hooks(other) || !WakeInstalled("claude", o) {
+	if _, err := Install("claude", o); err != nil || !hooks(other) || !wakeInstalled("claude", o) {
 		t.Fatal(err, "no hooks in "+other)
 	}
 	for _, c := range Doctor(o) {

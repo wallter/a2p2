@@ -3,8 +3,7 @@ package main
 import (
 	"encoding/json"
 	"errors"
-	"io"
-	"net/http"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -46,14 +45,20 @@ func TestStatusSaysWhatListensForAnAgentInTheSameWords(t *testing.T) {
 		}
 	}
 	see("before any", " since the daemon started ", node.Listener{State: node.ListenerUnknown})
-	hook := d.startWake(t.Context(), reader)
+	hook := make(chan error, 1)
+	go func() {
+		q := localapi.MailReq{Hook: true, InboxReq: localapi.InboxReq{Agent: reader, WaitMS: 60000, Listen: &localapi.ListenReq{Kind: node.ListenHook, Since: time.Now()}}}
+		hook <- d.cl.Call(t.Context(), "wait", q, nil)
+	}()
 	d.listening(t, "reader")
 	see("the wake hook", "open, wake hook since ", node.Listener{State: node.ListenerOpen, Kind: node.ListenHook})
 	if out, _, _ := d.run(t, false, "", "status", "--agent", "reader"); !strings.Contains(out, "addressed mail wakes it") {
 		t.Fatal(out)
 	}
 	d.mail(t, writer, reader)
-	hookEnds(t, hook, true, "mail")
+	if err := <-hook; err != nil {
+		t.Fatal(err)
+	}
 	see("the hook woke", "none open, wake hook ended ", node.Listener{State: node.ListenerEnded, Kind: node.ListenHook, Why: node.EndedMail})
 	if _, _, err := d.run(t, false, "", "inbox", "--as", "reader"); err != nil {
 		t.Fatal(err)
@@ -70,71 +75,42 @@ func TestStatusSaysWhatListensForAnAgentInTheSameWords(t *testing.T) {
 	see("the wait timed out", "(time was up)", node.Listener{State: node.ListenerEnded, Kind: node.ListenWait, Why: node.EndedTimeUp})
 }
 
-func TestAWakeHookThatBeginsWhileTheDaemonIsReplacedWaitsForIt(t *testing.T) {
-	t.Setenv("CLAUDE_CODE_ENTRYPOINT", "cli")
-	t.Setenv("CLAUDE_PROJECT_DIR", "")
-	t.Setenv("A2P2_NAME", "")
-	d := newDaemonForCLI(t)
-	d.stopLocalAPI(t)
-	run := func(gone time.Duration) chan string {
-		c := newCmd(t.Context(), "hook")
-		c.pace = mailwait.Pace{Retry: 5 * time.Millisecond, Gone: gone}
-		c.rawIn = strings.NewReader(`{"cwd":"/work/reader","permission_mode":"default"}`)
-		out := make(chan string, 1)
-		go func() { agent, _ := c.hookAgent(d.cl, "claude", "", c.hookInput()); out <- agent }()
-		return out
+func (d *daemonForCLI) wakeAgent(t *testing.T, label string) string {
+	t.Helper()
+	a, err := d.s.Register(t.Context(), "claude", label, "/work/"+label)
+	if err != nil {
+		t.Fatal(err)
 	}
-	get := func(out chan string) string {
-		t.Helper()
-		select {
-		case agent := <-out:
-			return agent
-		case <-time.After(10 * time.Second):
-			t.Fatal("still asking")
-			return ""
+	return a.ID
+}
+
+func (d *daemonForCLI) listening(t *testing.T, label string) {
+	t.Helper()
+	for end := time.Now().Add(10 * time.Second); !d.s.Listening(label); time.Sleep(time.Millisecond) {
+		if time.Now().After(end) {
+			t.Fatal("the hook never waited")
 		}
-	}
-	if got := get(run(20 * time.Millisecond)); got != "" {
-		t.Fatalf("no daemon came: %q", got)
-	}
-	out := run(10 * time.Second)
-	time.Sleep(30 * time.Millisecond)
-	reader := d.wakeAgent(t, "reader")
-	d.s.MarkActive(reader)
-	d.startLocalAPI(t)
-	if got := get(out); got != reader {
-		t.Fatalf("the daemon is back: %q", got)
 	}
 }
 
-func TestAWakeHookGivesUpInTimeOnADaemonThatTakesTheCallAndDoesNotAnswer(t *testing.T) {
+func (d *daemonForCLI) mail(t *testing.T, from, to string) {
+	t.Helper()
+	if err := d.cl.Call(t.Context(), "send", localapi.SendReq{Agent: from, Text: "zq7 private words", To: []string{to}}, nil); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestTheWakeHookOfClaudeCodeExitsWithTwoWhenThereIsMail(t *testing.T) {
+	d := newDaemonForCLI(t)
+	reader, writer := d.wakeAgent(t, "reader"), d.wakeAgent(t, "writer")
+	d.s.MarkActive(reader)
+	d.mail(t, writer, reader)
 	t.Setenv("CLAUDE_CODE_ENTRYPOINT", "cli")
 	t.Setenv("CLAUDE_PROJECT_DIR", "")
-	t.Setenv("A2P2_NAME", "")
-	d := newDaemonForCLIWith(t, func(h http.Handler) http.Handler {
-		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			if r.URL.Path != localapi.Prefix+"unread" {
-				h.ServeHTTP(w, r)
-				return
-			}
-			_, _ = io.Copy(io.Discard, r.Body)
-			<-r.Context().Done()
-		})
-	})
-	for i, pace := range []mailwait.Pace{
-		{Retry: time.Millisecond, Gone: 300 * time.Millisecond}, // the deadline ends a call
-		{Retry: hookCallFor, Gone: 300 * time.Millisecond},      // or a pause
-	} {
-		if i == 1 {
-			d.stopLocalAPI(t)
-		}
-		c := newCmd(t.Context(), "hook")
-		c.pace = pace
-		c.rawIn = strings.NewReader(`{"cwd":"/work/reader","permission_mode":"default"}`)
-		began := time.Now()
-		agent, _ := c.hookAgent(d.cl, "claude", "", c.hookInput())
-		if took := time.Since(began); agent != "" || took < pace.Gone/2 || took > hookCallFor/2 {
-			t.Errorf("%d: %q after %v", i, agent, took)
-		}
+	t.Setenv("A2P2_HOME", filepath.Dir(d.sock))
+	hookInputOf(t, map[string]string{"cwd": "/work/reader", "permission_mode": "default"})
+	out, err := cli(t, "hook", "--harness", "claude", "--event", "Wake")
+	if exitStatus(err) != 2 || out != "" {
+		t.Fatalf("exit %d (%v), printed %q", exitStatus(err), err, out)
 	}
 }

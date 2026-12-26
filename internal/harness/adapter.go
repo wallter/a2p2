@@ -29,9 +29,9 @@ var adapters = map[string]fileAdapter{
 	"pi":       piAdapter,
 }
 
-// HasPlugin reports whether a plugin of a2p2 wakes the harness's sessions. It
+// hasPlugin reports whether a plugin of a2p2 wakes the harness's sessions. It
 // answers each wake on the hook's stdin: true once the harness took it.
-func HasPlugin(name string) bool { return len(adapters[name].plugin) > 0 }
+func hasPlugin(name string) bool { return len(adapters[name].plugin) > 0 }
 
 func (a fileAdapter) install(name string, o Options) (string, error) {
 	path, err := a.path(o)

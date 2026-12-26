@@ -20,7 +20,7 @@ func TestMailWakesASessionThatAsksForNoPermissionUnlessWakeIsOff(t *testing.T) {
 	for _, v := range []string{"CLAUDE_CONFIG_DIR", "CLAUDE_PROJECT_DIR", "CODEX_HOME", "XDG_CONFIG_HOME", "HERMES_HOME", "PI_CODING_AGENT_DIR", "A2P2_NAME"} {
 		t.Setenv(v, "")
 	}
-	_, log := codexStub(t)
+	log := codexStub(t)
 	a2p2 := func(args ...string) string {
 		t.Helper()
 		out, err := cli(t, args...)
@@ -67,4 +67,17 @@ func TestMailWakesASessionThatAsksForNoPermissionUnlessWakeIsOff(t *testing.T) {
 			t.Fatalf("doctor lacks %q:\n%s", want, out)
 		}
 	}
+}
+
+// codexStub is a program codex on PATH that logs its arguments.
+func codexStub(t *testing.T) (log func() string) {
+	t.Helper()
+	bin := t.TempDir()
+	path := filepath.Join(bin, "log")
+	script := "#!/bin/sh\nprintf '%s\\n' \"$@\" >> '" + path + "'\n"
+	if err := os.WriteFile(filepath.Join(bin, "codex"), []byte(script), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin+":"+os.Getenv("PATH"))
+	return func() string { b, _ := os.ReadFile(path); return string(b) }
 }

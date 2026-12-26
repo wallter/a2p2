@@ -82,7 +82,7 @@ func hookEnv(t *testing.T) (c *localapi.Client, send func(), unread func() int) 
 var hookNode string
 
 func Hook(ctx context.Context, c *localapi.Client, name, event string, stdin io.Reader, stdout io.Writer) error {
-	return HookWith(ctx, c, name, event, "", "", stdin, stdout)
+	return hookWith(ctx, c, name, event, "", "", stdin, stdout)
 }
 
 func TestHookOutputs(t *testing.T) {

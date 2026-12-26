@@ -7,15 +7,15 @@ import (
 	"github.com/wallter/a2p2/internal/prompts"
 )
 
-// PromptEvent names the hook that waits while Claude Code asks its person for a
+// promptEvent names the hook that waits while Claude Code asks its person for a
 // permission, so that the person can answer from elsewhere (D234). Claude Code
 // shows its dialog meanwhile, and the first answer counts.
-const PromptEvent = "PermissionRequest"
+const promptEvent = "PermissionRequest"
 
-// PromptAnswer is what the hook prints for a person's answer; empty for none,
+// promptAnswer is what the hook prints for a person's answer; empty for none,
 // after which Claude Code goes on as if there were no hook. It never gives a rule
 // or another input.
-func PromptAnswer(v prompts.Verdict) string {
+func promptAnswer(v prompts.Verdict) string {
 	switch v {
 	case prompts.Once:
 		return `{"hookSpecificOutput":{"hookEventName":"PermissionRequest","decision":{"behavior":"allow"}}}`
@@ -25,8 +25,8 @@ func PromptAnswer(v prompts.Verdict) string {
 	return ""
 }
 
-// PromptInput is what Claude Code tells the hook (seen in 2.1.358).
-type PromptInput struct {
+// permissionInput is what Claude Code tells the hook (seen in 2.1.358).
+type permissionInput struct {
 	Session    string          `json:"session_id"`
 	Transcript string          `json:"transcript_path"`
 	Folder     string          `json:"cwd"`
@@ -37,5 +37,5 @@ type PromptInput struct {
 
 // canAsk reports whether a hook of the file can wait for an answer.
 func (h *hookFile) canAsk(k claudeHook) bool {
-	return k.Type == "command" && k.Timeout == waitHookSeconds && strings.HasSuffix(k.Command, " "+PromptEvent)
+	return k.Type == "command" && k.Timeout == waitHookSeconds && strings.HasSuffix(k.Command, " "+promptEvent)
 }

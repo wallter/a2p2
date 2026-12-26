@@ -1,8 +1,9 @@
 // Package harness connects a2p2 to the coding agents on this computer.
 //
-// Interface: Install, Uninstall, Doctor and Names; for a running hook, HookWith,
-// HookOutput, ReadWakeCall, Wakes and SessionOf; for a permission prompt,
-// PromptInput and PromptAnswer.
+// Interface: Install, Uninstall, Doctor and Names; RunHook for everything that an
+// installed hook or plugin does while the harness runs: the unread notice, the
+// wake and a permission prompt; Watch, which wakes with a program that the person
+// chose; MailWakes and SessionOf for what a session is told of itself.
 //
 // A harness with a hook file (claude.go, codex.go, agy.go) declares a spec: its
 // settings and MCP files, the flags of its mcp command, the event that tells of
@@ -18,6 +19,7 @@
 //   - replace a file that changed since it was read, or follow a symlink where a
 //     backup or mark goes;
 //   - overwrite or remove a plugin file that a2p2 did not write;
-//   - approve a tool by itself: PromptAnswer only passes on what a person chose;
+//   - approve a tool by itself: promptAnswer only passes on what a person chose;
+//   - fail a hook because of a2p2: without a daemon or an answer the session goes on;
 //   - put a sender's text or name into what a hook tells the model.
 package harness

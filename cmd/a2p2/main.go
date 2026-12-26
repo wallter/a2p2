@@ -134,18 +134,8 @@ func run(ctx context.Context, name string, args []string) (err error) {
 		if cwd == "" {
 			cwd, _ = os.Getwd()
 		}
-		wakes := func() (bool, string) {
-			cfg, err := daemon.LoadConfig(c.home)
-			if err != nil || !harness.WakeInstalled(*h, harness.Options{}) {
-				return false, ""
-			}
-			if cfg.Wake == daemon.WakeOff {
-				return false, `Mail does not wake this session: "wake" is "off" in a2p2's config.json.`
-			}
-			return harness.Wakes(*h, cfg.Wake), ""
-		}
 		return mcpshim.Run(ctx, mcpshim.Opts{Program: mcpProgram(c.home), Harness: *h, Label: *label, Cwd: cwd, Lead: *lead,
-			Session: harness.ServerSession(*h), Out: os.Stdout, HookWakes: wakes})
+			Session: harness.ServerSession(*h), Out: os.Stdout, HookWakes: func() (bool, string) { return harness.MailWakes(*h, c.home) }})
 
 	case "hook":
 		h := c.fs.String("harness", "", "harness running this hook")
@@ -163,29 +153,12 @@ func run(ctx context.Context, name string, args []string) (err error) {
 			return nil
 		}
 
-		out, end := harness.HookOutput(*h, c.stdout())
-		defer end()
-		if daemon.CheckHome(c.home) != nil {
-			return nil
+		err := harness.RunHook(ctx, harness.HookRun{Harness: *h, Event: *ev, Label: *c.as, Home: c.home,
+			Stdin: c.stdin(), Stdout: c.stdout(), Stderr: c.stderr(), Start: connectDaemon, Pace: c.pace})
+		if errors.Is(err, harness.ErrWake) {
+			return childExit(exitWake)
 		}
-		cfg, err := daemon.LoadConfig(c.home)
-		if err != nil {
-			cfg.Wake = daemon.WakeOff
-		}
-		cl := daemon.Client(c.home)
-		if *ev == harness.PromptEvent {
-			c.hookPrompt(cl, *h)
-			return nil
-		}
-		if *ev == harness.WakeEvent {
-			in := c.hookInput()
-			agent, session := c.hookAgent(cl, *h, cfg.Wake, in)
-			return c.hookWake(cl, *h, agent, session, in)
-		}
-		hctx, cancel := context.WithTimeout(ctx, hookCallFor)
-		defer cancel()
-		_ = harness.HookWith(hctx, cl, *h, *ev, *c.as, cfg.Wake, c.stdin(), out)
-		return nil
+		return err
 
 	case "install", "uninstall":
 		fn := harness.Install

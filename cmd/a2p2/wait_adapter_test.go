@@ -4,8 +4,6 @@ package main
 
 import (
 	"context"
-	"errors"
-	"io"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -130,13 +128,5 @@ func TestAWatchRefusesAnAdapterItCannotRun(t *testing.T) {
 		if _, _, err := d.run(t, false, "", "wait", append([]string{"--as", "bob", "--watch"}, args...)...); exitCode(err) != 2 {
 			t.Fatalf("%q: want usage error, got %v", args, err)
 		}
-	}
-}
-
-func TestWakeAdapterDeadline(t *testing.T) {
-	t.Parallel()
-	path := wakeAdapter(t, "exec sleep 20")
-	if err := runWake(t.Context(), 100*time.Millisecond, io.Discard, path, harness.WakePrompt); !errors.Is(err, context.DeadlineExceeded) || exitCode(err) != 2 {
-		t.Fatalf("want deadline error with exit 2, got %v", err)
 	}
 }

@@ -33,7 +33,7 @@ func TestInstallAddsThePromptHookBesideForeignOnesAndUninstallTakesIt(t *testing
 		if err := json.Unmarshal([]byte(readString(t, p)), &doc); err != nil {
 			t.Fatal(err)
 		}
-		return doc.Hooks[PromptEvent]
+		return doc.Hooks[promptEvent]
 	}
 	if _, err := Install("claude", o); err != nil {
 		t.Fatal(err)
@@ -66,16 +66,16 @@ func TestThePromptHookNeverGivesMoreThanOneAnswer(t *testing.T) {
 				Decision      map[string]any
 			}
 		}
-		if err := json.Unmarshal([]byte(PromptAnswer(v)), &out); err != nil {
+		if err := json.Unmarshal([]byte(promptAnswer(v)), &out); err != nil {
 			t.Fatal(err)
 		}
 		d := out.HookSpecificOutput.Decision
-		if out.HookSpecificOutput.HookEventName != PromptEvent || d["behavior"] != want || d["updatedInput"] != nil || d["updatedPermissions"] != nil {
-			t.Errorf("%s: %s", v, PromptAnswer(v))
+		if out.HookSpecificOutput.HookEventName != promptEvent || d["behavior"] != want || d["updatedInput"] != nil || d["updatedPermissions"] != nil {
+			t.Errorf("%s: %s", v, promptAnswer(v))
 		}
 	}
 	for _, v := range []prompts.Verdict{"", "always", "allow"} {
-		if out := PromptAnswer(v); out != "" {
+		if out := promptAnswer(v); out != "" {
 			t.Errorf("%q: %s", v, out)
 		}
 	}

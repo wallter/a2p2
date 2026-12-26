@@ -1,4 +1,4 @@
-package main
+package harness
 
 import (
 	"bufio"
@@ -9,40 +9,38 @@ import (
 	"strings"
 	"testing"
 	"time"
-
-	"github.com/wallter/a2p2/internal/harness"
-	"github.com/wallter/a2p2/internal/mailwait"
 )
 
-// wakeHook is a running hook of a harness: the lines it prints, and the pipe on
+// runningHook is a running hook of a harness: the lines it prints, and the pipe on
 // which a plugin answers.
-type wakeHook struct {
+type runningHook struct {
 	lines   *bufio.Scanner
 	answers *io.PipeWriter
 	home    string
 	done    chan error
 }
 
-func (d *daemonForCLI) wakeHookOf(t *testing.T, name, agent, session string) wakeHook {
+func (d *hookDaemon) wakeHookOf(t *testing.T, name, agent, session string) runningHook {
 	t.Helper()
-	c := newCmd(t.Context(), "hook")
-	c.home = t.TempDir()
-	c.pace = mailwait.Pace{Retry: 5 * time.Millisecond, RetryCap: 20 * time.Millisecond, Settle: time.Millisecond}
 	r, w := io.Pipe()
 	in, answers := io.Pipe()
-	c.out, c.rawIn = w, in
-	h := wakeHook{bufio.NewScanner(r), answers, c.home, make(chan error, 1)}
-	go func() { h.done <- c.hookWake(d.cl, name, agent, session, c.hookInput()); w.Close(); in.Close() }()
+	run := HookRun{Harness: name, Home: t.TempDir(), Stdin: in, Stdout: w, Stderr: io.Discard, Pace: wakePace, Start: startedElsewhere}
+	h := runningHook{bufio.NewScanner(r), answers, run.Home, make(chan error, 1)}
+	go func() {
+		h.done <- run.hookWake(t.Context(), d.cl, agent, session, run.hookInput())
+		w.Close()
+		in.Close()
+	}()
 	return h
 }
 
-func (h wakeHook) wake(t *testing.T) {
+func (h runningHook) wake(t *testing.T) {
 	t.Helper()
 	line := make(chan string, 1)
 	go func() { h.lines.Scan(); line <- h.lines.Text() }()
 	select {
 	case got := <-line:
-		if got != harness.WakePrompt {
+		if got != WakePrompt {
 			t.Fatalf("line %q", got)
 		}
 	case <-time.After(10 * time.Second):
@@ -50,7 +48,7 @@ func (h wakeHook) wake(t *testing.T) {
 	}
 }
 
-func (h wakeHook) answer(t *testing.T, took string) {
+func (h runningHook) answer(t *testing.T, took string) {
 	t.Helper()
 	if _, err := io.WriteString(h.answers, took+"\n"); err != nil {
 		t.Fatal(err)
@@ -71,7 +69,7 @@ func quiet(t *testing.T, done chan error) {
 
 func TestThePluginsHookStaysAndPrintsOneFixedLineAWakeUntilTheSettingTurnsItOff(t *testing.T) {
 	t.Parallel()
-	d := newDaemonForCLI(t)
+	d := newHookDaemon(t)
 	reader, writer := d.wakeAgent(t, "reader"), d.wakeAgent(t, "writer")
 	h := d.wakeHookOf(t, "hermes", reader, "")
 	for range 2 {
@@ -95,7 +93,7 @@ func TestThePluginsHookStaysAndPrintsOneFixedLineAWakeUntilTheSettingTurnsItOff(
 // next hook; what it took does not.
 func TestAWakeThatThePluginDidNotAnswerComesAgainInTheNextHook(t *testing.T) {
 	t.Parallel()
-	d := newDaemonForCLI(t)
+	d := newHookDaemon(t)
 	reader, writer := d.wakeAgent(t, "reader"), d.wakeAgent(t, "writer")
 	d.mail(t, writer, reader)
 	h := d.wakeHookOf(t, "hermes", reader, "")
@@ -123,7 +121,7 @@ func TestAWakeThatIsRefusedIsTriedAFewTimesThenOnlyNewerMailWakes(t *testing.T) 
 	old := slog.Default()
 	slog.SetDefault(slog.New(slog.NewTextHandler(&logs, nil)))
 	t.Cleanup(func() { slog.SetDefault(old) })
-	d := newDaemonForCLI(t)
+	d := newHookDaemon(t)
 	reader, writer := d.wakeAgent(t, "reader"), d.wakeAgent(t, "writer")
 	h := d.wakeHookOf(t, "hermes", reader, "")
 	d.mail(t, writer, reader)
@@ -168,10 +166,10 @@ func codexStub(t *testing.T) (exits func(code string), log func() string) {
 
 func TestTheCodexHookQueuesTheFixedPromptForItsOwnSessionOnceAndEnds(t *testing.T) {
 	exits, log := codexStub(t)
-	d := newDaemonForCLI(t)
+	d := newHookDaemon(t)
 	reader, writer := d.wakeAgent(t, "reader"), d.wakeAgent(t, "writer")
 	d.mail(t, writer, reader)
-	const sent = "queue\n--thread=s-1\n--message=" + harness.WakePrompt + "\n"
+	const sent = "queue\n--thread=s-1\n--message=" + WakePrompt + "\n"
 	quiet(t, d.wakeHookOf(t, "codex", reader, "s-1").done)
 	if log() != sent {
 		t.Fatalf("codex ran with %q", log())

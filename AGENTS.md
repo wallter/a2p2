@@ -44,7 +44,7 @@ P is [PROTOCOL](docs/PROTOCOL.md), the numbers are sections.
 | `internal/localapi` | JSON over HTTP on the Unix socket, server and client | P7 |
 | `internal/mailwait` | The engine of `a2p2 wait` and of the wake hook: waits for an agent's mail through restarts of the daemon | D6 |
 | `internal/mcpshim` | Stdio MCP server on the local API | D6, P6 |
-| `internal/harness` | Install, uninstall, hooks and doctor per harness | [HARNESSES](docs/HARNESSES.md) |
+| `internal/harness` | Install, uninstall and doctor per harness; what its hook does: the unread notice, the wake, a permission prompt | [HARNESSES](docs/HARNESSES.md) |
 | `internal/prompts` | The open permission prompts of agent sessions, who could answer now and the answer; knows no harness | D13d |
 | `internal/sessions` | Which agent sessions are open on this computer and what each does, and their permission prompts: one adapter for each harness | D6e, D13d |
 | `internal/web`, `internal/daemon` | Loopback page; the daemon that assembles the rest | D6, D11 |

@@ -1,17 +1,14 @@
-// The adapter side of a2p2 wait --watch --notify-to.
-
-package main
+package harness
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"os/exec"
-	"os/signal"
-	"syscall"
 	"time"
 
-	"github.com/wallter/a2p2/internal/harness"
+	"github.com/wallter/a2p2/internal/display"
 	"github.com/wallter/a2p2/internal/localapi"
 	"github.com/wallter/a2p2/internal/mailwait"
 	"github.com/wallter/a2p2/internal/node"
@@ -23,12 +20,10 @@ const (
 	adapterFailures = 5 // in a row, then the watch stops
 )
 
-// watchMail gives the adapter a signal for each batch of new mail, until it is
-// stopped. It remembers what it signalled, so that a daemon that has restarted
-// and forgot makes no second signal.
-func (c *cmd) watchMail(w *mailwait.Wait, path string) error {
-	ctx, stop := signal.NotifyContext(c.ctx, syscall.SIGHUP)
-	defer stop()
+// Watch runs the program at path, which starts a turn of an agent, with
+// WakePrompt for each batch of new mail, until ctx ends. It remembers what it
+// signalled, so that a daemon that has restarted and forgot makes no second signal.
+func Watch(ctx context.Context, w *mailwait.Wait, path string, errOut io.Writer) error {
 	told := map[localapi.SeenEntry]bool{}
 	for failures := 0; ; {
 		res, _, err := w.Next(ctx)
@@ -43,14 +38,14 @@ func (c *cmd) watchMail(w *mailwait.Wait, path string) error {
 			news = news || !told[e]
 		}
 		if news {
-			err := runWake(ctx, adapterFor, c.stderr(), path, harness.WakePrompt)
+			err := runWake(ctx, adapterFor, errOut, path, WakePrompt)
 			if err != nil {
-				if failures++; exitCode(err) != 1 {
+				if failures++; errors.As(err, new(*localapi.Error)) {
 					return err
 				} else if failures == adapterFailures {
 					return fmt.Errorf("watch stopped after %d failures in a row: %w", failures, err)
 				}
-				fmt.Fprintf(c.stderr(), "a2p2: %s. Retrying in five seconds.\n", errorText(err))
+				fmt.Fprintf(errOut, "a2p2: %s. Retrying in five seconds.\n", display.EscapeDisplay(err.Error()))
 				select {
 				case <-ctx.Done():
 					return nil

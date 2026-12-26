@@ -103,6 +103,12 @@ func start(t *testing.T, seed byte, admin **Machine) *Machine {
 	return x
 }
 
+// NewMachine is a machine that shares no room.
+func NewMachine(t *testing.T) *Machine {
+	t.Helper()
+	return start(t, 8, nil)
+}
+
 // DoorListen keeps a test off the port that the door of this computer may have.
 func DoorListen(addr string) (net.Listener, error) {
 	return net.Listen("tcp", strings.Replace(addr, ":"+strconv.Itoa(grants.DefaultDoorPort), ":0", 1))

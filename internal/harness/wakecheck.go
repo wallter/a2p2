@@ -116,7 +116,7 @@ func wakeHook(files []*hookFile, o Options) (path, cmd string) {
 
 // canAsk reports whether a settings file has the hook for permission prompts.
 func canAsk(name string, o Options) bool {
-	return slices.ContainsFunc(wakeFiles(name, o), func(h *hookFile) bool { return len(h.ourCommands(PromptEvent, h.canAsk)) > 0 })
+	return slices.ContainsFunc(wakeFiles(name, o), func(h *hookFile) bool { return len(h.ourCommands(promptEvent, h.canAsk)) > 0 })
 }
 
 // missingWake lists the events for which no settings file has the wake hook.
@@ -130,9 +130,9 @@ func missingWake(name string, o Options) (events []string) {
 	return events
 }
 
-// WakeInstalled reports whether a wake hook that can run is installed, for
+// wakeInstalled reports whether a wake hook that can run is installed, for
 // Claude Code in the settings for this directory.
-func WakeInstalled(name string, o Options) bool {
+func wakeInstalled(name string, o Options) bool {
 	if a, ok := adapters[name]; ok {
 		_, same, err := a.pluginState(o)
 		return err == nil && same && (a.todo == nil || a.todo(o) == "")
@@ -144,4 +144,17 @@ func WakeInstalled(name string, o Options) bool {
 	}
 	_, exists, _ := program(cmd, o)
 	return exists
+}
+
+// MailWakes reports whether mail wakes a session of the harness by its hook or
+// plugin, and if the setting is why it does not, the words that say so.
+func MailWakes(name, home string) (on bool, note string) {
+	cfg, err := daemon.LoadConfig(home)
+	if err != nil || !wakeInstalled(name, Options{}) {
+		return false, ""
+	}
+	if cfg.Wake == daemon.WakeOff {
+		return false, `Mail does not wake this session: "wake" is "off" in a2p2's config.json.`
+	}
+	return wakes(name, cfg.Wake), ""
 }

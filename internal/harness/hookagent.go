@@ -1,4 +1,4 @@
-package main
+package harness
 
 import (
 	"bytes"
@@ -9,8 +9,8 @@ import (
 	"time"
 
 	"github.com/wallter/a2p2/internal/daemon"
-	"github.com/wallter/a2p2/internal/harness"
 	"github.com/wallter/a2p2/internal/localapi"
+	"github.com/wallter/a2p2/internal/mailwait"
 )
 
 const (
@@ -22,21 +22,21 @@ const (
 // for, if any. A turn may end while the daemon is replaced, so it asks again
 // for as long as a restart may take, in all, and never starts one itself. Longer would
 // keep a hook waiting for a session that never used a2p2.
-func (c *cmd) hookAgent(cl *localapi.Client, name string, wake daemon.Wake, stdin *json.Decoder) (agent, session string) {
-	pace := c.pace.Filled()
-	within, done := context.WithTimeout(c.ctx, pace.Gone)
+func (r HookRun) hookAgent(ctx context.Context, cl *localapi.Client, wake daemon.Wake, stdin *json.Decoder) (agent, session string) {
+	pace := r.Pace.Filled()
+	within, done := context.WithTimeout(ctx, pace.Gone)
 	defer done()
 	in, ok := readInput(within, stdin, hookCallFor)
 	if !ok {
 		return "", ""
 	}
-	session = harness.WakeSession(in)
+	session = wakeSession(in)
 	for {
 		var out strings.Builder
 		ctx, cancel := context.WithTimeout(within, hookCallFor)
-		err := harness.HookWith(ctx, cl, name, harness.WakeEvent, *c.as, wake, bytes.NewReader(in), &out)
+		err := hookWith(ctx, cl, r.Harness, wakeEvent, r.Label, wake, bytes.NewReader(in), &out)
 		cancel()
-		if err == nil || !unreachable(err) || within.Err() != nil {
+		if err == nil || !mailwait.Away(err) || within.Err() != nil {
 			return out.String(), session
 		}
 		select {
@@ -49,8 +49,8 @@ func (c *cmd) hookAgent(cl *localapi.Client, name string, wake daemon.Wake, stdi
 
 // hookInput decodes what a harness writes to a hook: one JSON value, and from a
 // plugin one more for each wake.
-func (c *cmd) hookInput() *json.Decoder {
-	return json.NewDecoder(io.LimitReader(c.stdin(), hookInputMax))
+func (r HookRun) hookInput() *json.Decoder {
+	return json.NewDecoder(io.LimitReader(r.Stdin, hookInputMax))
 }
 
 // readInput reads a hook's JSON input. A harness may leave the pipe open.

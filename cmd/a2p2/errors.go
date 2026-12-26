@@ -90,6 +90,8 @@ func (r reported) Unwrap() error { return r.error }
 // childExit is an exit status with a meaning of its own, and nothing to say.
 type childExit int
 
+const exitWake = 2 // of a hook with asyncRewake: Claude Code starts a turn
+
 func (e childExit) Error() string { return fmt.Sprintf("exit status %d", int(e)) }
 
 // reportJSON writes {"error","code"} for a command that failed under --json

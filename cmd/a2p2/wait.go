@@ -12,11 +12,14 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"os/signal"
 	"path/filepath"
 	"slices"
+	"syscall"
 	"time"
 
 	"github.com/wallter/a2p2/internal/display"
+	"github.com/wallter/a2p2/internal/harness"
 	"github.com/wallter/a2p2/internal/localapi"
 	"github.com/wallter/a2p2/internal/mailwait"
 	"github.com/wallter/a2p2/internal/node"
@@ -183,4 +186,11 @@ func (c *cmd) connectWait(w *mailwait.Wait) error {
 		case <-time.After(pace.Retry):
 		}
 	}
+}
+
+// watchMail gives the program at path a signal for each batch of new mail.
+func (c *cmd) watchMail(w *mailwait.Wait, path string) error {
+	ctx, stop := signal.NotifyContext(c.ctx, syscall.SIGHUP)
+	defer stop()
+	return harness.Watch(ctx, w, path, c.stderr())
 }
