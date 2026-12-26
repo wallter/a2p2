@@ -92,8 +92,8 @@ func TestAWaitAsksAgainUntilThereIsMailAndReportsItForItsAgent(t *testing.T) {
 		f.unread.Store(true)
 	}()
 	res, raw, err := w.Next(t.Context())
-	if err != nil || res.Unread != 1 || len(raw) == 0 || w.Calls < 3 {
-		t.Fatalf("%+v after %d calls: %v", res, w.Calls, err)
+	if err != nil || res.Unread != 1 || len(raw) == 0 || w.Calls < 3 || !f.again.Load() {
+		t.Fatalf("%+v after %d calls, which said that another follows: %v: %v", res, w.Calls, f.again.Load(), err)
 	}
 	if err := w.Report(localapi.ReportedReq{Signal: true}); err != nil {
 		t.Fatal(err)
@@ -107,6 +107,7 @@ func TestAWaitEndsWhenItsTimeIsUpAndSaysIfTheDaemonIsAway(t *testing.T) {
 	t.Parallel()
 	f, w := newFake(t)
 	stop := f.up()
+	w.Pace.Turn = time.Minute // one call, and so the last one
 	w.Until = time.Now().Add(50 * time.Millisecond)
 	if _, _, err := w.Next(t.Context()); !errors.Is(err, ErrRanOut) || f.again.Load() {
 		t.Fatalf("%v, the last call says that another follows: %v", err, f.again.Load())
