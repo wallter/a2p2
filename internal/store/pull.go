@@ -1,3 +1,6 @@
+// The write transaction of one exchange with a peer: opening it, and storing the
+// log entries and records that the peer sent.
+
 package store
 
 import (

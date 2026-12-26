@@ -1,3 +1,6 @@
+// What peers reported to hold, read back: the last contact, and who has a copy of
+// a message.
+
 package store
 
 import (

@@ -1,3 +1,6 @@
+// The report behind status, doctor and the list of peers: what it says, and how
+// it is gathered from the rooms and the agents.
+
 package node
 
 import (

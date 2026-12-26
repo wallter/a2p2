@@ -1,3 +1,6 @@
+// The joining computer's side of an invite, and how that join ended. The inviting
+// computer's side is invites.go.
+
 package store
 
 import (

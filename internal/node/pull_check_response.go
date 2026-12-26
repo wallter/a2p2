@@ -1,3 +1,6 @@
+// The form and the limits of a peer's answer, before anything in it is used.
+// Signatures are checked in pull_check.go.
+
 package node
 
 import (

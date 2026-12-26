@@ -1,3 +1,6 @@
+// The records of one view, read from the store when asked for and then kept: by
+// id, by position and by what refers to them.
+
 package node
 
 import (

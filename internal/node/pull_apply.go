@@ -1,3 +1,6 @@
+// A peer's answer to a pull written into a room: log entries, records and what
+// the peer holds, in one transaction.
+
 package node
 
 import (

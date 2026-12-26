@@ -1,3 +1,6 @@
+// What is written down about what a peer holds. An answer that arrives late does
+// not overwrite a newer one.
+
 package node
 
 import (

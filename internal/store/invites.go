@@ -1,3 +1,6 @@
+// The inviting computer's side of an invite, from its issue to the accept or the
+// revoke. The joining computer's side is joins.go.
+
 package store
 
 import (

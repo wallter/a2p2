@@ -1,3 +1,6 @@
+// One room as a single read transaction sees it: opening that view, its members
+// and streams, and whose messages stay hidden or are not yet decided.
+
 package node
 
 import (

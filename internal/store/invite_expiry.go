@@ -1,3 +1,6 @@
+// Invites whose time is over, and the removal of invite secrets that are no
+// longer needed.
+
 package store
 
 import (

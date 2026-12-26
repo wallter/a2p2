@@ -1,3 +1,6 @@
+// Positions without text as runs from a first to a last one, brought up to date
+// with changes. Pure: no database.
+
 package store
 
 import (

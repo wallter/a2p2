@@ -1,3 +1,6 @@
+// Adding a room and registering an agent, which also finds the recent messages
+// that were sent to that agent before.
+
 package store
 
 import (

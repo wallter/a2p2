@@ -1,3 +1,5 @@
+// Who has written in each room, for the lists of whom a message can be sent to.
+
 package node
 
 import (

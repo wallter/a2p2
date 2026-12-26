@@ -1,3 +1,6 @@
+// How far each stream goes according to peers, which may be further than the
+// records held here.
+
 package store
 
 import (

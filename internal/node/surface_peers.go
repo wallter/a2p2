@@ -1,3 +1,6 @@
+// The other computers as status shows them: addresses, last contact, and what may
+// keep messages from passing.
+
 package node
 
 import (

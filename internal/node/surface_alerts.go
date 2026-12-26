@@ -1,3 +1,6 @@
+// All alerts of this computer in one list: from the rooms, the disk, the network,
+// permissions and open questions.
+
 package node
 
 import (

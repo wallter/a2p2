@@ -1,3 +1,6 @@
+// A file is read or served only while the room allows it, and stops when that
+// ends. What a person permits agents to do is not here.
+
 package node
 
 import (

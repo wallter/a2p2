@@ -1,3 +1,6 @@
+// Reports of peers written down, and dropped when the peer is no longer a member
+// or the report is too old.
+
 package store
 
 import (

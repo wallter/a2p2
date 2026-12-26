@@ -1,3 +1,6 @@
+// Computers that do not answer, and rooms without contact for long. Messages that
+// got no reply are in unanswered.go.
+
 package node
 
 import (

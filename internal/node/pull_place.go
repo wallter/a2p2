@@ -1,3 +1,5 @@
+// The records that a peer sent, each put at its place in its stream or refused.
+
 package node
 
 import (

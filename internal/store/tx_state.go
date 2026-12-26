@@ -1,3 +1,6 @@
+// What a write transaction collects while it runs, such as the records that lost
+// their text, to use when it commits.
+
 package store
 
 import (

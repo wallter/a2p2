@@ -1,3 +1,6 @@
+// The sentence after a send about earlier messages that got no reply. Computers
+// that do not answer are in no_answer.go.
+
 package node
 
 import (

@@ -1,3 +1,6 @@
+// Whether one record of an author comes after another one, also when the author
+// has started a new stream in between.
+
 package node
 
 func (v *roomView) descends(a, b *rec) bool {

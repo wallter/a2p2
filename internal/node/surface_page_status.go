@@ -1,3 +1,6 @@
+// What the open page asks for every few seconds, with the version texts that tell
+// it what to load again.
+
 package node
 
 import (

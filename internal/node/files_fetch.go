@@ -1,3 +1,6 @@
+// A person or an agent asks for one file of a message: what is answered, and
+// whether the one who asks has been shown that message.
+
 package node
 
 import (

@@ -1,3 +1,6 @@
+// The runs of positions without text, kept in memory for each room and brought up
+// to date at each commit.
+
 package store
 
 import (

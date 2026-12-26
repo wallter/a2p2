@@ -1,3 +1,6 @@
+// The inviting computer's answer to an accept, and to the questions after it. The
+// joining computer's part is joiner_accept.go.
+
 package node
 
 import (

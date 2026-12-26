@@ -1,3 +1,6 @@
+// A download that runs in the background for all who wait for it: from which
+// computers, and when a busy one is asked again.
+
 package node
 
 import (

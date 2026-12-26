@@ -1,3 +1,6 @@
+// Queries for what people and agents are shown: history, decisions, who wrote,
+// and the newest message of each room.
+
 package store
 
 import (

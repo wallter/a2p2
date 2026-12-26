@@ -1,3 +1,6 @@
+// Which records of each stream of a room are held here, and which of them have no
+// text: what a pull tells the other computer.
+
 package store
 
 import (

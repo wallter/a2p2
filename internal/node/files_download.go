@@ -1,3 +1,5 @@
+// The transfer itself: the bytes of one file read from a computer that holds it.
+
 package node
 
 import (
