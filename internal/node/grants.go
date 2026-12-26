@@ -120,7 +120,7 @@ func (s *Surface) GiveGrant(ctx context.Context, ask GrantAsk, until time.Time, 
 	if err := s.m.st.AddGrant(ctx, g); err != nil {
 		return GrantView{}, err
 	}
-	slog.Warn("remote control: a "+g.Kind+" may see or write here", "id", g.ID, g.Kind, grantWho(g), "may", g.May, "until", alertTime(g.Until))
+	slog.Warn("remote control: a "+g.Kind+" may see or write here", "id", g.ID, g.Kind, grantWho(g), "may", g.May, "until", dateText(g.Until))
 	g.Rev = 1
 	return s.grantView(g), s.grantsChanged(ctx)
 }

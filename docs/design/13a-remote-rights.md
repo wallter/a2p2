@@ -31,7 +31,7 @@ operation that began before the grant ended is finished.
   `"remote": [{"computer": "FULL ID", "may": ["see", "write"], "until": "2027-03-31"}]`.
   It is read when the daemon starts; a bad entry stops the daemon with the reason, a date
   that is over does not. An entry may come before the shared room and counts while one is
-  shared, also when one is shared again after a loss. `until` includes that day, in UTC.
+  shared, also when one is shared again after a loss. `until` includes that day, in UTC; every output shows the end in the time of the computer, with the zone.
 - An entry counts once. `a2p2 allow stop` ends it for good, also after a restart and when
   the same entry is written again. An entry with another date or other rights is a new
   grant. One taken out of the file ends, and counts again when it is put back.

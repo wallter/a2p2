@@ -58,7 +58,7 @@ func TestAnEntryOfTheConfigFileStaysStoppedAcrossARestartOfTheDaemon(t *testing.
 		return call[localapi.PermissionsResp](m, "allow/list", localapi.Empty{}).Permissions
 	}
 	ps := list()
-	if len(ps) != 1 || !ps[0].Open || !strings.Contains(ps[0].Title, "until 1 April 2090, 00:00 UTC") ||
+	if len(ps) != 1 || !ps[0].Open || !strings.Contains(ps[0].Title, "until "+time.Date(2090, 4, 1, 0, 0, 0, 0, time.UTC).Local().Format("2 January 2006, 15:04 MST")) ||
 		!strings.Contains(strings.Join(ps[0].Lines, "\n"), "not in effect: it shares no room") {
 		t.Fatalf("%+v", ps)
 	}

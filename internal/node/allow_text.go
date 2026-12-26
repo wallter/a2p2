@@ -12,11 +12,9 @@ import (
 	"github.com/wallter/a2p2/internal/store"
 )
 
-func alertTime(t time.Time) string { return t.UTC().Format("2006-01-02 15:04 UTC") }
-
 func offerText(a store.Allowance, label string, net Network) string {
 	var b strings.Builder
-	fmt.Fprintf(&b, "Until %s, any agent on this computer may do this without asking you:\n", alertTime(a.Expires))
+	fmt.Fprintf(&b, "Until %s, any agent on this computer may do this without asking you:\n", dateText(a.Expires))
 	switch {
 	case a.Net != "":
 		fmt.Fprintf(&b, "- once, turn networking on: %s\n", NetworkText(Network{State: a.Net, Listen: a.Listen}))
@@ -79,12 +77,12 @@ func allowanceText(a store.Allowance, label string) (title string, lines []strin
 		what = fmt.Sprintf("permission to let %d %s into room %s", a.Places, computers(a.Places), display.Isolate(display.EscapeDisplay(label)))
 	}
 	if a.Open() {
-		title = fmt.Sprintf("%s, open until %s", what, alertTime(a.Expires))
+		title = fmt.Sprintf("%s, open until %s", what, dateText(a.Expires))
 	} else {
-		title = fmt.Sprintf("%s, ended %s: %s", what, alertTime(a.Ended), a.Why)
+		title = fmt.Sprintf("%s, ended %s: %s", what, dateText(a.Ended), a.Why)
 	}
 	add := func(format string, x ...any) { lines = append(lines, fmt.Sprintf(format, x...)) }
-	add("given %s, until %s", alertTime(a.Created), alertTime(a.Expires))
+	add("given %s, until %s", dateText(a.Created), dateText(a.Expires))
 	switch {
 	case len(a.Machines) == 0:
 		add("for any computer that has an invite made under it")
@@ -105,7 +103,7 @@ func allowanceText(a store.Allowance, label string) (title string, lines []strin
 		if u.Name != "" {
 			name = display.Isolate(display.EscapeDisplay(u.Name)) + ", "
 		}
-		add("%s %s%s at %s, %s", verb, name, u.Node, alertTime(u.At()), allowedBy(a.Created, u.By))
+		add("%s %s%s at %s, %s", verb, name, u.Node, dateText(u.At()), allowedBy(a.Created, u.By))
 	}
 	if len(a.LetIn) == 0 {
 		add("not used")
@@ -131,7 +129,7 @@ func allowedBy(given time.Time, by string) string {
 	if by == "" {
 		return "confirmed by you"
 	}
-	return "by your permission of " + given.UTC().Format("15:04 UTC") + ", used by " + core.CleanLabel(by)
+	return "by your permission of " + given.Local().Format("15:04 MST") + ", used by " + core.CleanLabel(by)
 }
 
 func allowanceAlerts(vs []AllowanceView) []Alert {

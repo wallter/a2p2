@@ -67,7 +67,7 @@ func TestAllowSetupShowsWhatItAllowsAndStopSaysWhatStays(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, w := range []string{st.Node, "0.0.0.0:7423", "team", "let in 1 computer", otherID, "Until 20", "Any program running as you"} {
+	for _, w := range []string{st.Node, "0.0.0.0:7423", "team", "let in 1 computer", otherID, "Until ", "Any program running as you"} {
 		if !strings.Contains(shown, w) {
 			t.Errorf("shown before the yes, without %q:\n%s", w, shown)
 		}
