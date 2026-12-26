@@ -26,3 +26,27 @@ func TestASessionWithANameOfItsOwnIsToldItByTheServer(t *testing.T) {
 		t.Fatalf("%d bytes: %q", len(second), second)
 	}
 }
+
+func TestSessionsThatShareAnAutomaticNameAreTold(t *testing.T) {
+	t.Parallel()
+	c := startDaemon(t)
+	at := localapi.Session{ID: "claude:0b0c-1111", Process: "claude:100", Shared: true}
+	first := connectUnpinned(t, c, "claude", "/work/proj", at)
+	const told = `"also_used":"another open session has the name claude-proj too`
+	if who := ok(t, first, "whoami", nil); strings.Contains(who, "also_used") {
+		t.Fatalf("alone: %s", who)
+	}
+	// One that no list and no ID told apart when it began.
+	connectUnpinned(t, c, "claude", "/work/proj", localapi.Session{ID: "claude:22aa-9ab3", Process: "claude:200"})
+	if who := ok(t, first, "whoami", nil); !strings.Contains(who, told) {
+		t.Fatalf("the one that was there first: %s", who)
+	}
+	at.Process = "claude:300"
+	resumed := connectUnpinned(t, c, "claude", "/work/proj", at)
+	if text := resumed.InitializeResult().Instructions; !strings.Contains(text, "Another open session shares your name and inbox") || len(text) > MaxInstructionsBytes {
+		t.Fatalf("%d bytes: %q", len(text), text)
+	}
+	if who := ok(t, resumed, "whoami", map[string]any{"name": "lead"}); strings.Contains(who, "also_used") {
+		t.Fatalf("with a name of its own: %s", who)
+	}
+}

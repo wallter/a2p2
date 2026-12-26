@@ -95,6 +95,8 @@ func (sh *shim) whoami(ctx context.Context, in whoamiIn) (string, error) {
 		if before, alsoUsed, err = sh.rename(ctx, in.Name); err != nil {
 			return "", err
 		}
+	} else {
+		alsoUsed = sh.sharesName(ctx)
 	}
 	if in.Level != "" {
 		if err := sh.setLevel(ctx, in.Room, in.Level); err != nil {

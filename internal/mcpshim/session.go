@@ -41,9 +41,12 @@ func (sh *shim) sessionOf(ctx context.Context) (at localapi.Session, shared bool
 func ownSession() string { return strings.ToLower(rand.Text()) }
 
 // instructions adds the name of a session that has not the one of its folder,
-// such as a further session open there.
+// such as a further session open there, or that another open session has its name.
 func (sh *shim) instructions() string {
 	name, _, _ := strings.Cut(sh.agentID(), "@")
+	if sh.shares {
+		return Instructions + " Another open session shares your name and inbox: call whoami."
+	}
 	if name == "" || sh.pinned || sh.session.ID == "" || name == node.LabelOf(sh.harness, "", sh.cwd) {
 		return Instructions
 	}
@@ -69,6 +72,19 @@ func (sh *shim) agent(ctx context.Context, force bool) (string, error) {
 	return a.ID, err
 }
 
+// sharesName asks anew whether another open session has the automatic name of
+// this one, which may have begun after it. It returns what to do then, or "".
+func (sh *shim) sharesName(ctx context.Context) string {
+	sh.mu.Lock()
+	defer sh.mu.Unlock()
+	at, shared := sh.sessionOf(ctx)
+	if !shared || sh.pinned {
+		return ""
+	}
+	a, _ := sh.register(ctx, localapi.RegisterReq{Session: at}) // an error comes again with the next call
+	return a.AlsoUsed
+}
+
 func (sh *shim) agentID() string {
 	sh.mu.Lock()
 	defer sh.mu.Unlock()
@@ -83,7 +99,7 @@ func (sh *shim) register(ctx context.Context, req localapi.RegisterReq) (a local
 	if err := sh.c.Call(ctx, "register", req, &a); err != nil {
 		return a, err
 	}
-	sh.id, sh.in = a.ID, req.Session.ID
+	sh.id, sh.in, sh.shares = a.ID, req.Session.ID, a.AlsoUsed != "" && !req.NameSession
 	sh.session.Stale = true // Claude Code does not tell a running server its new ID
 	return a, nil
 }

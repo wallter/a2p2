@@ -263,7 +263,7 @@ An empty `peek` keeps `marked_seen: false`, the zero count and both empty arrays
 - `agent` is the current display ID. Registration keeps its original ID.
 - `before` says that the label the session had until this call stays, with how much
   unread mail. `also_used` says that another session went by the new name in the last 12
-  hours.
+  hours, or that another open session has the automatic name too, and what to do.
 - `listening: true` means an open inbox wait for this agent. It can have filters or be
   another session's. Without the flag nothing is certain either.
 - `listener` is one line on what listens now, or how the last listener ended. For a

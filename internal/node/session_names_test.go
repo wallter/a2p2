@@ -191,7 +191,24 @@ func TestAResumedSessionKeepsItsName(t *testing.T) {
 	f.now = f.now.Add(time.Hour)
 	x.at.Process = "claude:400" // claude --continue
 	f.openNow(x, y)
-	wantLabel(t, x.server(), "claude-proj") // they share it, as they did
+	resumed := x.server()
+	wantLabel(t, resumed, "claude-proj") // they share it, as they did
+	const told = "another open session has the name claude-proj too"
+	for who, got := range map[string]Registered{"the resumed one": resumed, "the newer one": y.server(), "its shell": y.register(Registration{Shell: true})} {
+		if !strings.HasPrefix(got.AlsoUsed, told) || !strings.Contains(got.AlsoUsed, "a2p2 whoami --name NAME") {
+			t.Errorf("%s is told %q", who, got.AlsoUsed)
+		}
+	}
+	if got := y.register(Registration{Shell: true}); got.AlsoUsed != "" {
+		t.Errorf("a shell command hears it again: %q", got.AlsoUsed)
+	}
+	x.register(Registration{Label: "lead", Names: true})
+	f.now = f.now.Add(time.Minute)
+	for who, got := range map[string]Registered{"the renamed one": x.server(), "the one that kept the name": y.server()} {
+		if got.AlsoUsed != "" {
+			t.Errorf("%s is told %q", who, got.AlsoUsed)
+		}
+	}
 }
 
 func TestBeforeItsServerIsThereAFurtherSessionHearsNoneOfTheFirstsMail(t *testing.T) {
