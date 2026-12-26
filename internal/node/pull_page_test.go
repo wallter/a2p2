@@ -260,3 +260,34 @@ func TestACatchUpPageOfALongRecordStreamReadsOnTheOrderOfItsLimit(t *testing.T) 
 		})
 	}
 }
+
+func TestAnOldHeaderBeforeTheFrontierReadsAsBeforeYouJoined(t *testing.T) {
+	t.Parallel()
+	clock := lclock()
+	a := newLNode(t, "a", clock)
+	room := a.create("team")
+	a.register("alice")
+	old := a.send(room, "alice", "long ago")
+	*clock = clock.Add(31 * 24 * time.Hour)
+	head := a.send(room, "alice", "the head")
+	n := newLNode(t, "n", clock)
+	a.change(room, Change{Kind: core.EntryAdd, Target: n.id, Name: "en"})
+	n.pin(room, a)
+	n.pull(room, a)
+	n.register("nina")
+	recs := map[string]*core.VerifiedRecord{}
+	for _, r := range a.records(room) {
+		recs[r.ID()] = r
+	}
+	n.take(recs[old])
+	n.take(recs[head])
+	es, err := n.m.Thread(context.Background(), room, old)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, e := range es {
+		if e.ID == old {
+			t.Fatalf("a record before the reader's start reads as %q", e.Kind)
+		}
+	}
+}

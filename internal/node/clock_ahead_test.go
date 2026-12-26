@@ -81,3 +81,24 @@ func TestAClockThatStartsFarBehindEachTimeStaysUnderTheBoundOfHeads(t *testing.T
 		t.Fatalf("b holds %d of 80", n)
 	}
 }
+
+func TestAFutureRecordLeavesNoSeenAndIsTakenOnceTheClockAllows(t *testing.T) {
+	t.Parallel()
+	a, b, _, room, aclock, bclock := pairWithClocks(t)
+	*aclock = aclock.Add(30 * time.Hour)
+	id := a.send(room, "alice", "from the future")
+	st := b.mustPull(room, a, PullOpts{})
+	if _, ok := b.held(room, id); ok {
+		t.Fatalf("a record 30 h ahead was taken: %+v", st)
+	}
+	gen, _ := b.r.Gen(room)
+	if _, ok := b.x.seenOf([2]string{room, a.id}, gen); ok {
+		t.Fatalf("seen kept after a refusal: %+v", st)
+	}
+	b.mustPull(room, a, PullOpts{})
+	*bclock = bclock.Add(30 * time.Hour)
+	st = b.mustPull(room, a, PullOpts{})
+	if _, ok := b.held(room, id); !ok {
+		t.Fatalf("the record was not taken once the clock allowed: %+v", st)
+	}
+}
