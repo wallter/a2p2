@@ -164,7 +164,13 @@ func TestARoomLeftAndAPeerGoneAreNoContactAnyMore(t *testing.T) {
 	r := newDatesRig(t)
 	r.round("d", t0)
 	r.round("d", t0.Add(time.Minute))
-	if _, err := r.s.Exchange(t.Context(), testRoom, 0, func(tx *Tx) error { return tx.DropReports(testRoom, []string{"p"}, t0) }); err != nil {
+	if _, err := r.s.Exchange(t.Context(), testRoom, 0, func(tx *Tx) error {
+		// The same report as before, from a machine that is a member no more.
+		if err := tx.Observe(testRoom, "q", t0.Add(2*time.Minute), []Observation{{Author: "author", Digest: "d"}}); err != nil {
+			return err
+		}
+		return tx.DropReports(testRoom, []string{"p"}, t0)
+	}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := r.s.LeaveRoom(context.Background(), r.rooms[1], t0.Add(time.Minute)); err != nil {

@@ -36,6 +36,20 @@ type dateChanges struct {
 // allOf in the place of an author means every row of the peer.
 const allOf = "\x00"
 
+func (g obsKey) forget(dates map[obsKey]int64) {
+	if g.peer != "" && g.author != allOf {
+		delete(dates, g)
+		return
+	}
+	maps.DeleteFunc(dates, func(k obsKey, _ int64) bool { return k.room == g.room && (g.peer == "" || k.peer == g.peer) })
+}
+
+// drop is for rows that the transaction writes in full or deletes.
+func (c *dateChanges) drop(g obsKey) {
+	c.gone = append(c.gone, g)
+	g.forget(c.same)
+}
+
 func (d *observedDates) commit(c *dateChanges) {
 	if c.same == nil && c.gone == nil && c.all.IsZero() && c.written == nil {
 		return
@@ -48,11 +62,7 @@ func (d *observedDates) commit(c *dateChanges) {
 		}
 	}
 	for _, g := range c.gone {
-		if g.peer != "" && g.author != allOf {
-			delete(d.at, g)
-			continue
-		}
-		maps.DeleteFunc(d.at, func(k obsKey, _ int64) bool { return k.room == g.room && (g.peer == "" || k.peer == g.peer) })
+		g.forget(d.at)
 	}
 	if d.at == nil {
 		d.at = map[obsKey]int64{}
@@ -120,7 +130,7 @@ func (t *Tx) putObserved(k obsKey, digest string, detail any, at time.Time) erro
 	n, err := res.RowsAffected()
 	c := &t.state.dates
 	if n > 0 { // the date too
-		c.gone = append(c.gone, k)
+		c.drop(k)
 	} else {
 		if c.same == nil {
 			c.same = map[obsKey]int64{}

@@ -201,7 +201,7 @@ func (t *Tx) writeStreams(room string) *sql.Tx {
 
 // dropObserved deletes the row, or with allOf every row of the peer in the room.
 func (t *Tx) dropObserved(k obsKey) error {
-	t.state.dates.gone = append(t.state.dates.gone, k)
+	t.state.dates.drop(k)
 	_, err := t.read.Exec(`DELETE FROM observed WHERE room = ? AND peer = ? AND (author = ? OR ?)`, k.room, k.peer, k.author, k.author == allOf)
 	return err
 }
