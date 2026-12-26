@@ -1,18 +1,10 @@
 # Requirements
 
-**Status.** Draft 0.4 (2026-11-23). The owner's decisions are in
-[section 10](#10-decisions-the-owner-made). These requirements include the
-delivery core and later work such as subscription
-levels (U1–U4), large rooms and attachments (L1). See
-[Design](DESIGN.md) for how it works and [Testing](TESTING.md) for checks
-on the code, and the [requirement register](TRACE.md) for which
-requirements the code meets today.
-
-Draft 0.4 applies findings from the [membership model](../internal/members/FINDINGS.md)
-and [delivery model](../internal/model/delivery/FINDINGS.md), mainly to
-D3 to D5, D7, T3, T9 and [the limits](#6-limits-in-plain-words). Draft 0.3
-added several admins per room, the option to share earlier history, and
-threads based on the owner's answers to draft 0.2.
+These requirements include the delivery core and later work such as subscription
+levels (U1–U4), large rooms and attachments (L1). The owner's decisions are in
+[section 10](#10-decisions-the-owner-made). See [Design](DESIGN.md) for how it works,
+[Testing](TESTING.md) for checks on the code, and the [requirement register](TRACE.md)
+for which requirements the code meets today.
 
 ## 1. What a2p2 is
 
@@ -385,9 +377,9 @@ there is no server.
   place of its own sequence.** Other machines may then hold different ones
   without noticing, and a copy report for that machine's messages can be
   wrong. Nothing lets it alter anyone else's messages.
-- **A question for the person is an ordinary message addressed to them.**
-  The local page lists unread messages to the person as questions; there
-  is no separate kind.
+- **A question for the person is an ordinary message addressed to them,**
+  with choices or sent by `ask_human`; there is no separate kind of record.
+  It stays listed until the person answers it or marks it handled.
 - **Every member can read everything in the room** that it is allowed to
   fetch, including who handled which message.
 - **An agent may see a message again** after a crash or a restore from
@@ -411,8 +403,7 @@ there is no server.
   and not at all if the author never does. A person's confirmation of a
   file is a guard rail: an agent running as the same user can bypass it. A
   copy an agent moved, and anything a member fetched before it was
-  removed, cannot be recalled. A 0.1.0 member sees the text without the
-  files. a2p2 never opens a file.
+  removed, cannot be recalled. a2p2 never opens a file.
 
 ### Where each limit is shown
 

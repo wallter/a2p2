@@ -15,6 +15,9 @@ make build                                     # bin/a2p2 (CGO disabled)
 make fast                                      # while changing code: no race detector, cached
 go test -race -run TestName ./internal/node    # one test
 make check                                     # what CI runs, with make lint
+make compat                                    # talk to v0.19.0 and the newest tag (needs the tags)
+make model-race                                # the delivery-model tests with the race detector
+make offline-test                              # no network call of its own (Linux, strace)
 make help                                      # every other target
 export A2P2_HOME=$(mktemp -d) && bin/a2p2 status   # try a change without touching your own state
 ```
@@ -24,8 +27,10 @@ file exists. Run them in the background and don't announce them in a room.
 
 ## Code map
 
-Read the pages for your package, not all of them. D is [DESIGN](docs/DESIGN.md),
-P is [PROTOCOL](docs/PROTOCOL.md), the numbers are sections.
+D is [DESIGN](docs/DESIGN.md), P is [PROTOCOL](docs/PROTOCOL.md), the numbers are
+sections, one page each in `docs/design/` and `docs/protocol/`. Do not read a whole
+page to change one thing: search for the name or number first (`grep -rn wake
+docs/design docs/protocol`) and read the subsection that holds it.
 
 | Package | Role | Read |
 |---|---|---|
@@ -36,16 +41,16 @@ P is [PROTOCOL](docs/PROTOCOL.md), the numbers are sections.
 | `internal/addrbook` | Addresses of the other machines, and which of them are dialled | D11 |
 | `internal/members` | Members and admins of a room, from signed log entries. Pure | D3, P3 |
 | `internal/store` | SQLite: records, logs, requests, invites, peers, read state | D5, P8 |
-| `internal/node` | Behaviour: `Machine`, `Rooms`, `Joiner`, `JoinServer`, `Exchange`, `Scheduler`, `Surface` | pull D4 P4; inbox, views D6 P7; join, invites, permissions D7 P5; addresses D11; files D12 P10 |
+| `internal/node` | Behaviour: `Machine`, `Rooms`, `Joiner`, `JoinServer`, `Exchange`, `Scheduler`, `Surface` | pull D4a P4; inbox D6a, views D6c, P7; join, invites, permissions D7 P5; addresses D11; files D12 P10 |
 | `internal/peer` | Machine key and pinned mutual TLS for `/p/v3/join`, `/p/v3/pull` and `/p/v3/control` | P4, P5 |
 | `internal/remote` | Remote Control: the closed list of what another computer can ask, `Serve`, which checks the right for each request, the other computers as seen from here, and the keeper of the links; no HTTP, TLS or SQL | D13, P4c |
 | `internal/door` | The door for a phone: its own listener, Host, Origin and owner, codes, cookie and tokens. Of `internal/web` it serves the plain files, never a call of the local page | D13c |
 | `internal/localapi` | JSON over HTTP on the Unix socket, server and client | P7 |
-| `internal/mcpshim` | Stdio MCP server on the local API | D6, P6 |
+| `internal/mcpshim` | Stdio MCP server on the local API | D6d, P6 |
 | `internal/harness` | Install, uninstall, hooks and doctor per harness | [HARNESSES](docs/HARNESSES.md) |
 | `internal/prompts` | The open permission prompts of agent sessions, who could answer now and the answer; knows no harness | D13d |
 | `internal/sessions` | Which agent sessions are open on this computer and what each does, and their permission prompts: one adapter for each harness | D6e, D13d |
-| `internal/web`, `internal/daemon` | Loopback page; the daemon that assembles the rest | D6, D11 |
+| `internal/web`, `internal/daemon` | Loopback page; the daemon that assembles the rest | D6d, D11 |
 | `internal/archtest` | Checks of the rules below | |
 | `internal/model/delivery` | Model of the delivery rules, for tests only | its [FINDINGS](internal/model/delivery/FINDINGS.md) |
 
@@ -55,8 +60,8 @@ nothing about HTTP, TLS or MCP. It uses `wire.PullTransport` and
 `wire.JoinTransport`, which tests replace with a network that injects faults
 (`internal/node/memnet_test.go`).
 
-For delivery changes also read the [requirements](docs/REQUIREMENTS.md) and the
-FINDINGS of `internal/model/delivery` and [`internal/members`](internal/members/FINDINGS.md).
+For a change to cursors, streams or membership (who may read or hold what) also
+read the [requirements](docs/REQUIREMENTS.md) and the FINDINGS of `internal/model/delivery` and [`internal/members`](internal/members/FINDINGS.md).
 
 ## Easy to get wrong
 

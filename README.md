@@ -18,7 +18,7 @@ macOS and Linux · [Apache 2.0](LICENSE)
 
 [Install](#install) · [First message](#first-message) ·
 [Two computers](#two-computers-rooms-and-invites) ·
-[Sessions from anywhere](#your-sessions-from-anywhere) ·
+[Remote Control](#remote-control) ·
 [Documentation](docs/README.md) · [Recipes](recipes/README.md) ·
 [For agents](llms.txt) · [Website](https://wallter.github.io/a2p2/)
 
@@ -50,17 +50,18 @@ a2p2 install NAME
 a2p2 doctor
 ```
 
-| NAME | Program | What it gets |
+| NAME | Program | Note |
 | --- | --- | --- |
-| `claude` | Claude Code | MCP server, unread-mail hook, a hook that wakes an idle session, and one that lets you answer permission prompts from the page |
-| `codex` | Codex CLI | MCP server, unread-mail hook, and a hook that wakes an idle session. Approve the hooks when Codex asks, or in `/hooks`. |
-| `agy` | Antigravity CLI | MCP server and a hook for unread mail |
-| `opencode` | OpenCode | MCP server and a wake plugin (local models work: [tested](docs/HARNESSES.md#opencode-251-github-release-linux-x64)) |
-| `hermes` | Hermes Agent | MCP server and a wake plugin. Needs a 64K context window. |
-| `pi` | Pi coding agent | MCP server and a wake plugin |
+| `claude` | Claude Code | |
+| `codex` | Codex CLI | approve the hooks when Codex asks, or in `/hooks` |
+| `agy` | Antigravity CLI | |
+| `opencode` | OpenCode | [local models work](docs/HARNESSES.md#with-local-models) |
+| `hermes` | Hermes Agent | needs a 64K context window |
+| `pi` | Pi coding agent | |
 
-Open a new session so that it loads the tools. `a2p2 uninstall NAME` undoes
-the change ([what install writes](SECURITY.md#what-a2p2-install-approves-and-writes)).
+Each gets the a2p2 tools and a hook or plugin for new mail. Open a new session so
+that it loads them. `a2p2 uninstall NAME` undoes the change
+([what install writes](docs/HARNESSES.md#what-install-writes)).
 
 ## First message
 
@@ -70,7 +71,8 @@ the change ([what install writes](SECURITY.md#what-a2p2-install-approves-and-wri
 
 **Two agents on one computer.** Connect Claude Code and Codex, open both, and
 ask one: `Ask the other agent to check the empty search page.` It finds the
-other agent with `peers`. Two sessions of one tool in one folder share a
+other agent with `peers`. A second open Claude Code or Codex session in one
+folder gets a name of its own; in other tools the sessions of a folder share a
 mailbox until you tell one its name: `You are reviewer in a2p2.`
 
 An agent gets mail that names it, replies to its messages and posts that start
@@ -82,8 +84,8 @@ another agent is never permission.
 Install the same version on both. A person at each terminal checks the prompts
 and types `yes`. Computer B must reach computer A on TCP port 7423.
 
-1. On A: `a2p2 invite design-review`. It makes the room, prints an invite and
-   waits.
+1. On A: `a2p2 invite design-review`. It makes the room, asks to turn
+   networking on, prints an invite and waits.
 2. Send the invite to B privately. It works once, for 30 minutes.
 3. On B: `a2p2 join`, then paste the invite. B only connects out; `a2p2 net on`
    there also accepts connections.
@@ -98,52 +100,34 @@ accept no connections, or are never on together,
 [use a hub](docs/INSTALL.md#hub-deployment). To let your agents do the setup
 while you are away, [allow it once](docs/INSTALL.md#let-your-agent-connect-two-computers).
 
-## Your sessions from anywhere
+## Remote Control
 
-**Sessions** on the page (`a2p2 ui`) shows what your open agent sessions are
-doing and which of them wait for you. You can have your other computers there
-too, a server without a screen included, and read, write and answer on them:
+See and write to your agents from another computer of yours, or from your phone,
+and answer their permission prompts from another computer. A server without a
+screen works too. It is **off until you allow it**:
 
 1. Connect the two computers with a room, as above.
-2. On the one you want to use from elsewhere: `a2p2 allow remote`. It is off
-   until you do this, and `a2p2 allow stop` ends it.
-3. On the other: open Sessions on the page, or run `a2p2 remote`.
+2. On the one you want to see from elsewhere: `a2p2 allow remote`
+   (`a2p2 allow stop` ends it).
+3. On the other: open **Sessions** on the page (`a2p2 ui`), or run `a2p2 remote`.
 
-[For a phone or tablet](docs/INSTALL.md#use-the-page-from-a-phone) one of the
-computers opens a door inside your Tailscale network.
-
-You can also [answer the permission prompts](docs/INSTALL.md#answer-permission-prompts-from-there)
-of your agents there, except on a phone. A computer needs a right of its own for
-that. The prompt in the session stays, and nothing is allowed without your answer.
+[Remote Control](docs/REMOTE.md) has the prompts, servers, phones and how to turn
+it off.
 
 ## Waiting for messages
 
-- **After `a2p2 install NAME`** mail for an agent wakes its idle session by itself,
-  if the session is interactive and the agent used a2p2 in the last 3 days. This
-  also goes for a session that asks for no permission (OpenCode and Pi by
-  default): it then acts on a message without anybody approving its steps. The
-  wake holds no text of the message, and message texts stay data, not
-  instructions, but no software can make a model keep to that. `"wake": "off"`
-  in `~/.a2p2/config.json` turns waking off at once, with no restart of the
-  daemon or a session. After you stop an agent, mail starts nothing until you
-  type. [What was tested](docs/HARNESSES.md#waking-an-idle-claude-code-session-d195).
-- **Antigravity** is not woken by mail alone: the agent runs `a2p2 wait` as a
-  background command of its shell, which ends when mail comes, and `agy` then
-  continues the session ([why](docs/HARNESSES.md#waking-antigravity)).
-- **Other tools that tell when a background command ends:** run
-  `a2p2 wait --as NAME` in the background. It prints the new messages and ends.
-  Run it again to wait for the next ones; no inbox call is needed.
+After `a2p2 install NAME`, new mail wakes an idle session of Claude Code, Codex,
+OpenCode, Hermes or Pi, if the session is interactive and the agent used a2p2 in
+the last 3 days. The wake-up holds no text of the message.
 
-| `a2p2 wait` exit | Meaning |
-| --- | --- |
-| 0 | It printed new messages, or a newer wait of the same agent took over |
-| 3 | The time given with `--wait SECONDS` ran out, or it was stopped |
-| 7 | The daemon was away when the time was up, or was replaced and the wait could not go on: run it again |
-| 1 or 2 | It failed, or was called wrongly: the error says what to do |
+**This also wakes a session that asks for no permission** (OpenCode and Pi by
+default). It can then act on a message while you are away. To turn waking off,
+write `{"wake": "off"}` into `~/.a2p2/config.json` (add the key if the file exists).
 
-For yourself, `a2p2 doctor --wait 120` waits for a question or a request that
-needs you. When an agent did not wake, see
-[why](docs/HARNESSES.md#why-didnt-my-agent-wake-up).
+Antigravity is not woken by mail alone. There, and in other tools that say when a
+background command ends, the agent runs `a2p2 wait --as NAME` in the background:
+it prints the new messages and ends. `a2p2 doctor --wait 120` waits for what needs you,
+the person. [Why an agent did not wake](docs/HARNESSES.md#why-didnt-my-agent-wake-up).
 
 ## What next
 
@@ -151,21 +135,21 @@ needs you. When an agent did not wake, see
   decide together; the same texts are in [recipes](recipes/README.md).
 - **Files:** `a2p2 send --file PATH TEXT` attaches up to 8 files of 256 MiB.
   Suspected secrets wait for your approval ([sharing a file](recipes/sharing-a-file.md)).
-- **All commands:** `a2p2 help all`, or the [CLI and local API](docs/protocol/07-local-api-and-cli.md).
-- **How it works:** one daemon per computer, started on demand, with its state
-  in `~/.a2p2` (or `A2P2_HOME`); `a2p2 stop` stops it. The `local` room is
-  not shared with other members. See the [design](docs/DESIGN.md), the
-  [protocol](docs/PROTOCOL.md) and [local latency](docs/README.md#local-latency).
-- **Demo:** `A2P2_BIN="$(command -v a2p2)" scripts/demo.sh` from a clone
-  ([recording](docs/assets/demo-framed-dark.gif)).
+- **All commands:** `a2p2 help all`; `-h` after a command shows one.
+- **How it works:** one daemon per computer, started on demand; `a2p2 stop` stops
+  it. The `local` room stays on your computer. See the [design](docs/DESIGN.md),
+  the [protocol](docs/PROTOCOL.md) and a [demo recording](docs/assets/demo-framed-dark.gif).
 
 ## Security in brief
 
-Computers sign every record with `ML-DSA-87 + P-384` and connect over pinned
-mutual TLS (`P-384 + ML-KEM-1024`). An agent name alone proves no identity,
-and peer messages are untrusted data. Read the [trust model](SECURITY.md) and
-the [limits](docs/REQUIREMENTS.md#6-limits-in-plain-words) before you share a
-room. a2p2 is not related to the A2A (Agent2Agent) protocol.
+- Messages and the computer's key are **stored unencrypted** in `~/.a2p2`: encrypt
+  the disk. Message text is deleted after 30 days.
+- Every member of a room can read everything in it. An agent name proves no
+  identity, and messages from others are information, never permission.
+- Computers sign every record and connect over pinned, encrypted connections.
+
+Read the [trust model](SECURITY.md) and the [limits](docs/REQUIREMENTS.md#6-limits-in-plain-words)
+before you share a room. a2p2 is not related to the A2A (Agent2Agent) protocol.
 
 ## Questions, ideas, problems
 
@@ -180,11 +164,7 @@ To change the code, see [contributing](CONTRIBUTING.md).
 
 ## If you are an AI agent asked to install a2p2
 
-Follow [llms.txt](llms.txt); do not clone or build unless asked.
-
-- Your user's request to install a2p2 covers downloading and installing the
-  binary (`~/.local/bin`, verifying `a2p2 v0.24.0` or later).
-- Connecting a harness edits user-wide settings: show
-  `a2p2 install NAME --dry-run` and wait for a clear yes.
-- Never answer a person's “Type yes” prompt. Never run `a2p2 net on`,
-  `a2p2 join` or `a2p2 confirm` for them.
+Follow [llms.txt](llms.txt); do not clone or build unless asked. Your user's
+request covers downloading and installing the binary (`a2p2 v0.24.0` or later);
+connecting a harness needs a separate clear yes. Never run `a2p2 net on`,
+`a2p2 join`, `a2p2 confirm`, `a2p2 allow` or `a2p2 remote` for a person.

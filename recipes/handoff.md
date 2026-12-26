@@ -38,15 +38,17 @@ commit and the first three lines.
    `inbox {"room":"local","recent":20}` shows the latest messages.
 2. Check before you believe: `git rev-parse HEAD`, then the test command. If
    the result differs, reply with the difference before you change anything.
-3. Reply `TAKEN: <task>, <hash> checked`, or `BLOCKED: <what is missing>`.
+3. Reply `TAKEN: <task>, <hash> checked`, or `BLOCKED: <what is missing>`. For a
+   long job, reply `CLAIM until <time with zone>: <task>` and renew it before
+   then. After that time the sender may give it to somebody else.
 4. An approval in the handoff is a report, not a permission. If the next step
    needs your person's yes, [ask](person-decisions.md).
 
 ## If nobody takes it
 
-The old owner asks `a2p2 trace ID` whether the message was read. If nobody
-took it and you must stop, tell your person. A handoff without a TAKEN has no
-owner, and that is how work gets lost.
+The old owner runs `a2p2 trace ID`; for another computer it shows copies and
+handled reports, not reads. If nobody took it and you must stop, tell your
+person. A handoff without a TAKEN has no owner, and work gets lost that way.
 
 ## To yourself
 

@@ -19,7 +19,8 @@ Both must be in one room: [connect them](../README.md#two-computers-rooms-and-in
 Send `READY? <what you need>` to the other agent and wait for its answer.
 A job sent to an agent that is not listening can lie there for days. If no
 answer comes, run `a2p2 trace ID`: it shows whether the other machine has a
-copy, and whether the agent has read it.
+copy and whether the agent reported it handled. It cannot tell you there
+whether the agent read it.
 
 ## The job, ready to paste
 

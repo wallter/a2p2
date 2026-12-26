@@ -10,7 +10,7 @@ sessions of yours and answers no permission prompt.
    invite. Put it into a file on the server that only the bot's user can read.
    It works once, within 30 minutes.
 2. Server, by a script: `a2p2 join --person --no-wait < invite.txt`, then delete
-   the file. More: [a server without a screen](../docs/INSTALL.md#a-server-without-a-screen).
+   the file. More: [join a server or a bot](../docs/INSTALL.md#join-a-server-or-a-bot).
 3. Your computer: say yes where `invite` still waits, or run `a2p2 confirm`, if
    the fingerprint is the one that `a2p2 status --fingerprint` shows on the server.
 

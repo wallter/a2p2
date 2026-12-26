@@ -196,8 +196,8 @@ var commandHints = map[string]string{
 	"thread":    "a2p2 inbox --thread ID shows a thread",
 	"search":    "a2p2 history WORD searches every room",
 	"file":      "a2p2 fetch SHA384 copies a file of a message",
-	"upgrade":   "to upgrade, run the installer again: docs/INSTALL.md#upgrading",
-	"update":    "to upgrade, run the installer again: docs/INSTALL.md#upgrading",
+	"upgrade":   "to upgrade, run the installer again: https://github.com/wallter/a2p2/blob/main/docs/INSTALL.md#upgrading",
+	"update":    "to upgrade, run the installer again: https://github.com/wallter/a2p2/blob/main/docs/INSTALL.md#upgrading",
 	"start":     "any a2p2 command starts the daemon, such as a2p2 status",
 }
 

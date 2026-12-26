@@ -1,7 +1,7 @@
 ## 10. Attachments
 
 Formats for [DESIGN section 12](../design/12-attachments.md#12-attachments)
-and rules [F1] to [F12] of the delivery model. Added in 0.2.0, under `v` 2; in wire version 3 every hash here is SHA-384 (96 hex) and the route is `/p/v3/file/`. Additions: one
+and rules [F1] to [F12] of the delivery model. Every hash here is SHA-384 (96 hex). The parts are: one
 header field (10.1), the manifest (10.2), the file route with `GET` and
 `PUT` (10.3, 10.5), and one top-level field in the pull response (10.4).
 
@@ -16,8 +16,8 @@ An optional top-level header field of `message` and `replace`:
 Nothing else about the files is in the header, not the count. It costs 107
 header bytes; the limits of section 1 apply (4,608 bytes, 12,288
 for the first record of a stream). A record with `files` on another kind,
-or with a value that is not 96 lowercase hex, is stored as 0.1.0 stores it
-(S6 sees an unknown top-level field and keeps it in the id) and read as
+or with a value that is not 96 lowercase hex, is stored (an unknown
+top-level field is kept in the id, S6) and read as
 having no files, with `files_note: "malformed file reference ignored"`.
 
 ### 10.2 The manifest
@@ -76,7 +76,7 @@ any file is opened. Its timing is not made equal (DESIGN 12, limits).
 | 200 | from 0, size ≤ 8 MiB | `Content-Length`, `Content-Type: application/octet-stream` |
 | 206 | otherwise, at most 8 MiB from N | `Content-Range: bytes N-M/<size>` |
 | 202 | "not yet" (10.5) | `Retry-After`, body `{"state":"not_yet"}` |
-| 404 `text/plain` | the peer does not hold the file | read as not held. A plain-text 404 no longer marks the peer as 0.1.0 or skips it for 24 hours |
+| 404 `text/plain` | the peer does not hold the file | read as not held |
 
 The requester checks, before reading the body, that the declared total
 equals the manifest's size (for a manifest: at most 16,384) and that its
@@ -133,11 +133,6 @@ peer, 32 in all), or when the want has waited a minute for a transfer slot.
 It sends nothing for a dropped want; the receiver advertises the want again
 after the minute (the repeat above) while it still wants the file.
 
-0.1.0 accepts and ignores `want`: its strict pull decoders take unknown
-top-level fields in both the request and the response (run against
-`DecodePullRequest` and `DecodePullResponse` at 0.1.0). A 0.1.0 server
-never sends it, so an upload goes only to a 0.2 machine that asked.
-
 ### 10.5 Upload and carry
 
 **Upload:** `PUT /p/v3/file/<room id>/<message id>/<sha384>` from the
@@ -171,19 +166,3 @@ their reservation and lapse as before; a part left under a want already
 lapsed is dropped if it was reserved no later than the lapse. A carried file is
 held and served like a fetched one; F1 deletes it with the text. Setting
 `keep` wants every file of every message it may keep, within the budget.
-
-**What 0.1.0 does with each new thing** (code read and throwaway tests run
-against it; not kept in the tree):
-
-| New thing | 0.1.0 |
-|---|---|
-| `files` header field | stores the record, keeps the field in the id, relays the exact bytes, shows the text without files |
-| `want` in a pull response, or an unknown field in a request | accepted and ignored by the strict decoders |
-| `GET`, `HEAD` or `PUT /p/v3/file/…` | counted against that peer's pull rate limit (4.6), then 404 `text/plain; charset=utf-8`, body `404 page not found` |
-| a new `kind`, a new body field, a body over 16,384 or a header over its limit | refused (S6, S9, S3), and the author's stream stops there; a 0.2 writer never sends one |
-
-A 0.1.0 writer's `replace` has no `files`, so it drops the files; 0.1.0
-shows the highest version whose text it holds, while files follow the
-winning header, so the two can differ when a newer header arrives without
-readable text.
-

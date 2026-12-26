@@ -41,13 +41,13 @@ further address one request tries takes another token
 
 - *Tokens:* 15 a second, burst 30. At most 30 + 60 × 15 = 930 pull
   requests reach one peer in any minute, 900 a minute sustained, a 25 %
-  margin on the listener's per-peer rate and burst (20 a second, burst 40,
-  unchanged since 0.2.0), so the requester draws no 429 for its rate. The
+  margin on the listener's per-peer rate and burst (20 a second, burst 40),
+  so the requester draws no 429 for its rate. The
   buckets are in memory: a restart, or a networking change (which builds
   a new exchange), starts them full, so the bound holds within one run of
   the daemon (`TestARestartStartsTheBudgetFull`).
 - *Slots:* at most 3 requests to one peer are in flight and not yet
-  admitted at the listener, below its 8 concurrent (4 before v0.21.0), which count a request
+  admitted at the listener, below its 8 concurrent, which count a request
   until it is answered or held. One without a wait keeps its slot until
   its answer; a waiting pull until its answer, or for twice the time in
   which the peer answered lately (a slower answer counts at once, a faster
@@ -109,9 +109,9 @@ while it waits for admission, goes in the next request, which follows as
 soon as the answer is back. Leaving the room and shutdown still cancel
 it; a request without a wait times out after 30 s, a waiting pull after
 its wait and 30 s. Only a waiting pull, which carries nothing, is
-abandoned for a local change. Up to 0.2.3 every change abandoned the
-request on the way, offer and all, so on a link slower than the gap
-between writes nothing arrived until the writes stopped.
+abandoned for a local change.
+A request that carries an offer is not abandoned, so a link slower than the
+gap between writes still makes progress.
 
 **Spins.** An exchange that gave the peer nothing new, stored nothing
 here and did not wait (a `same` well before its wait, or a lasting
@@ -131,8 +131,6 @@ any other early answer (`Files.newWork`,
 `TestAMemberThatSendsWantsForEverIsBackedOff`,
 `TestAMemberThatWantsEveryFileForEverIsBackedOffOnceTheTriesAreSpent`,
 `TestAWantCountsAsWorkForItsTriesAndAgainAfterItsLife`).
-Up to 0.15.0 it was a spin, and mail in both directions waited up to 5
-minutes after a few file messages from an outbound-only machine.
 A change of the room, such as a new message to send, ends a spin back-off,
 but not before 1 s after the spin, and the count stays, so a peer that
 answers at once while the room keeps changing gets about one such exchange a
@@ -141,9 +139,6 @@ second (`Scheduler.changed`,
 The count ends with the first wait that is held. A back-off after a failure
 or a refusal runs its time
 (`TestAChangeOfTheRoomEndsASpinBackOffButNotOneAfterARefusal`).
-Up to 0.2.3 every offer exchange was a spin, so a machine sending more
-often than about once a minute backed itself off from its peer, up to 5
-minutes.
 
 **Network changes and wake.** A back-off that came from a failed dial
 (a transport failure: refused, timed out, failed handshake, wrong key) ends
@@ -184,8 +179,7 @@ it offers it to its anchors at once (D220 says why that stays). The budget makes
 wait until it is spent:
 
 - Machine-speed ping-pong between two machines is paced: about 200 ms a
-  round on a 5 ms link, against 40 ms in 0.2.3 (4 requests a round at 15
-  a second). On 50 ms or slower links the round trip, not the budget,
+  round on a 5 ms link (15 requests a second). On 50 ms or slower links the round trip, not the budget,
   sets the pace, as before.
 - A star of one listening hub and four outbound-only spokes, each writing
   every 500 ms (8 messages a second in the room), runs each spoke near
@@ -204,18 +198,15 @@ asserts): an outbound-only machine's messages reach a listener within
 token gaps and 50 ms (184 ms) in a burst 5 ms apart once the budget's
 burst is spent; with 1 s, 2 s or
 3 s each way and writes every 200 ms or 2 s for two minutes, every message
-within three legs and a gap (0.2.3 missed that bound in five of the six
-cases, as each write abandoned the offer on the way); a burst of 2,000
-written 1 ms apart within 2 s of the last write, in 40 requests (0.2.3:
-2,004); two machines each writing every 50 ms, every message
+within three legs and a gap; a burst of 2,000
+written 1 ms apart within 2 s of the last write, in 40 requests; two machines each writing every 50 ms, every message
 within 1 s and at most 105 requests each way in five seconds, the
-budget's bound (0.2.3: a message over 1 s
-late, as each side's offers backed it off). Against a
+budget's bound. Against a
 peer that answers every wait at once, that held waits and then stops, that
 reports progress in every answer or always says `more`, with the room
 changing every 200 ms or 50 ms from this machine or from another member
 colluding with it: at most 930 requests a minute, each request on the
-wire one token kept (0.2.3: up to 1,200); with the room quiet, at most 10.
+wire one token kept; with the room quiet, at most 10.
 Over TLS on loopback through the real listener, two machines each writing
 every 50 ms for a minute draw no 429 and deliver everything
 (`TestOverTLSAnHonestPairWritingEvery50MsForAMinuteDrawsNo429`).
@@ -226,9 +217,7 @@ budget's pace: median 61 ms each from an outbound-only machine and 128 ms
 the other way (about one and two token gaps a message); a burst of 2,000
 arrives with median 46 ms; no 429.
 
-What this leaves: the listener still answers 429 to a requester without
-the budget (0.2.3 and earlier) that writes many times a second, and each
-429 costs it at least 1 s. A peer that answers at once can still take up
+What this leaves: a peer that answers at once can still take up
 to 930 requests a minute from this machine while the room changes, per
 peer, so several such members add up; a write made while a peer is backed
 off after a failure waits for the back-off to end (up to 5 min if that peer

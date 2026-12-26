@@ -152,7 +152,7 @@ publish that commit untested. Do not tag by hand.
    reports the tag, rebuilds that one target from a temporary clone of the
    tag with the Go version the binary names and compares the bytes (it says
    so and skips when that Go cannot be had; see
-   [SECURITY.md](../SECURITY.md#release-binaries)), and prints the asset list and the first lines of the
+   [INSTALL](INSTALL.md#verify-or-rebuild-a-release)), and prints the asset list and the first lines of the
    notes. Read the notes once.
 6. For a release candidate (wire protocol or database changes only), do
    steps 3 to 5 with `vX.Y.Z-rc.N`, try the binaries, then tag the final

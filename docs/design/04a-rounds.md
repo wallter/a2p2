@@ -102,11 +102,9 @@ pulls still include the log on first contact.
 its contiguous position (the `streams` table) and the positions held
 without text. Those are the records whose reason is not `live`, and the
 live records past retention by the clock that pruning has not marked yet.
-Up to 0.2.3 every summary read every record of the room, and every
-request served or made computes one (a held pull computes one again after
-each write), so serving an idle opening cost about 0.5 ms at 1,000 records
-and 130 to 160 ms at 100,000, all of it under the rooms lock. In the
-in-process benchmark of that change (the CHANGELOG has the table) it now costs 0.1 to 1 ms
+Every request served or made computes a summary (a held pull computes one
+again after each write), under the rooms lock. In the
+in-process benchmark it costs 0.1 to 1 ms
 from 1,000 to 100,000 records of text, growing with the streams and not
 with those records.
 

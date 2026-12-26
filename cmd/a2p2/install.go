@@ -118,7 +118,7 @@ func uninstallAll(c *cmd, o harness.Options) error {
 		report += "\n  " + c.home + "\n      this computer's key, rooms, messages and files; deleting it cannot be undone"
 	}
 	report += "\nBefore that, close open agent sessions (their a2p2 server starts the daemon again),\n" +
-		"and disable the service if you made one: docs/INSTALL.md#removing-a2p2"
+		"and disable the service if you made one: https://github.com/wallter/a2p2/blob/main/docs/INSTALL.md#removing-a2p2"
 	if o.DryRun {
 		report += "\nNothing was changed. To apply: a2p2 uninstall --all"
 	}
