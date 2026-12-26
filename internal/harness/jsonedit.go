@@ -100,7 +100,7 @@ func (l layout) merge(old, val []byte) []byte {
 		out = l.elements(was, now)
 	}
 	comma, said, after := ending(tail)
-	said = slices.Concat(gone, said)
+	said = l.before(gone, said)
 	switch {
 	case len(out) == 0:
 		comma, after = nil, []byte(l.nl)
@@ -121,13 +121,14 @@ func (l layout) merge(old, val []byte) []byte {
 		}
 		b = append(append(append(b, p.lead...), p.val...), p.trail...)
 	}
-	return slices.Concat(b, comma, l.before(said, after), old[len(old)-1:])
+	return slices.Concat(b, comma, l.before(said, slices.Concat(after, old[len(old)-1:])))
 }
 
 // before puts what was said before next, with a line break between them where a
 // line comment would else take next into it.
 func (l layout) before(said, next []byte) []byte {
-	if bytes.Contains(said, []byte("//")) && !bytes.ContainsRune(next, '\n') {
+	lead := next[:len(next)-len(bytes.TrimLeft(next, space))]
+	if len(next) > 0 && bytes.Contains(said, []byte("//")) && !bytes.ContainsRune(lead, '\n') {
 		return slices.Concat(said, []byte(l.nl), next)
 	}
 	return slices.Concat(said, next)
@@ -145,7 +146,7 @@ func (l layout) members(was, now []part) (out []part, gone []byte) {
 		v, ok := want[p.key]
 		switch {
 		case !ok:
-			gone = slices.Concat(gone, notes(p.lead), bytes.TrimRight(p.trail, space))
+			gone = l.before(l.before(gone, notes(p.lead)), bytes.TrimRight(p.trail, space))
 			continue
 		case last[p.key] != i: // a repeated key: only its last value counts
 		default:

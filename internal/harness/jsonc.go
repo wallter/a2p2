@@ -9,7 +9,7 @@ import (
 
 // scanJSONC returns b with its comments, and each comma before a closing
 // bracket, as spaces: plain JSON of the same length with the same lines. It
-// also returns the comments. A comment that never ends leaves b as it is,
+// also returns the comments, without the space at their end. A comment that never ends leaves b as it is,
 // which is not JSON.
 func scanJSONC(b []byte) (plain []byte, comments []string) {
 	plain = slices.Clone(b)
@@ -34,7 +34,7 @@ func scanJSONC(b []byte) (plain []byte, comments []string) {
 			} else {
 				return b, nil
 			}
-			comments = append(comments, string(bytes.TrimRight(b[i:end], "\r")))
+			comments = append(comments, string(bytes.TrimRight(b[i:end], space)))
 			for ; i < end; i++ {
 				if plain[i] != '\n' && plain[i] != '\r' {
 					plain[i] = ' '
@@ -69,10 +69,12 @@ func sameComments(a, b []byte) bool {
 	return slices.Equal(x, y)
 }
 
-// holdsComments reports whether the object at path in b has a comment in it.
+// holdsComments reports whether the object at path in b has a comment in it, or
+// between its key and it.
 func holdsComments(b []byte, path []string) bool {
 	plain := blank(b)
 	v := b[len(plain)-len(bytes.TrimLeft(plain, space)):]
+	var lead []byte
 	for _, key := range path {
 		if len(v) == 0 || v[0] != '{' {
 			return false
@@ -81,12 +83,14 @@ func holdsComments(b []byte, path []string) bool {
 		v = nil
 		for _, p := range parts {
 			if p.key == key {
-				v = p.val
+				lead, v = p.lead, p.val
 			}
 		}
 	}
-	_, comments := scanJSONC(v)
-	return len(comments) > 0
+	_, inside := scanJSONC(v)
+	_, before := scanJSONC(lead)
+	_, beforeKey := scanJSONC(notes(lead))
+	return len(inside) > 0 || len(before) > len(beforeKey)
 }
 
 const space = " \t\r\n"
