@@ -97,6 +97,10 @@ nothing (D44).
   ([which get it](#a2p2-home-in-mcp-servers)). `a2p2 doctor` reports an entry that is for
   another home than the current one.
 - A plugin file that a2p2 did not write is never overwritten.
+- `install` first checks that it can write in the folders of the files it changes. If it
+  cannot, it changes nothing.
+- If the harness's `mcp add` fails, the entry named `a2p2` that was there is put back, and
+  the message says so, with what the harness printed.
 - A hook is a2p2's only when it runs a file named `a2p2` with exactly the arguments
   `hook --harness NAME --event EVENT`. Anything else is the person's. So
   `install claude`, `codex` and `agy` refuse a binary under another name. Copy it to a
@@ -105,7 +109,9 @@ nothing (D44).
   each Claude folder. Neither was checked with a real run.
 - `install` removes a turn-end (`Stop`) hook for unread mail that an earlier version
   added.
-- `a2p2 doctor` says whether the registration names this binary.
+- `a2p2 doctor` says whether the registration names this binary. `install` also says when
+  the settings keep the hooks from running (`disableAllHooks` in Claude Code, a disabled
+  a2p2 hook in Antigravity).
 
 <a id="a2p2-home-in-mcp-servers"></a>
 ### A2P2_HOME in MCP servers and hooks

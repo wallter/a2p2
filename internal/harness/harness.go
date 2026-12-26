@@ -26,6 +26,15 @@ type Options struct {
 	Wake     daemon.Wake // config.json's wake, for Doctor
 }
 
+// LinedError is an error whose line breaks are its own, such as those of what
+// a harness program printed, and stay lines when it is shown.
+type LinedError struct{ error }
+
+func (e LinedError) Unwrap() error { return e.error }
+
+// Lines keeps the line breaks of err.
+func Lines(err error) error { return LinedError{err} }
+
 var goos = runtime.GOOS
 
 var errHarnessWindows = errors.New("harnesses are not supported on Windows: a2p2 installs, uninstalls and checks none there")

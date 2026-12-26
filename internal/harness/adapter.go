@@ -49,6 +49,17 @@ func (a fileAdapter) install(name string, o Options) (string, error) {
 	if _, _, err := a.pluginState(o); err != nil { // before anything changes
 		return "", err
 	}
+	files := []string{path}
+	for _, p := range a.plugin {
+		file, err := a.pluginPath(p, o)
+		if err != nil {
+			return "", err
+		}
+		files = append(files, file)
+	}
+	if err := writable(name, o, files...); err != nil {
+		return "", err
+	}
 	orig, existed, err := readMaybe(path)
 	if err != nil {
 		return "", err

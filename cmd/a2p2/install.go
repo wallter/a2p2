@@ -18,6 +18,8 @@ type installReport struct {
 	Harness string `json:"harness"`
 	DryRun  bool   `json:"dry_run"`
 	Report  string `json:"report"`
+	Error   string `json:"error,omitempty"`
+	Code    string `json:"code,omitempty"`
 }
 
 func installArgs(fs *flag.FlagSet, name string, args []string) (string, harness.Options, error) {
@@ -41,12 +43,13 @@ func runInstall(c *cmd, name string, args []string, fn func(string, harness.Opti
 	}
 	report, err := fn(target, o)
 	if err != nil {
-		if report != "" {
-			if *c.json {
-				_ = writeJSON(c.stdout(), installReport{Action: name, Harness: target, DryRun: o.DryRun, Report: report})
-			} else {
-				_ = printReport(c.stdout(), report)
-			}
+		switch {
+		case report == "":
+		case !*c.json:
+			_ = printReport(c.stdout(), report)
+		case writeJSON(c.stdout(), installReport{Action: name, Harness: target, DryRun: o.DryRun, Report: report,
+			Error: err.Error(), Code: errorCode(err)}) == nil:
+			return reported{err}
 		}
 		return err
 	}
