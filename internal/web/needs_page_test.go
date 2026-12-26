@@ -150,7 +150,7 @@ func TestMarkAllHandledHandlesExactlyTheMessagesDrawnAndNeverARequest(t *testing
 	if b.Button || b.Label != "Mark all handled without replying" || len(b.Cards) != 3 || b.Requests != 1 {
 		t.Fatalf("before the press: %+v", b)
 	}
-	if !strings.Contains(b.Note, "approves nothing") || !strings.Contains(b.Note, "addressed to you") {
+	if !strings.Contains(b.Note, "approves nothing") || !strings.Contains(b.Note, "until you answer it") {
 		t.Errorf("the sentence under the heading: %q", b.Note)
 	}
 	want := []string{}

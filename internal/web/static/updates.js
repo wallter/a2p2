@@ -16,7 +16,7 @@ function syncUpdates(focusWasInside = false) {
   const returnFocus = collapsed && (focusWasInside || aside.contains(document.activeElement));
   aside.hidden = collapsed;
   toggle.setAttribute("aria-expanded", String(!collapsed));
-  const n = waitingForPerson(S) + S.prompts.length, label = "Updates" + (n ? " (" + n + ")" : "");
+  const n = waitingForPerson(S) + S.prompts.length + S.alerts.length, label = "Updates" + (n ? " (" + n + ")" : "");
   if (toggle.textContent !== label) toggle.textContent = label;
   if (returnFocus) toggle.focus();
   if (wasAtBottom && wasHidden && !collapsed && !selectedMatch && !$("msgs").contains(document.activeElement)) {

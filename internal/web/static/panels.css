@@ -24,6 +24,7 @@
 #questions-note { margin-top: .5rem; }
 #outcome:not(:empty), .warnline { margin-bottom: .65rem; }
 .warnline { color: var(--warn); }
+.warnline::first-letter { text-transform: uppercase; }
 .qcard .warnline { flex-basis: 100%; }
 
 .prompt .txt { font-family: var(--mono); font-size: .85rem; overflow-wrap: anywhere; }
