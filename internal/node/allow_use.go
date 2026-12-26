@@ -200,12 +200,15 @@ func (r *Rooms) DecideAllowed(ctx context.Context) error {
 	return nil
 }
 
+// endedStates are the outcomes of joins that are over.
+var endedStates = map[string]string{store.JoinSigned: wire.JoinStateSigned, store.JoinExpired: wire.JoinStateExpired,
+	store.JoinRemoved: wire.JoinStateRemoved, store.JoinRefused: wire.JoinStateRefused, store.JoinLeft: wire.JoinStateRefused}
+
 func joinEnded(rec store.Join, admin string) (JoinOutcome, bool) {
 	if rec.Allowance == "" || rec.Admin != admin || rec.State == store.JoinAccepted {
 		return JoinOutcome{}, false
 	}
-	o := JoinOutcome{State: map[string]string{store.JoinSigned: wire.JoinStateSigned, store.JoinExpired: wire.JoinStateExpired,
-		store.JoinRemoved: wire.JoinStateRemoved, store.JoinRefused: wire.JoinStateRefused, store.JoinLeft: wire.JoinStateRefused}[rec.State], Room: rec.Room, Reason: rec.Reason}
+	o := JoinOutcome{State: endedStates[rec.State], Room: rec.Room, Reason: rec.Reason}
 	if o.State == wire.JoinStateSigned {
 		o.Role = RoleMember
 	}

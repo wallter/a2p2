@@ -13,6 +13,7 @@ import (
 	"github.com/wallter/a2p2/internal/wire"
 
 	"github.com/wallter/a2p2/internal/core"
+	"github.com/wallter/a2p2/internal/members"
 	"github.com/wallter/a2p2/internal/store"
 )
 
@@ -254,6 +255,11 @@ func (j *Joiner) verify(jn store.Join, pg *paging, heads []string) (JoinOutcome,
 	if len(heads) > 0 && slices.Contains(st.Members, jn.Admin) && sameSet(heads, acceptedHeads(rl)) {
 		rl.pulled = true
 	}
+	return signedOutcome(jn, st, self), ""
+}
+
+// signedOutcome is the outcome of a join that let this machine, self, into the room of st.
+func signedOutcome(jn store.Join, st members.State, self string) JoinOutcome {
 	o := JoinOutcome{State: wire.JoinStateSigned, Room: jn.Room, Role: RoleMember, History: st.Permissions[self].All}
 	if slices.Contains(st.Admins, self) {
 		o.Role = RoleAdmin
@@ -262,7 +268,7 @@ func (j *Joiner) verify(jn store.Join, pg *paging, heads []string) (JoinOutcome,
 		o.Note = fmt.Sprintf("the room's log gives this machine the role %s and %s, not what the preview showed (%s, %s): "+
 			"a change was made since", o.Role, historyText(o.History), jn.Role, historyText(jn.History))
 	}
-	return o, ""
+	return o
 }
 
 func historyText(h bool) string {

@@ -3,6 +3,7 @@ package node
 import (
 	"context"
 	"errors"
+	"slices"
 	"time"
 
 	"github.com/wallter/a2p2/internal/addrbook"
@@ -38,7 +39,7 @@ func (j *Joiner) joinAccept(ctx context.Context, token, preview string, wait tim
 		case err != nil:
 			return JoinOutcome{}, err
 		case rec.State != store.JoinAccepted:
-			return JoinOutcome{}, ErrInviteUsed
+			return j.ended(rec, preview)
 		}
 		pv = &previewed{tok: tok, gen: rec.Gen, preview: recordPreview(rec)}
 	}
@@ -65,7 +66,7 @@ func (j *Joiner) joinAccept(ctx context.Context, token, preview string, wait tim
 	case err != nil:
 		return JoinOutcome{}, err
 	case rec.State != store.JoinAccepted:
-		return JoinOutcome{}, ErrInviteUsed
+		return j.ended(rec, preview)
 	case !sameTerms(rec, p):
 		return JoinOutcome{}, ErrTermsChanged
 	}
@@ -96,6 +97,24 @@ func (j *Joiner) joinAccept(ctx context.Context, token, preview string, wait tim
 	}
 	j.forget(h)
 	return j.follow(ctx, rec, wait, book)
+}
+
+// ended answers who asks again about a join that is over: a command that waits
+// asks every minute, and the daemon may have finished the join in between.
+func (j *Joiner) ended(rec store.Join, preview string) (JoinOutcome, error) {
+	if recordPreview(rec).ID != preview {
+		return JoinOutcome{}, ErrInviteUsed
+	}
+	if joinFailed(rec) {
+		return JoinOutcome{State: endedStates[rec.State], Room: rec.Room, Reason: rec.Reason}, nil
+	}
+	j.r.mu.Lock()
+	defer j.r.mu.Unlock()
+	rl := j.r.rooms[rec.Room]
+	if rec.State != store.JoinSigned || rl == nil || !slices.Contains(rl.st.Members, j.r.m.ID) {
+		return JoinOutcome{}, ErrInviteUsed // left since
+	}
+	return signedOutcome(rec, rl.st, j.r.m.ID), nil
 }
 
 func (j *Joiner) forget(h string) {

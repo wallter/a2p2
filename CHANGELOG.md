@@ -66,6 +66,7 @@ refuses it after the upgrade, and the copy `before-upgrade-30.db` is the way bac
 - `allow list` marks what it shows as read only on a terminal, not in a pipe, a file or with `--json`.
 - `doctor` and `net on` name the right repair when the address is not one of this computer.
 - `invite` says when its daemon is away, and ends when the invite expires.
+- `a2p2 join` no longer says that its invite was used when the daemon saw the approval a moment before the command.
 - A computer that answers nothing no longer keeps the downloads from others waiting.
 - The page and the sign-in of a phone load in Safari from 15.4 and Chrome from 88; parts needed Safari 17.4 or Chrome 116.
 - `inbox` with `thread` and `after` comes in pages, as the other views do.
