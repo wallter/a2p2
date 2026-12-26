@@ -57,10 +57,10 @@ func TestStatusAndDoctorSayTheSameOfAMachineNotHeardFrom(t *testing.T) {
 		mark, want             string
 	}{
 		"heard a minute ago":      {heard: ago(time.Minute), mark: "ok  ", want: "last heard " + clock(ago(time.Minute))[:12]},
-		"silent for two hours":    {heard: ago(2 * time.Hour), mark: "warn", want: "not answering since "},
-		"silent for a day":        {heard: ago(25 * time.Hour), mark: "warn", want: "not answering since "},
+		"silent for two hours":    {heard: ago(2 * time.Hour), mark: "warn", want: "not heard from since "},
+		"silent for a day":        {heard: ago(25 * time.Hour), mark: "warn", want: "not heard from since "},
 		"never, daemon is new":    {started: ago(time.Minute), mark: "skip", want: "not heard from in this run"},
-		"never, daemon ran a day": {started: ago(25 * time.Hour), mark: "warn", want: "not answering since "},
+		"never, daemon ran a day": {started: ago(25 * time.Hour), mark: "warn", want: "not heard from since "},
 		"admitted a minute ago":   {started: ago(25 * time.Hour), joined: ago(time.Minute), mark: "skip", want: "not heard from yet"},
 		"networking is off":       {heard: ago(25 * time.Hour), off: true, mark: "skip", want: "networking is off"},
 		"its join waits":          {heard: ago(2 * time.Hour), confirm: true, mark: "skip", want: "waits for your a2p2 confirm"},

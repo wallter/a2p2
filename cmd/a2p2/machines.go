@@ -34,7 +34,7 @@ func presenceOf(p localapi.Peer, st localapi.Status) (presence, string) {
 	case cmp.Or(st.Network.Applied, st.Network.State) == node.NetworkOff:
 		return unknown, "not asked: networking is off here"
 	case quiet:
-		return silent, "not answering since " + clock(since) + "; a2p2 net check tries it now"
+		return silent, "not heard from since " + clock(since) + "; a2p2 net check tries it now"
 	case p.LastHeard == "":
 		return unknown, "not heard from in this run"
 	}

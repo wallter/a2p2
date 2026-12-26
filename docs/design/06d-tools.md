@@ -208,7 +208,7 @@ room.
 ### Status and doctor
 
 - **Of each other machine** `status` and `doctor` say by one rule (`cmd/a2p2/machines.go`)
-  when it was last heard from, and after an hour "not answering since TIME; a2p2 net
+  when it was last heard from, and after an hour "not heard from since TIME; a2p2 net
   check tries it now", a warning in `doctor`. A machine never heard from is silent since
   the daemon started. A machine whose join this
   person confirmed in the last 10 minutes says "joined TIME, not heard from yet". Only

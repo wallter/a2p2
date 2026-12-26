@@ -487,7 +487,7 @@ default.
   they wait, and that the older a2p2 needs an update.
 - `status` and `doctor` say of each other machine when this one last heard
   from it, and of one not heard from for an hour (or since the daemon
-  started, an hour ago or more): "not answering since <time>; a2p2 net
+  started, an hour ago or more): "not heard from since <time>; a2p2 net
   check tries it now", which `doctor` marks `warn`. With networking off
   nobody is asked, and both say so; what cannot be told yet is `skip` in
   `doctor`. They say of one whose join waits for this machine's person, "waits for
