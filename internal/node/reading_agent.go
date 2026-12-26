@@ -27,6 +27,9 @@ type agentState struct {
 
 	receipts map[string]string
 
+	// settles: what is confirmed was answered or put away, not only read.
+	settles bool
+
 	// withdrawn is the withdrawal that tells the end of each message, or empty
 	// if one is confirmed; for one walk.
 	withdrawn map[string]string

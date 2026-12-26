@@ -126,6 +126,9 @@ func inbox(c *cmd, args []string) error {
 			}
 			fmt.Fprintf(buf, "(%s: %s)\n", moreUnread(res), next)
 		}
+		if res.Questions > 0 {
+			fmt.Fprintf(buf, "%s: a2p2 doctor --wait 0 lists all, a2p2 reply ID TEXT answers one\n", openQuestions(res.Questions))
+		}
 		raw = buf.Bytes()
 	}
 
@@ -189,6 +192,13 @@ func printUnread(w io.Writer, res localapi.InboxResp, as, room string) {
 	for _, l := range res.Clock {
 		fmt.Fprintln(w, "("+l+")")
 	}
+}
+
+func openQuestions(n int) string {
+	if n == 1 {
+		return "1 question still waits for your answer"
+	}
+	return fmt.Sprintf("%d questions still wait for your answer", n)
 }
 
 // moreUnread counts what a page left out.

@@ -66,7 +66,7 @@ func chooseComputer(c *cmd) (string, error) {
 		return "", refusal(node.ErrorNotFound, "%s", noOtherComputer)
 	}
 	if *c.json {
-		return "", usagef("--json asks no questions: name the computer with --computer ID, as a2p2 status --fingerprint there shows it")
+		return "", usagef("--json asks no questions: name the computer with --machine ID, as a2p2 status --fingerprint there shows it")
 	}
 	var given localapi.PermissionsResp
 	if err := cl.Call(c.ctx, "allow/list", localapi.Empty{}, &given); err != nil {

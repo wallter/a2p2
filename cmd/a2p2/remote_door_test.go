@@ -20,7 +20,7 @@ func TestOnlyAPersonAtATerminalOpensTheDoorOrLetsADeviceIn(t *testing.T) {
 		}
 	}
 	inShell(t, nil)
-	for _, c := range [][]string{append([]string{"remote"}, on...), append([]string{"remote", "--person"}, on...), {"remote", "door", "off"}, {"allow", "device"}} {
+	for _, c := range [][]string{append([]string{"remote"}, on...), append([]string{"remote", "door", "on", "--person"}, on[2:]...), {"remote", "door", "off"}, {"allow", "device"}} {
 		if _, _, err := d.run(t, false, "yes\nyes\n", c[0], c[1:]...); !errors.Is(err, errNoTerminal) {
 			t.Errorf("%v without a terminal: %v", c, err)
 		}

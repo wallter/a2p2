@@ -1,4 +1,4 @@
-// The permission prompts of another computer: a2p2 remote prompts and answer.
+// A permission prompt of another computer: a2p2 remote answer.
 package main
 
 import (
@@ -19,19 +19,11 @@ import (
 
 const promptIDShown = 8 // of its 26 letters and digits
 
-// promptsThere lists them, or answers the one that id names. Both take a person at
-// a terminal; --person is not enough.
-func (c *cmd) promptsThere(on, id string) error {
-	verb := "remote prompts"
-	if id != "" {
-		verb = "remote answer"
-	}
-	if err := c.personAtTerminal(verb); err != nil {
+// answerThere shows the prompt that id names and asks for the answer. It takes a
+// person at a terminal; --person is not enough.
+func (c *cmd) answerThere(on, id string) error {
+	if err := c.personAtTerminal("remote answer"); err != nil {
 		return err
-	}
-	var r localapi.PromptsResp
-	if id == "" {
-		return c.there(on, "prompts", nil, "", &r, func(out io.Writer) { printPrompts(out, r) })
 	}
 	if *c.json {
 		return usagef("--json asks no questions, and a prompt is answered only after a person read it")
@@ -50,6 +42,7 @@ func (c *cmd) promptsThere(on, id string) error {
 	}
 	computer := found.Computers[0]
 	ask := localapi.RemoteAskReq{Computer: computer.ID, Op: "prompts"}
+	var r localapi.PromptsResp
 	if err := cl.Call(c.ctx, "remote/ask", ask, &r); err != nil {
 		return err
 	}
@@ -57,7 +50,7 @@ func (c *cmd) promptsThere(on, id string) error {
 		return !prompts.ValidID(p.ID) || !strings.HasPrefix(p.ID, strings.ToUpper(id))
 	})
 	if len(named) != 1 {
-		return refusal(node.ErrorNotFound, "%d open prompts there have an id that begins so: a2p2 remote prompts lists them", len(named))
+		return refusal(node.ErrorNotFound, "%d open prompts there have an id that begins so: a2p2 remote lists them", len(named))
 	}
 	p := named[0]
 	out := replyOutput{w: c.stdout()}
@@ -99,26 +92,6 @@ func (c *cmd) promptsThere(on, id string) error {
 		return errors.New("already answered; this answer did nothing")
 	}
 	return errors.New("the prompt is gone; this answer did nothing")
-}
-
-func printPrompts(out io.Writer, r localapi.PromptsResp) {
-	if len(r.Prompts) == 0 {
-		fmt.Fprintln(out, "No session there asks for a permission that you could answer from here.")
-	}
-	odd := 0
-	for _, p := range r.Prompts {
-		if !prompts.ValidID(p.ID) {
-			odd++
-			continue
-		}
-		printPrompt(out, p)
-	}
-	if odd > 0 {
-		fmt.Fprintf(out, "(%d more that this a2p2 does not understand: answer in the session itself)\n", odd)
-	}
-	if r.More {
-		fmt.Fprintln(out, "(and newer ones: answer these first)")
-	}
 }
 
 func inWords(s string) string { return display.Isolate(display.EscapeDisplay(s)) }

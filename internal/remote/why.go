@@ -21,7 +21,7 @@ func (c *Computers) why(k Known, state string) string {
 }
 
 func (c *Computers) allowThere() string {
-	return " If it is yours, allow it there, at a terminal: a2p2 allow remote --computer " + c.self
+	return " If it is yours, allow it there, at a terminal: a2p2 allow remote --machine " + c.self
 }
 
 func (c *Computers) whyUnreachable(k Known) string {

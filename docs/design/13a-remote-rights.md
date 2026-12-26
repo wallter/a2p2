@@ -4,14 +4,14 @@ A person can let another computer of theirs read this one's sessions and message
 write as them (D230). This section is about the rights. How a request arrives is not part
 of it: `internal/remote` knows neither HTTP nor TLS nor SQL.
 
-**A grant.** `a2p2 allow remote --computer ID` stores a row in `grants`: the computer's
+**A grant.** `a2p2 allow remote --machine ID` stores a row in `grants`: the computer's
 full id, what it may do, and the date it ends (90 days unless `--for` says otherwise, at
 most 365). `see` reads; `write` also writes; `approve` answers permission prompts
 ([13d](13d-permission-prompts.md)). Both include `see`, neither the other, and `approve` is given
 only by name, to a computer and not to a phone. Only a person at a terminal can give a grant, and the two
 computers must share a room at that moment. Sharing a room gives no right by itself. A phone
 gets the same kind of row, without a room ([13c](13c-remote-door.md)).
-Without `--computer` the command lists the computers that share a room, with their full ids, and
+Without `--machine` the command lists the computers that share a room, with their full ids, and
 the person types the number of one; a name alone never chooses, since a computer picks its own.
 
 **Every request is judged anew.** `remote.Serve` gets the id that the connection proved
@@ -31,7 +31,7 @@ operation that began before the grant ended is finished.
   `"remote": [{"computer": "FULL ID", "may": ["see", "write"], "until": "2027-03-31"}]`.
   It is read when the daemon starts; a bad entry stops the daemon with the reason, a date
   that is over does not. An entry may come before the shared room and counts while one is
-  shared, also when one is shared again after a loss. `until` includes that day, in UTC.
+  shared, also when one is shared again after a loss. `until` includes that day, in UTC; every output shows the end in the time of the computer, with the zone.
 - An entry counts once. `a2p2 allow stop` ends it for good, also after a restart and when
   the same entry is written again. An entry with another date or other rights is a new
   grant. One taken out of the file ends, and counts again when it is put back.
@@ -69,4 +69,4 @@ few seconds neither wears the disk nor pushes the writes out. The last 2,000 lin
 kept. A refused computer that shares no room gets no line, and neither does a refused
 `status`: a computer finds out with it whether it may ask ([13b](13b-remote-use.md)).
 
-Grants show in `a2p2 allow list`, `a2p2 status`, the alerts and the page until dismissed.
+Grants show in `a2p2 allow list`, `a2p2 status`, the alerts and the page until the person has read them. One that the person ended or replaced is not shown again.

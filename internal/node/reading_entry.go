@@ -32,7 +32,7 @@ func (v *roomView) header(i inboxItem) (Entry, error) {
 			e.From = core.AgentID(msg.f.Agent, msg.author)
 			e.ChangedBy = changedBy(msg, h)
 		}
-		e.To, e.AskHandled = msg.f.To, msg.f.AskHandled
+		e.To, e.AskHandled, e.Choices = msg.f.To, msg.f.AskHandled, msg.f.Choices
 
 		if msg.effect != store.EffectBadReference {
 			e.Parent, e.Thread = msg.f.Parent, msg.f.Thread
@@ -44,9 +44,9 @@ func (v *roomView) header(i inboxItem) (Entry, error) {
 		if err != nil {
 			return Entry{}, err
 		}
-		e.Edited = ver.id != h.id
+		e.Edited, e.Choices = ver.id != h.id, nil
 	} else if i.ver != nil {
-		e.Text, e.Choices, e.Version = i.text.f.Text, h.f.Choices, i.ver.id
+		e.Text, e.Version = i.text.f.Text, i.ver.id
 		e.Edited = kind == EntryReplaced || i.ver.id != h.id
 		if kind == EntryMessage {
 			e.ChangedBy = changedBy(h, i.ver)

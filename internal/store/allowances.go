@@ -24,6 +24,15 @@ const (
 	EndedLeft     = "the room was left"
 )
 
+// byPerson reports whether the person brought the end about: it is no news then.
+func byPerson(why string) bool {
+	switch why {
+	case EndedStopped, EndedReplaced, EndedNetOff, EndedRemoval, EndedLeft, EndedNotInConfig, EndedSignedOut:
+		return true
+	}
+	return false
+}
+
 type AllowedUse struct {
 	Node string `json:"node"`
 	Name string `json:"name,omitempty"`
@@ -172,9 +181,12 @@ func latestNetwork(tx *sql.Tx) (string, error) {
 	return id, err
 }
 
+// endAllowances ends those for which where holds. After an end by the person
+// only a use that the person has not read is still news, and stop prints it.
 func endAllowances(tx *sql.Tx, now time.Time, why, where string, args ...any) error {
-	_, err := tx.Exec(`UPDATE allowances SET ended = ?, why = ?, rev = rev + 1 WHERE ended = 0 AND `+where,
-		append([]any{ms(now), why}, args...)...)
+	_, err := tx.Exec(`UPDATE allowances SET ended = ?, why = ?, rev = rev + 1,
+		dismissed = CASE WHEN ? OR ? AND (rev = 1 OR dismissed = rev) THEN rev + 1 ELSE dismissed END WHERE ended = 0 AND `+where,
+		append([]any{ms(now), why, why == EndedStopped, byPerson(why)}, args...)...)
 	return err
 }
 

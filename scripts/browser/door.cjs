@@ -105,7 +105,7 @@ module.exports = async function door(s, browser) {
     await until("the request to join", () => host.json("confirm").requests?.length === 1);
     await host.terminal("confirm", host.json("confirm").requests[0].id);
     assert.ok(await joining, "the join failed");
-    await there.terminal("allow", "remote", "--computer", here, "--may", "see");
+    await there.terminal("allow", "remote", "--machine", here, "--may", "see");
     await until("the studio can be used", () => host.json("remote", "--person").computers.some(c => c.state === "ready"));
     await page.getByRole("button", { name: /^Sessions/ }).click();
     const open = list.getByRole("button", { name: "Open studio" });

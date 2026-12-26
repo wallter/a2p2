@@ -79,7 +79,11 @@ a reload, until the send succeeds. The daemon hashes it, apart from those of the
 and the other computer does one key once. The Link never repeats a call by itself.
 
 **The terminal.** Everything is under `a2p2 remote`, for the person only: refused in an
-agent's shell and without a terminal, unless `--person`, which `a2p2 status` counts and which is not enough for `prompts` and `answer`. There
-is no MCP tool. COMPUTER is a name, a full id or its first 8 or more characters, looked up
+agent's shell and without a terminal, unless `--person`, which `a2p2 status` counts and which neither shows nor
+answers permission prompts. There is no MCP tool. `a2p2 remote` alone asks each ready computer
+for its prompts, mail and sessions, four computers at a time, and prints what waits with the
+command to answer (D244). Those commands hold the start of the computer's id, never its name,
+and a message's id only if it is hexadecimal: both would otherwise be words of the other
+computer in a line that a person copies into a shell. COMPUTER is a name, a full id or its first 8 or more characters, looked up
 once for each command. What looks like an id is never taken for a name, because each computer
 chooses its own name.

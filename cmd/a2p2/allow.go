@@ -2,7 +2,6 @@ package main
 
 import (
 	"errors"
-	"flag"
 	"fmt"
 	"io"
 	"slices"
@@ -15,121 +14,98 @@ import (
 	"github.com/wallter/a2p2/internal/node"
 )
 
-// allowFlags are the flags that go with each part of a2p2 allow.
-var allowFlags = map[string]string{"setup": "room join from machine machines for listen", "remote": "computer may for",
-	"device": "may for", "list": "", "stop": "", "dismiss": ""}
-
 func allowCmd(c *cmd, args []string) error {
-	var machines multi
-	room := c.fs.String("room", "", "setup: the room other computers may join; this computer is its only admin")
-	join := c.fs.Bool("join", false, "setup: on the computer that joins, accept one invite")
-	from := c.fs.String("from", "", "setup --join: the full id of the computer with the room")
-	c.fs.Var(&machines, "machine", "setup --room: the full id of a computer that may join (repeat for several)")
-	places := c.fs.Int("machines", 0, "setup --room: how many computers may join, when none is named (default 1)")
-	computer := c.fs.String("computer", "", "remote: the full id of your other computer (default: choose from a list)")
-	may := c.fs.String("may", "see,write", "remote, device: see, or see,write; remote: also approve, to answer permission prompts")
-	lasts := c.fs.String("for", "", "setup: how long, such as 1h or 3d (default 1h, at most 7d; over 1h needs --machine); remote, device: such as 30d (default 90d, at most 365d)")
-	listen := c.fs.String("listen", daemon.DefaultListen, "setup --room: the address to listen on, if networking is off")
-	if err := c.fs.Parse(permute(c.fs, args)); err != nil {
-		return errUsage
+	verb, args := verbOf(args)
+	switch verb {
+	case "setup":
+		return allowSetup(c, args)
+	case "remote", "device":
+		return allowOther(c, verb, args)
+	case "list":
+		if err := c.parseWords(args, 0); err != nil {
+			return err
+		}
+		return allowList(c)
+	case "stop":
+		if err := c.parseWords(args, 1); err != nil {
+			return err
+		}
+		if err := c.personAtTerminal("allow stop"); err != nil {
+			return err
+		}
+		return allowStop(c, c.fs.Arg(0))
+	case "":
+		if err := c.parseWords(args, 0); err != nil {
+			return err
+		}
+		return misused("allow", "a2p2 allow needs one of setup, remote, device, list or stop")
 	}
-	sub := c.fs.Arg(0)
-	if err := allowWritten(c, sub, *join, *room, *from, len(machines) > 0 || *places != 0); err != nil {
+	return misused("allow", "there is no a2p2 allow %s", verb)
+}
+
+// allowOther lets another computer, or a phone or tablet, in.
+func allowOther(c *cmd, verb string, args []string) error {
+	req := localapi.AllowRemoteReq{}
+	may, rights := "see,write", "see, or see,write"
+	if verb == "remote" {
+		c.fs.StringVar(&req.Computer, "machine", "", "the full id of your other computer (default: choose from a list)")
+		rights += "; also approve, to answer permission prompts"
+	}
+	c.fs.StringVar(&may, "may", may, rights)
+	lasts := c.fs.String("for", "", "how long, such as 30d (default 90d, at most 365d)")
+	if err := c.parseWords(args, 0); err != nil {
 		return err
 	}
-	switch sub {
-	case "list":
-		var r localapi.PermissionsResp
-		return c.call("allow/list", localapi.Empty{}, &r, func(out io.Writer) {
-			if len(r.Permissions) == 0 {
-				fmt.Fprintln(out, "No permissions given.")
-			}
-			printPermissions(out, r.Permissions)
-		})
-	case "stop", "dismiss":
-		if err := c.personAtTerminal("allow " + sub); err != nil {
+	if err := c.personAtTerminal("allow " + verb); err != nil {
+		return err
+	}
+	var err error
+	if req.Seconds, err = allowSeconds(*lasts); err != nil {
+		return err
+	}
+	req.May = strings.Split(may, ",")
+	if verb == "device" {
+		return allowDevice(c, req)
+	}
+	if req.Computer == "" {
+		if req.Computer, err = chooseComputer(c); err != nil {
 			return err
 		}
-		if sub == "stop" {
-			return allowStop(c, c.fs.Arg(1))
-		}
-		return allowDismiss(c, c.fs.Arg(1))
-	case "remote", "device":
-		if err := c.personAtTerminal("allow " + sub); err != nil {
-			return err
-		}
-		seconds, err := allowSeconds(*lasts)
-		if err != nil {
-			return err
-		}
-		req := localapi.AllowRemoteReq{Computer: *computer, May: strings.Split(*may, ","), Seconds: seconds}
-		if sub == "device" {
-			return allowDevice(c, req)
-		}
-		if req.Computer == "" {
-			if req.Computer, err = chooseComputer(c); err != nil {
-				return err
-			}
-		}
-		return allowRemote(c, req)
+	}
+	return allowRemote(c, req)
+}
+
+func allowSetup(c *cmd, args []string) error {
+	var req localapi.AllowReq
+	var machines multi
+	c.fs.StringVar(&req.Room, "room", "", "the room other computers may join; this computer is its only admin")
+	c.fs.BoolVar(&req.Join, "join", false, "on the computer that joins: accept one invite")
+	c.fs.Var(&machines, "machine", "the full id of the other computer; with --room repeat it for several")
+	c.fs.IntVar(&req.Places, "count", 0, "with --room: how many computers may join, when none is named (default 1)")
+	lasts := c.fs.String("for", "", "how long, such as 1h or 3d (default 1h, at most 7d; over 1h needs --machine)")
+	c.fs.StringVar(&req.Listen, "listen", daemon.DefaultListen, "with --room: the address to listen on, if networking is off")
+	if err := c.parseWords(args, 0); err != nil {
+		return err
+	}
+	req.Machines = machines
+	wrong := ""
+	switch {
+	case req.Join == (req.Room != ""):
+		wrong = "give either --room ROOM, or --join on the computer that joins"
+	case req.Join && (len(machines) > 1 || req.Places != 0):
+		wrong = "--join takes one --machine, and no --count"
+	}
+	if wrong != "" {
+		return misused("allow setup", "%s", wrong)
 	}
 	if err := c.personAtTerminal("allow setup"); err != nil {
 		return err
 	}
-	seconds, err := allowSeconds(*lasts)
-	if err != nil {
+	var err error
+	if req.Seconds, err = allowSeconds(*lasts); err != nil {
 		return err
 	}
-	req := localapi.AllowReq{Join: *join, Room: *room, Machines: machines, Places: *places, Seconds: seconds, Listen: *listen}
-	if *join && *from != "" {
-		req.Machines = []string{*from}
-	}
-	return allowSetup(c, req)
-}
-
-// allowWritten says which part of an a2p2 allow command is missing or too much.
-func allowWritten(c *cmd, sub string, join bool, room, from string, named bool) error {
-	wrong := func(format string, a ...any) error {
-		entry := "allow"
-		if sub == "remote" || sub == "device" {
-			entry += " " + sub
-		}
-		return misused(entry, format, a...)
-	}
-	flags, known := allowFlags[sub]
-	switch {
-	case sub == "":
-		return wrong("a2p2 allow needs one of setup, remote, device, list, stop or dismiss")
-	case !known:
-		return wrong("there is no a2p2 allow %s", sub)
-	}
-	var stray string
-	c.fs.Visit(func(f *flag.Flag) {
-		if f.Name != "json" && !slices.Contains(strings.Fields(flags), f.Name) {
-			stray = f.Name
-		}
-	})
-	most := 1
-	if sub == "stop" || sub == "dismiss" {
-		most = 2
-	}
-	switch {
-	case stray != "":
-		return wrong("--%s does not go with a2p2 allow %s", stray, sub)
-	case c.fs.NArg() > most:
-		return wrong("a2p2 allow %s does not take %q", sub, c.fs.Arg(most))
-	case sub != "setup":
-		return nil
-	case join && room != "":
-		return wrong("--room and --join do not go together")
-	case !join && room == "":
-		return wrong("a2p2 allow setup needs --room ROOM, or --join on the computer that joins")
-	case join && named:
-		return wrong("--machine and --machines go with --room, not with --join")
-	case !join && from != "":
-		return wrong("--from goes with --join")
-	}
-	return nil
+	return giveSetup(c, req)
 }
 
 func allowSeconds(s string) (int64, error) {
@@ -151,7 +127,7 @@ func allowSeconds(s string) (int64, error) {
 	return int64(d / time.Second), nil
 }
 
-func allowSetup(c *cmd, req localapi.AllowReq) error {
+func giveSetup(c *cmd, req localapi.AllowReq) error {
 	cl, err := c.client()
 	if err != nil {
 		return err
@@ -160,11 +136,7 @@ func allowSetup(c *cmd, req localapi.AllowReq) error {
 	if err != nil {
 		return err
 	}
-	other := "--from"
-	if req.Join {
-		other = "--machine"
-	}
-	fmt.Fprintf(c.stderr(), "This computer's full id, for %s on the other computer:\n  %s\n\n", other, st.Node)
+	fmt.Fprintf(c.stderr(), "This computer's full id, for --machine on the other computer:\n  %s\n\n", st.Node)
 	var o localapi.AllowOfferResp
 	if err := cl.Call(c.ctx, "allow/offer", req, &o); err != nil {
 		return err
@@ -202,35 +174,26 @@ func allowStop(c *cmd, id string) error {
 	})
 }
 
-func allowDismiss(c *cmd, id string) error {
-	cl, err := c.client()
-	if err != nil {
-		return err
-	}
+// allowList shows every permission. What it showed a person at a terminal is
+// marked as read.
+func allowList(c *cmd) error {
 	var r localapi.PermissionsResp
-	if err := cl.Call(c.ctx, "allow/list", localapi.Empty{}, &r); err != nil {
+	if err := c.call("allow/list", localapi.Empty{}, &r, func(out io.Writer) {
+		if len(r.Permissions) == 0 {
+			fmt.Fprintln(out, "No permissions given.")
+		}
+		printPermissions(out, r.Permissions)
+	}); err != nil || c.personAtTerminal("allow list") != nil {
 		return err
 	}
-	out := replyOutput{w: c.stdout()}
-	n := 0
 	for _, p := range r.Permissions {
-		if !p.New || id != "" && p.ID != id {
-			continue
+		if p.New {
+			if err := c.cl.Call(c.ctx, "allow/dismiss", localapi.AllowDismissReq{ID: p.ID, Rev: p.Rev}, &localapi.Empty{}); err != nil {
+				return err
+			}
 		}
-		printPermissions(&out, []localapi.Permission{p})
-		if out.err != nil {
-			return out.err
-		}
-		if err := cl.Call(c.ctx, "allow/dismiss", localapi.AllowDismissReq{ID: p.ID, Rev: p.Rev}, &localapi.Empty{}); err != nil {
-			return err
-		}
-		n++
 	}
-	if n == 0 {
-		return errors.New("nothing to dismiss; a2p2 allow list shows every permission")
-	}
-	fmt.Fprintln(&out, "Dismissed. Anything that happens under an open permission is shown again.")
-	return out.err
+	return nil
 }
 
 func printPermissions(out io.Writer, ps []localapi.Permission) {

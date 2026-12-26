@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"reflect"
 	"slices"
@@ -146,6 +147,22 @@ func TestHumanIsAnAddressee(t *testing.T) {
 	var st localapi.Status
 	if err := c.Call(context.Background(), "status", nil, &st); err != nil || len(r.To) != 1 || r.To[0] != st.Human {
 		t.Fatalf("to = %v, human %s, %v", r.To, st.Human, err)
+	}
+}
+
+func TestAskHumanWithoutChoicesAsksWhereAPlainMessageDoesNot(t *testing.T) {
+	t.Parallel()
+	c := startDaemon(t)
+	a := connect(t, c, "alice")
+	asked := parse(t, ok(t, a, "ask_human", map[string]any{"question": "Which name?"}))
+	ok(t, a, "send", map[string]any{"text": "look", "to": []string{"human"}})
+	var st localapi.Status
+	var res localapi.AlertsResp
+	if err := errors.Join(c.Call(t.Context(), "status", nil, &st), c.Call(t.Context(), "alerts", localapi.WaitReq{}, &res)); err != nil {
+		t.Fatal(err)
+	}
+	if st.Questions != 1 || len(res.Alerts) != 1 || !strings.HasPrefix(res.Alerts[0].ID, asked.ID) {
+		t.Fatalf("%d questions, alerts %+v, want only %s", st.Questions, res.Alerts, asked.ID)
 	}
 }
 

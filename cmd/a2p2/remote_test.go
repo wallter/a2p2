@@ -20,7 +20,7 @@ func sharedWith(t *testing.T) (d *daemonForCLI, other string) {
 
 func TestAllowRemoteIsForThePersonAtATerminal(t *testing.T) {
 	d, other := sharedWith(t)
-	args := []string{"remote", "--computer", other}
+	args := []string{"remote", "--machine", other}
 	inShell(t, nil)
 	if _, _, err := d.run(t, false, "yes\n", "allow", args...); !errors.Is(err, errNoTerminal) {
 		t.Errorf("away from a terminal: %v", err)
@@ -31,7 +31,7 @@ func TestAllowRemoteIsForThePersonAtATerminal(t *testing.T) {
 	if _, _, err := d.run(t, true, "no\n", "allow", args...); err == nil {
 		t.Error("allowed after no")
 	}
-	for _, bad := range [][]string{append(args, "--join"), append(args, "--room", "team"), {"setup", "--room", "team", "--computer", other}} {
+	for _, bad := range [][]string{append(args, "--join"), append(args, "--room", "team"), {"setup", "--room", "team", "--may", "see"}} {
 		if _, _, err := d.run(t, true, "yes\n", "allow", bad...); !errors.Is(err, errUsage) {
 			t.Errorf("%v: %v", bad, err)
 		}
@@ -49,7 +49,7 @@ func TestAllowRemoteFromTheYesToTheLogAndTheStop(t *testing.T) {
 	inShell(t, nil)
 	d, other := sharedWith(t)
 	ctx := context.Background()
-	_, shown, err := d.run(t, true, "yes\n", "allow", "remote", "--computer", other)
+	_, shown, err := d.run(t, true, "yes\n", "allow", "remote", "--machine", other)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -79,7 +79,7 @@ func TestAllowRemoteFromTheYesToTheLogAndTheStop(t *testing.T) {
 	if r := send(); r.Code != remote.CodeNotAllowed {
 		t.Errorf("after the stop: %+v", r)
 	}
-	if out, _, err := d.run(t, true, "", "allow", "dismiss"); err != nil || !strings.Contains(out, "a person stopped it") {
-		t.Errorf("dismiss: %q %v", out, err)
+	if out, _, err := d.run(t, true, "", "allow", "list"); err != nil || !strings.Contains(out, "a person stopped it") {
+		t.Errorf("list after the stop: %q %v", out, err)
 	}
 }

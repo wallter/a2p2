@@ -123,7 +123,7 @@ func needsEnv(t *testing.T) (*env, string) {
 	e, alice := setupFiles(t)
 	e.sendFile(t, alice, "log.txt", "log body")
 	for _, text := range []string{"first question", "second question", "third question"} {
-		if _, err := e.s.Send(e.ctx, node.SendInput{Agent: alice, Room: "team", Text: text, To: []string{e.s.HumanID()}}); err != nil {
+		if _, err := e.s.Send(e.ctx, node.SendInput{Agent: alice, Room: "team", Text: text, Choices: []string{"yes"}, To: []string{e.s.HumanID()}}); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -182,7 +182,7 @@ func TestMarkAllHandledLeavesAMessageThatArrivesAfterThePress(t *testing.T) {
 	t.Parallel()
 	e, alice := needsEnv(t)
 	got := needsRun(t, e, needsSpec{Pause: true}, func() {
-		if _, err := e.s.Send(e.ctx, node.SendInput{Agent: alice, Room: "team", Text: "late question", To: []string{e.s.HumanID()}}); err != nil {
+		if _, err := e.s.Send(e.ctx, node.SendInput{Agent: alice, Room: "team", Text: "late question", Choices: []string{"yes"}, To: []string{e.s.HumanID()}}); err != nil {
 			t.Fatal(err)
 		}
 	})
@@ -297,7 +297,7 @@ func TestMarkAllHandledOnAPausedBatchLeavesAnEditedQuestionAndALateOne(t *testin
 		if _, err := e.s.Send(e.ctx, node.SendInput{Agent: alice, Room: "team", Text: "second question, edited", Replaces: qs[1].ID}); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := e.s.Send(e.ctx, node.SendInput{Agent: alice, Room: "team", Text: "late question", To: []string{e.s.HumanID()}}); err != nil {
+		if _, err := e.s.Send(e.ctx, node.SendInput{Agent: alice, Room: "team", Text: "late question", Choices: []string{"yes"}, To: []string{e.s.HumanID()}}); err != nil {
 			t.Fatal(err)
 		}
 	})

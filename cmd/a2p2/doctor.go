@@ -2,7 +2,6 @@ package main
 
 import (
 	"bufio"
-	"cmp"
 	"errors"
 	"fmt"
 	"io"
@@ -132,36 +131,13 @@ func runDoctor(c *cmd, w io.Writer, o harness.Options) error {
 			for _, l := range joiningLines(st) {
 				warns = append(warns, harness.Check{Name: "joining", OK: true, Info: "warning: " + l})
 			}
-			state := st.Network.State
-			if st.Network.Applied != "" {
-				state = st.Network.Applied
-			}
-			if len(st.Listen) > 0 {
-				add("network", nil, "reachable at "+escapeAll(st.Listen, ", "), "")
-			} else if state == node.NetworkOutbound {
-				add("network", nil, "outbound only: connects to members, accepts no incoming connections; invite and approve joins from an admin that listens", "")
-			} else {
-				add("network", nil, "off: this machine only (a2p2 net on to enable)", "")
-			}
+			checks = append(checks, networkCheck(st))
 			if st.Door != nil && st.Door.Fault != "" {
 				warns = append(warns, doorCheck(*st.Door))
 			}
 			checks = append(checks, quarantineChecks(st)...)
 			for _, p := range st.Peers {
-				info := "heard from at " + clock(p.LastHeard)
-				if p.LastHeard == "" {
-					info = "not heard from in this run"
-				}
-				if h := heldText(p.Held); h != "" {
-					info += "; " + h
-				}
-				if p.NoAnswer != nil {
-					info = "warning: " + p.NoAnswer.Text
-				}
-				if p.OtherVersion {
-					info = "warning: " + node.OtherVersionText(cmp.Or(p.Name, machineShown(p.Node, p.IDShared)))
-				}
-				add("machine "+display.EscapeDisplay(p.Name)+" ("+machineShown(p.Node, p.IDShared)+")", nil, info, "")
+				checks = append(checks, machineCheck(p, st))
 			}
 		}
 	}
@@ -210,6 +186,7 @@ func (c *cmd) printChecks(w io.Writer, checks []harness.Check, hint string) erro
 		})
 		for _, ch := range checks {
 			mark := "ok  "
+			info, warned := strings.CutPrefix(ch.Info, "warning: ") // for --json: the text has a column for it
 			switch {
 			case ch.Status == harness.StatusNo:
 				mark = "no  "
@@ -217,10 +194,10 @@ func (c *cmd) printChecks(w io.Writer, checks []harness.Check, hint string) erro
 				mark = "skip"
 			case !ch.OK:
 				mark = "FAIL"
-			case strings.HasPrefix(ch.Info, "warning: "):
+			case warned:
 				mark = "warn"
 			}
-			fmt.Fprintf(out, "%s  %-28s %s\n", mark, ch.Name, ch.Info)
+			fmt.Fprintf(out, "%s  %-28s %s\n", mark, ch.Name, info)
 			if ch.Fix != "" {
 				fmt.Fprintf(out, "      fix: %s\n", ch.Fix)
 			}

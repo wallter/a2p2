@@ -18,7 +18,7 @@ func inboxRoutes(calls CallTable, s *node.Surface) {
 	respOf := func(v node.InboxView) InboxResp {
 		fetching, dated := s.Fetching(v.Waiting)
 		return InboxResp{Entries: EntriesOf(v.Entries), Waiting: make([]Wait, fetching), Clock: dated, More: v.More, MoreToYou: v.MoreToYou,
-			Older: v.Older, LeftOut: v.LeftOut, Earlier: v.Earlier, EarlierRooms: earlierRoomsOf(v.EarlierRooms)}
+			Older: v.Older, Questions: v.Questions, LeftOut: v.LeftOut, Earlier: v.Earlier, EarlierRooms: earlierRoomsOf(v.EarlierRooms)}
 	}
 	optsOf := func(r InboxReq) (node.InboxOpts, error) {
 		wait, err := waitOf(r.WaitMS)

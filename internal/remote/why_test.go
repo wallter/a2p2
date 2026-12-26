@@ -14,7 +14,7 @@ import (
 // guesses only at the rest.
 func TestAComputerThatDoesNotAnswerIsDescribedByWhatIsKnownOfIt(t *testing.T) {
 	id, never := fullID("a"), 0*time.Second
-	const off, on, allow = "switched off or not connected", "it is switched on", "a2p2 allow remote --computer "
+	const off, on, allow = "switched off or not connected", "it is switched on", "a2p2 allow remote --machine "
 	for _, c := range []struct {
 		name   string
 		before func(Request) (Reply, error) // its last answer, an hour ago

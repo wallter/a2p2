@@ -10,7 +10,7 @@ func TestHelpOfACommandShowsEveryEntryThatBeginsWithIt(t *testing.T) {
 	t.Setenv("A2P2_HOME", t.TempDir())
 	for what, want := range map[string][]string{
 		"allow":  {"a2p2 allow setup", "a2p2 allow remote", "a2p2 allow device"},
-		"remote": {"a2p2 remote [sessions", "a2p2 remote door"},
+		"remote": {"a2p2 remote history", "a2p2 remote door"},
 		"net":    {"a2p2 net on", "a2p2 net off", "a2p2 net check"},
 		"room":   {"a2p2 room list", "a2p2 room leave", "Invites are a2p2 invite"},
 	} {
@@ -35,9 +35,8 @@ func TestAWronglyWrittenCommandSaysWhatIsWrongAndListsTheWaysOnePerLine(t *testi
 	for _, c := range []struct{ name, args, says, way string }{
 		{"allow", "", "needs one of setup, remote", "\n  a2p2 allow device"},
 		{"allow", "give", "no a2p2 allow give", "\n  a2p2 allow remote"},
-		{"allow", "setup", "needs --room ROOM, or --join", "\n  a2p2 allow setup --join --from ID"},
-		{"allow", "setup --join --room team", "do not go together", "\n  a2p2 allow setup --room ROOM"},
-		{"allow", "device --computer x", "--computer does not go with a2p2 allow device", "\n  a2p2 allow device"},
+		{"allow", "setup", "either --room ROOM, or --join", "\n  a2p2 allow setup --join --machine ID"},
+		{"allow", "setup --join --room team", "either --room ROOM, or --join", "\n  a2p2 allow setup --room ROOM"},
 		{"allow", "list x", `does not take "x"`, "\n  a2p2 allow list"},
 		{"remote", "door on", "needs --origin", "\n  a2p2 remote door [on"},
 		{"net", "", "needs on or off", "\n  a2p2 net off"},

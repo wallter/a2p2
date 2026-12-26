@@ -99,6 +99,8 @@ type (
 		Peers   []Peer  `json:"peers"`
 		Network Network `json:"network"`
 		Waiting int     `json:"waiting"`
+		// Questions is how many questions wait for the person's answer.
+		Questions int `json:"questions,omitempty"`
 		// Joining is the joins of this machine that wait for their admin, and those that failed.
 		Joining []Joining `json:"joining,omitempty"`
 		Listen  []string  `json:"listen"`
@@ -163,7 +165,7 @@ func NetworkOf(n node.Network) Network {
 func StatusOf(st node.StatusView, listen []string, info Info) Status {
 	out := Status{Node: st.Node, Name: st.Name, Human: st.Human, Local: st.Local, IDShared: st.Shared[st.Node], Rooms: roomsOf(st.Rooms),
 		Agents: st.Agents, Peers: []Peer{}, Listen: listen, Version: info.Version, PID: info.PID,
-		Network: statusNetwork(st), Waiting: st.Waiting, Levels: st.Levels, Reach: st.Reach, Clock: st.Clock}
+		Network: statusNetwork(st), Waiting: st.Waiting, Questions: st.Questions, Levels: st.Levels, Reach: st.Reach, Clock: st.Clock}
 	if out.Levels == nil {
 		out.Levels = []store.AgentLevel{}
 	}
@@ -211,12 +213,16 @@ func StatusOf(st node.StatusView, listen []string, info Info) Status {
 	return out
 }
 
+// BeingApplied is the reason of a network state that is still changing. Any
+// other reason is why this machine cannot listen.
+const BeingApplied = "being applied"
+
 func statusNetwork(st node.StatusView) Network {
 	n := NetworkOf(st.Network)
 	switch {
 	case st.Decided.State != "" && st.Decided.Request != st.Network.Request:
 		n = NetworkOf(st.Decided)
-		n.Applied, n.Reason = st.Network.State, "being applied"
+		n.Applied, n.Reason = st.Network.State, BeingApplied
 	case st.Fault != "" && st.Network.State == node.NetworkOn:
 		n.Applied, n.Reason = node.NetworkOutbound, st.Fault
 	}

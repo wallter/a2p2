@@ -369,7 +369,7 @@ func TestAFileSentToThePersonSaysWhereItShowsAsATextSendDoes(t *testing.T) {
 		t.Fatal(err)
 	}
 	out := ok(t, a, "send", map[string]any{"text": "the log", "to": []string{"human"}, "files": []string{file}})
-	if !strings.Contains(out, "Needs you list") {
+	if !strings.Contains(out, "For you list") {
 		t.Fatalf("send with a file to the person = %s", out)
 	}
 }

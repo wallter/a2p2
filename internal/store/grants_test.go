@@ -105,6 +105,44 @@ func TestSettlingLooksOnceAndWritesOnlyWhatIsDue(t *testing.T) {
 	}
 }
 
+func TestOnlyAnEndThatThePersonDidNotBringAboutIsNews(t *testing.T) {
+	t.Parallel()
+	for why, news := range map[string]bool{
+		EndedTime: true, EndedUsed: true, EndedClock: true, EndedNoSharedRoom: true, EndedUnused: true,
+		EndedStopped: false, EndedReplaced: false, EndedNetOff: false, EndedRemoval: false, EndedLeft: false,
+		EndedNotInConfig: false, EndedSignedOut: false,
+	} {
+		s, _ := openTest(t)
+		ctx := t.Context()
+		shareWith(t, s, "x")
+		if err := s.AddGrant(ctx, Grant{ID: "g_1", Kind: GrantComputer, Who: "x", May: "see", Origin: GrantByTerminal, Created: t0, Until: t0.Add(time.Hour)}); err != nil {
+			t.Fatal(err)
+		}
+		if gs, err := s.SettleGrants(ctx, t0, func(Grant) string { return why }); err != nil || len(gs) != 1 || gs[0].Shown() != news {
+			t.Errorf("grant, %s: %+v %v, want news %v", why, gs, err, news)
+		}
+		if gs, err := s.Grants(ctx); err != nil || gs[0].Shown() != news {
+			t.Errorf("grant stored, %s: %+v %v, want news %v", why, gs, err, news)
+		}
+		for _, unseen := range []bool{false, true} {
+			a := testAllowance(map[bool]string{false: "p_1", true: "p_2"}[unseen])
+			a.Kind, a.Room = AllowJoin, ""
+			if err := s.AddAllowance(ctx, a); err != nil {
+				t.Fatal(err)
+			}
+			if unseen { // an agent used it, and the person has not read that
+				if _, err := s.db.Exec(`UPDATE allowances SET rev = rev + 1 WHERE id = ?`, a.ID); err != nil {
+					t.Fatal(err)
+				}
+			}
+			as, err := s.SettleAllowances(ctx, at(t0), func(Allowance, time.Time) string { return why })
+			if want := news || unseen && why != EndedStopped; err != nil || len(as) != 1 || as[0].Shown() != want {
+				t.Errorf("setup permission, %s, unseen use %v: %+v %v, want news %v", why, unseen, as, err, want)
+			}
+		}
+	}
+}
+
 func TestTheRemoteLogIsBounded(t *testing.T) {
 	t.Parallel()
 	s, _ := openTest(t)

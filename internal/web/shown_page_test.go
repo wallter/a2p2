@@ -28,7 +28,7 @@ func TestThePageCannotAnswerOrReportHandledAQuestionReplacedAfterItWasDrawn(t *t
 	t.Parallel()
 	e := setup(t)
 	alice := e.agent(t, "alice")
-	q, err := e.s.Send(e.ctx, node.SendInput{Agent: alice, Text: "May I delete the staging database?", To: []string{e.s.HumanID()}})
+	q, err := e.s.Send(e.ctx, node.SendInput{Agent: alice, Text: "May I delete the staging database?", Choices: []string{"yes"}, To: []string{e.s.HumanID()}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -37,8 +37,8 @@ func TestThePageCannotAnswerOrReportHandledAQuestionReplacedAfterItWasDrawn(t *t
 		t.Fatalf("questions %+v", qs)
 	}
 	drawn := qs[0]
-	if !e.seenOK(t, drawn) {
-		t.Fatal("seen of the question drawn was refused")
+	if e.seenOK(t, drawn) || len(e.questions(t)) != 1 {
+		t.Fatal("reading a question closed it")
 	}
 	if _, err := e.s.Send(e.ctx, node.SendInput{Agent: alice, Replaces: q.ID, Text: "May I delete the production database?"}); err != nil {
 		t.Fatal(err)
@@ -57,9 +57,7 @@ func TestThePageCannotAnswerOrReportHandledAQuestionReplacedAfterItWasDrawn(t *t
 	if len(qs) != 1 || qs[0].Version == drawn.Version {
 		t.Fatalf("questions after the replacement %+v", qs)
 	}
-	if !e.seenOK(t, qs[0]) {
-		t.Fatal("seen of the new text drawn was refused")
-	}
+	e.seenOK(t, qs[0])
 	if c, b := e.do(t, "POST", "/api/send", map[string]any{"text": "no", "reply_to": q.ID, "reply_version": qs[0].Version}, nil); c != 200 {
 		t.Fatalf("reply to the new text drawn: %d %s", c, b)
 	}
@@ -72,7 +70,7 @@ func TestThePagesStateRequestKeepsNoReceiptOfWhatItReturns(t *testing.T) {
 	t.Parallel()
 	e := setup(t)
 	alice := e.agent(t, "alice")
-	q, err := e.s.Send(e.ctx, node.SendInput{Agent: alice, Text: "deploy?", To: []string{e.s.HumanID()}})
+	q, err := e.s.Send(e.ctx, node.SendInput{Agent: alice, Text: "deploy?", Choices: []string{"yes"}, To: []string{e.s.HumanID()}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -93,9 +91,6 @@ func TestThePagesStateRequestKeepsNoReceiptOfWhatItReturns(t *testing.T) {
 		t.Fatalf("ack after a seen of another version: %v, want %v", err, node.ErrAckNotShown)
 	}
 
-	if !e.seenOK(t, qs[0]) {
-		t.Fatal("seen of the question drawn was refused")
-	}
 	if c, b := e.do(t, "POST", "/api/ack", map[string]any{"id": q.ID, "version": qs[0].Version}, nil); c != 200 {
 		t.Fatalf("handled report of the text drawn: %d %s", c, b)
 	}
@@ -130,7 +125,7 @@ func TestPageKeepsQuestionsBeyondTheUnreadLimit(t *testing.T) {
 		}
 		hidden = sent
 	}
-	q, err := e.s.Send(e.ctx, node.SendInput{Agent: alice, Text: "ready?", To: []string{e.s.HumanID()}})
+	q, err := e.s.Send(e.ctx, node.SendInput{Agent: alice, Text: "ready?", Choices: []string{"yes"}, To: []string{e.s.HumanID()}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -152,7 +147,8 @@ func TestPageKeepsQuestionsBeyondTheUnreadLimit(t *testing.T) {
 	if e.seenOK(t, localapi.Entry{Key: hidden.ID, Version: hidden.ID}) {
 		t.Fatal("confirmed a message outside both lists")
 	}
-	if !e.seenOK(t, st.Questions[0]) || len(e.questions(t)) != 0 {
+	e.do(t, "POST", "/api/ack", map[string]any{"id": q.ID, "version": st.Questions[0].Version}, nil)
+	if len(e.questions(t)) != 0 {
 		t.Fatal("could not clear the question beyond the unread limit")
 	}
 }
@@ -166,9 +162,9 @@ func TestPageReservesUnreadForRoomMail(t *testing.T) {
 		t.Fatal(err)
 	}
 	for i := range node.MaxInboxLimit {
-		in := node.SendInput{Agent: alice, Text: "Ready?", To: []string{e.s.HumanID()}}
+		in := node.SendInput{Agent: alice, Text: "Ready?", Choices: []string{"yes"}, To: []string{e.s.HumanID()}}
 		if i%2 == 1 {
-			in.ReplyTo, in.Text = parent.ID, "Progress report"
+			in.ReplyTo, in.Text, in.Choices = parent.ID, "Progress report", nil
 		}
 		if _, err := e.s.Send(e.ctx, in); err != nil {
 			t.Fatal(err)

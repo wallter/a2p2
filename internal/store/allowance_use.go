@@ -122,7 +122,7 @@ func (s *Store) TakeBackNetwork(ctx context.Context, q Request, clock func() tim
 		if err := insertDecision(tx, q); err != nil {
 			return err
 		}
-		_, err := tx.Exec(`UPDATE allowances SET net_off = ?, rev = rev + 1 WHERE id = ?`, q.ID, id)
+		_, err := tx.Exec(`UPDATE allowances SET net_off = ? WHERE id = ?`, q.ID, id)
 		return err
 	})
 	return id, err

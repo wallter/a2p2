@@ -50,6 +50,17 @@ func besideAnother(t *testing.T, l *anotherStudio, known func() []remote.Known) 
 	return newDaemonForCLIInfo(t, nil, localapi.Info{Version: "t", Computers: remote.NewComputers(t.Context(), strings.Repeat("a", 64), l, known)})
 }
 
+// answerCommand is the first command to answer that a2p2 remote shows, after "remote".
+func answerCommand(t *testing.T, out string) []string {
+	t.Helper()
+	_, cmd, ok := strings.Cut(out, "a2p2 remote ")
+	args := strings.Fields(cmd)
+	if !ok || len(args) < 3 || args[0] != "answer" {
+		t.Fatalf("no command to answer in\n%s", out)
+	}
+	return args[:3]
+}
+
 func cardsThere(ids ...string) string {
 	r := localapi.PromptsResp{}
 	for _, id := range ids {
@@ -64,9 +75,14 @@ func cardsThere(ids ...string) string {
 func TestAnIDThatIsNoneOfAPromptIsNeitherPrintedNorAnswered(t *testing.T) {
 	inShell(t, nil)
 	good, bad := strings.Repeat("G", 26), "\x1b[2JAAAA"+strings.Repeat("B", 18)
-	l := &anotherStudio{result: func(string) string { return cardsThere(bad, good) }}
+	l := &anotherStudio{result: func(op string) string {
+		if op == "status" {
+			return `{"node":"` + strings.Repeat("b", 64) + `","may":["see","approve"]}`
+		}
+		return cardsThere(bad, good)
+	}}
 	d := besideAnother(t, l, func() []remote.Known { return []remote.Known{{ID: strings.Repeat("b", 64), Name: "studio"}} })
-	out, _, err := d.run(t, true, "", "remote", "prompts", "studio")
+	out, _, err := d.run(t, true, "", "remote")
 	if err != nil || strings.Contains(out, "\x1b") || strings.Contains(out, "AAAA") || !strings.Contains(out, "GGGGGGGG") || !strings.Contains(out, "1 more") {
 		t.Errorf("%q %v", out, err)
 	}
@@ -106,11 +122,11 @@ func TestWhatIsSaidOfAnAnswerWhoseEffectIsNotKnown(t *testing.T) {
 	d, p := besideStudio(t)
 	p.Ask(promptstest.Bash("p", "make"))
 	p.As(prompts.Given)
-	out, _, err := d.run(t, true, "", "remote", "prompts", "studio")
+	out, _, err := d.run(t, true, "", "remote")
 	if err != nil {
 		t.Fatal(err)
 	}
-	out, _, err = d.run(t, true, "yes\n", "remote", "answer", "studio", out[:8])
+	out, _, err = d.run(t, true, "yes\n", "remote", answerCommand(t, out)...)
 	if err != nil || strings.Contains(out, "Allowed") || !strings.Contains(out, "cannot tell whether it counted") {
 		t.Errorf("%q %v", out, err)
 	}
@@ -120,18 +136,21 @@ func TestAPromptThereIsAnsweredOnlyByAPersonAtATerminal(t *testing.T) {
 	d, p := besideStudio(t)
 	p.Ask(promptstest.Bash("p1", "make"))
 	inShell(t, map[string]string{"CLAUDECODE": "1"})
-	for _, args := range [][]string{{"prompts", "studio"}, {"answer", "studio", "A"}, {"answer", "studio", "A", "--person"}} {
+	for _, args := range [][]string{{"answer", "studio", "A"}, {"answer", "studio", "A", "--person"}} {
 		if out, _, err := d.run(t, true, "yes\n", "remote", args...); err == nil || !strings.Contains(err.Error(), "belongs to an agent") || out != "" {
 			t.Errorf("%v in an agent's shell: %q %v", args, out, err)
 		}
 	}
 	inShell(t, nil)
-	for _, args := range [][]string{{"prompts", "studio"}, {"prompts", "studio", "--person"}, {"answer", "studio", "A", "--person"}} {
+	if out, _, err := d.run(t, false, "", "remote", "--person"); err != nil || strings.Contains(out, "make") || !strings.Contains(out, "only to a person at a terminal") {
+		t.Errorf("a script sees the prompts: %q %v", out, err)
+	}
+	for _, args := range [][]string{{"answer", "studio", "A"}, {"answer", "studio", "A", "--person"}} {
 		if _, _, err := d.run(t, false, "yes\n", "remote", args...); !errors.Is(err, errNoTerminal) {
 			t.Errorf("%v without a terminal: %v", args, err)
 		}
 	}
-	for _, args := range [][]string{{"prompts"}, {"answer", "studio"}, {"answer", "studio", "A", "yes"}, {"prompts", "studio", "A"}, {"answer", "studio", "A", "--json"}} {
+	for _, args := range [][]string{{"answer"}, {"answer", "studio"}, {"answer", "studio", "A", "yes"}, {"answer", "studio", "A", "--json"}} {
 		if _, _, err := d.run(t, true, "yes\n", "remote", args...); !errors.Is(err, errUsage) {
 			t.Errorf("%v: %v", args, err)
 		}
@@ -148,10 +167,10 @@ func TestAPromptThereIsShownWholeBeforeItIsAnswered(t *testing.T) {
 	id := func() string {
 		t.Helper()
 		var card string
-		if out, _, err := d.run(t, true, "", "remote", "prompts", "studio"); err != nil {
+		if out, _, err := d.run(t, true, "", "remote"); err != nil {
 			t.Fatal(err)
 		} else {
-			card, _, _ = strings.Cut(out, " ")
+			card = answerCommand(t, out)[2]
 		}
 		return card
 	}

@@ -79,12 +79,14 @@ var commandGroups = []struct {
 		{"net", "a2p2 net on [ADDR] | on --outbound-only", "on listens (0.0.0.0:7423 without ADDR) and connects out; --outbound-only connects out and listens on nothing; off keeps this machine to itself.\n  on and off are decided at a terminal; net check needs none."},
 		{"net off", "a2p2 net off", "Keep this machine to itself: it connects to nobody and listens on nothing. Decided at a terminal."},
 		{"net check", "a2p2 net check [HOST:PORT | --invite [TOKEN]]", "Can this machine reach its members, can they reach it, and what to do."},
-		{"allow", "a2p2 allow setup --room ROOM [--machine ID]...\na2p2 allow setup --join --from ID\na2p2 allow list | stop [ID] | dismiss [ID]",
+		{"allow setup", "a2p2 allow setup --room ROOM [--machine ID]... [--for TIME]\na2p2 allow setup --join --machine ID [--for TIME]",
 			"Let agents on this computer connect two computers while you are away (1 hour;\n" +
-				"  over that, at most 7 days, needs each computer's full id). At a terminal only, but for list."},
-		{"allow remote", "a2p2 allow remote [--computer ID] [--may see,write,approve] [--for TIME]",
+				"  over that, at most 7 days, needs each computer's full id). At a terminal only."},
+		{"allow list", "a2p2 allow list", "The permissions given here and what was done under each. Marks them as read when you run it at a terminal."},
+		{"allow stop", "a2p2 allow stop [ID]", "End one permission, or every one. At a terminal only."},
+		{"allow remote", "a2p2 allow remote [--machine ID] [--may see,write,approve] [--for TIME]",
 			"Let another computer of yours that shares a room with this one read all sessions\n" +
-				"  and messages here and write as you. Without --computer it lists them to choose from.\n" +
+				"  and messages here and write as you. Without --machine it lists them to choose from.\n" +
 				"  90 days unless --for says otherwise; --may see: only read. --may see,write,approve:\n" +
 				"  also answer the permission prompts of your agents here, each once; never given unless named.\n" +
 				"  At a terminal only. a2p2 allow stop ends it."},
@@ -92,13 +94,14 @@ var commandGroups = []struct {
 			"Let in a phone or tablet that shows a code at the door (a2p2 remote door).\n" +
 				"  90 days unless --for says otherwise, and until it is unused for 30 days.\n" +
 				"  At a terminal only. a2p2 allow stop ends it."},
-		{"remote", "a2p2 remote [sessions|mail|history|send|prompts|answer COMPUTER] | log", "Use another computer that allowed this one (a2p2 allow remote, there). Alone it lists the computers and their state.\n" +
-			"  sessions COMPUTER, mail COMPUTER (what waits for you there; marks nothing), history COMPUTER [TEXT], and\n" +
-			"  send COMPUTER TEXT, which writes as you there: --to AGENT, --room R, --reply-to ID. COMPUTER is a name or the start of an id.\n" +
-			"  prompts COMPUTER shows the permission prompts of the sessions there, whole; answer COMPUTER ID asks you for a yes or no to one.\n" +
-			"  Those two need the right approve there, and your own terminal: --person does not do.\n" +
-			"  It acts as you, so it needs your own terminal or --person. Repeat a send that may have failed with its --key: it is written once.\n" +
-			"  a2p2 remote log shows what other computers and devices did here: when, who, what and the result, no text. Reads are noted once a day."},
+		{"remote", "a2p2 remote", "What waits for you at your other computers that allowed this one (a2p2 allow remote, there): permission prompts,\n" +
+			"  questions and sessions that wait, each with the command to answer. It marks nothing as read. It acts as you, so it needs your own terminal\n" +
+			"  or --person; permission prompts need the right approve there, and the terminal. COMPUTER is a name or the start of an id."},
+		{"remote sessions", "a2p2 remote sessions COMPUTER", "The agent sessions open there, as a2p2 sessions shows those here."},
+		{"remote history", "a2p2 remote history COMPUTER [TEXT]", "Earlier messages there, or those that hold TEXT. Nothing is marked as read."},
+		{"remote send", "a2p2 remote send COMPUTER [--to AGENT] [--room R] [--reply-to ID] TEXT", "Write as you there. Repeat a send that may have failed with the --client-ref it named: it is written once."},
+		{"remote answer", "a2p2 remote answer COMPUTER ID", "Show one permission prompt there whole, and ask you for a yes or no to it. At a terminal only."},
+		{"remote log", "a2p2 remote log", "What other computers and devices did here: when, who, what and the result, no text. Reads are noted once a day."},
 		{"remote door", "a2p2 remote door [on --origin https://NAME [--owner LOGIN] | off]", "Open or close the door through which a phone or tablet uses the page of this computer. Off until a person opens it at a terminal.\n" +
 			"  on prints the one Tailscale command to run yourself. Alone it shows the state, the devices signed in and why a request was refused."},
 	}},
@@ -106,7 +109,6 @@ var commandGroups = []struct {
 		{"status", "a2p2 status [--all | --agent AGENT [--listening] | --fingerprint]", "Rooms, agent IDs and networking. Rooms with nothing new and inactive agents are counted; --all lists every one. --agent shows one agent (a local label or the exact ID\n  from whoami) and leaves a stopped daemon alone; add --listening to check only for an open wait."},
 		{"whoami", "a2p2 whoami [--all] [--name NAME | --as LABEL]", "This agent's ID, rooms, levels and unread counts, as status --agent gives them. --name gives the session a name for its MCP tools, shell commands and hooks."},
 		{"sessions", "a2p2 sessions", "The agent sessions open on this computer (Claude Code, Codex, OpenCode), what each is doing, and the agent to write to if it uses a2p2.\n  It asks the programs that run and starts none; a line says why sessions of one may be missing."},
-		{"peers", "a2p2 peers", "The same as status: rooms, agents and other machines."},
 		{"backup", "a2p2 backup [FILE] | backup --restore FILE", "Write this home to one new file (database, key, config, stored files), also while the daemon runs; FILE is a2p2-backup-DATE.tar here if not named, and is never overwritten. It holds this machine's private key.\n  --restore fills an empty home from such a file. Never run one home on two computers."},
 		{"version", "a2p2 version [--daemon] [--check-schema] [--json]", "Show the CLI version. --daemon compares it with the running daemon. --check-schema reads the home's database schema and fails\n  for one this build cannot use; a missing database passes. No mode starts a daemon or changes data."},
 		{"stop", "a2p2 stop", "Stop this machine's daemon; the next command starts it again."},
@@ -182,6 +184,7 @@ func helpFor(args []string) string {
 // commandHints say what to run for a name that is not a command.
 var commandHints = map[string]string{
 	"ask_human": "that is an MCP tool; on the command line, ask the person with a2p2 send --to human@MACHINE [--choice TEXT]... TEXT (MACHINE from a2p2 status)",
+	"peers":     "that is an MCP tool; on the command line, a2p2 status lists the rooms, agents and other machines",
 	"rooms":     "a2p2 status lists the rooms, a2p2 room list ROOM the machines and agents of one",
 	"list":      "a2p2 status lists the rooms, a2p2 room list ROOM the machines and agents of one",
 	"members":   "a2p2 room list ROOM lists the machines and agents of a room",

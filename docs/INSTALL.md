@@ -245,7 +245,7 @@ it while you are away, allow it once on each computer, in your own terminal.
 3. On the computer that joins:
 
    ```sh
-   a2p2 allow setup --join --from "ID OF THE FIRST" --for 3d
+   a2p2 allow setup --join --machine "ID OF THE FIRST" --for 3d
    ```
 
 Each shows what it allows, with the address it may listen on and the time
@@ -262,7 +262,7 @@ here changes that: see [Hub deployment](#hub-deployment).
 
 When you are back, `a2p2 status` or the page shows what happened: which
 computer was let in, the port opened, and what was refused.
-`a2p2 allow dismiss` marks it as read. `a2p2 allow stop` ends a permission
+`a2p2 allow list` marks it as read. `a2p2 allow stop` ends a permission
 early; `a2p2 net off` and `a2p2 room remove` undo what was set up. Without
 `--for` a permission lasts an hour, and only then may you leave out
 `--machine`; anyone who gets the invite could then use it. What this means
@@ -309,7 +309,7 @@ a2p2 allow remote
 
 It lists the computers that share a room with this one, each with its full id, and asks for the
 number of one. A computer picks its own name, so compare the id with `a2p2 status --fingerprint`
-there. A script or a note that has the id can give it: `--computer "FULL ID"`. Then it shows what the other computer can do and until when (90 days; `--for 30d` changes that),
+there. A script or a note that has the id can give it: `--machine "FULL ID"`. Then it shows what the other computer can do and until when (90 days; `--for 30d` changes that),
 and asks you to type yes. `--may see` allows only reading. `a2p2 allow list` shows it,
 `a2p2 remote log` what the other computer did, and `a2p2 allow stop` ends it at once.
 
@@ -317,8 +317,7 @@ On the other computer, Sessions on the page shows what the agents do on all of t
 opens each, or use the terminal:
 
 ```sh
-a2p2 remote                           # which computers, and whether they can be used
-a2p2 remote mail COMPUTER             # what waits for you there
+a2p2 remote                           # what waits for you at each, and how to answer it
 a2p2 remote send COMPUTER --to AGENT "go on"
 ```
 
@@ -332,7 +331,7 @@ nothing more than an open page. To answer from another computer, name that right
 a2p2 allow remote --may see,write,approve
 ```
 
-There, use Sessions on the page, or `a2p2 remote prompts COMPUTER` and
+There, use Sessions on the page, or `a2p2 remote`, which lists the prompts, and
 `a2p2 remote answer COMPUTER ID`. You can allow once or deny. The question also stays in the
 session, and the first answer counts. For Claude Code run `a2p2 install claude` again after an update
 from v0.23, then open a new session. Prompts of its sub-agents, and those that were asked while no

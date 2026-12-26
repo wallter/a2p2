@@ -41,7 +41,7 @@ module.exports = async function remote(s) {
     await shot(s, "41-other-computers");
 
     // All computers at once; one that does not answer holds up nobody.
-    await there.terminal("allow", "remote", "--computer", here);
+    await there.terminal("allow", "remote", "--machine", here);
     const slow = await hold(page, "**/api/remote/*/sessions");
     await until("the computer is in the list", async () => {
       if (!await at("studio").isVisible()) await ui.button("Look for computers again").click({ timeout: 500 }).catch(() => {});

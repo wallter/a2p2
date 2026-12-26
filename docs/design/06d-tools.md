@@ -159,9 +159,30 @@ still use that path, so `person` says where a message was written, not who typed
   (`Rooms.ShownLabel`) and draw rooms that read alike [their own
   way](07-trust-changes.md). Nothing here changes what is stored.
 - **`ask_human`** addresses this machine's person by its full key. The answer is the
-  reply with `from_this_machine` and `person` yours. A message to the person is on the
-  page under "Needs you" while it asks, and under "For you" once it is a reply with no
-  choices (D101). The results of the MCP server say so.
+  reply with `from_this_machine` and `person` yours. The question is on the page under
+  "Needs you" until the person deals with it ([open questions](#open-questions)). Any
+  other message to the person is under "For you" until they read it. The results of the
+  MCP server say which.
+
+### Open questions
+
+A question to the person is a message that names them and has choices or came by
+`ask_human` (`internal/node/questions.go`). Reading it does not close it. It is open
+until the person replies to it or reports it handled (`a2p2 ack ID`, "Mark handled"),
+until it is withdrawn, or until its text expires.
+
+- **A mark in the place of the receipt.** `Seen` of a question answers `waits`: it moves
+  the cursor on, as for other mail, and leaves a row in `shown` with the version read
+  (`store/questions.go`). The page, `doctor` and `status` list the marks beside the
+  unread mail, so a look costs as much as there are open questions, however many
+  messages came later. An answer or a handled report takes the mark away.
+- **`a2p2 inbox` prints it once** and ends with how many still wait. New text is unread
+  mail again, and an edit after the answer needs an answer of its own.
+- **`ask_human` leaves its mark in the client reference** (`ask:`), which only the
+  asking machine holds. The person is on that machine too, so nothing goes over the wire.
+- A room-wide message with choices asks everybody. The person has it until they read it.
+- An agent that is asked with choices is promised nothing of the kind: its mail is read
+  once it was shown. `a2p2 trace ID` tells the asker who reported it handled.
 
 ### Which agents and rooms are listed
 
@@ -186,8 +207,10 @@ room.
 
 ### Status and doctor
 
-- **Of each other machine** status says when it was last heard from, and after an hour
-  "not answering since TIME; a2p2 net check tries it now". A machine whose join this
+- **Of each other machine** `status` and `doctor` say by one rule (`cmd/a2p2/machines.go`)
+  when it was last heard from, and after an hour "not heard from since TIME; a2p2 net
+  check tries it now", a warning in `doctor`. A machine never heard from is silent since
+  the daemon started. A machine whose join this
   person confirmed in the last 10 minutes says "joined TIME, not heard from yet". Only
   that local confirmation counts, never a signed entry's time (D109). Addresses that
   showed another certificate have [a line](11a-net-check.md).
@@ -211,6 +234,8 @@ room.
   `not_checked`. One line per harness says whether mail wakes its idle agent
   (`wakecheck.go`). Lines with a `status` (`no`, `not_checked`) do not make the command
   fail. Failed lines are printed last and named by the final error.
+- **A listener that could not start** fails `doctor`, which names the error. Networking
+  that is still being changed does not.
 - **What waits** is one line each: the room's label, who asks, the first line cut to 80
   characters, a short id and the command to answer. The checks show the newest 5 and
   count the rest; `doctor --wait 0` lists all. `--json` has every id and all text.
@@ -296,10 +321,9 @@ draws text](07-trust-changes.md) are described elsewhere. The script files are i
 - The page draws every alert it is given, with its text, and knows no kinds. The daemon
   leaves out those that have a card of their own: requests, questions and permissions
   (`Surface.PageAlerts`).
-- A question is a message to the person, or room-wide with choices, that has choices or
-  is no reply (`node.Asks`). It stays until the person replies or marks it handled,
-  which approves nothing. A reply with no choices is listed under "For you", closed at
-  first and left out of the count.
+- [Open questions](#open-questions) stay until the person replies or marks them handled,
+  which approves nothing. Other messages to the person are listed under "For you",
+  closed at first and left out of the count.
 - After an answer the card goes at once, so that it cannot be answered twice, and the
   section says to whom it went.
 - "Mark all handled without replying" and "Clear all" act only on what was drawn at the

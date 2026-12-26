@@ -29,7 +29,7 @@ func TestAMemberWhoseMessagesWaitForTheirDateIsNamedWithTheTime(t *testing.T) {
 	if len(as) != 1 || as[0].Kind != AlertClock || as[0].Room != room {
 		t.Fatalf("alerts %+v", as)
 	}
-	want := "are dated 3d ahead of the clock of this computer. They are not taken before 2026-04-03 09:0"
+	want := "are dated 3d ahead of the clock of this computer. They are not taken before 3 April 2026, "
 	if !strings.Contains(as[0].Text, want) || !strings.Contains(as[0].Text, "machine "+short(a.id)) {
 		t.Fatalf("%q lacks %q", as[0].Text, want)
 	}

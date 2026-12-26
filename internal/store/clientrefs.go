@@ -86,6 +86,14 @@ func (s *Store) ClientRefRoom(ctx context.Context, agent, ref string) (string, b
 	return room, found, err
 }
 
+// SentUnder reports whether the agent sent the record under a reference that
+// starts with prefix.
+func (rd *Reader) SentUnder(agent, prefix, record string) (found bool, err error) {
+	err = rd.tx.QueryRow(`SELECT EXISTS (SELECT 1 FROM client_refs WHERE agent = ? AND ref >= ? AND ref < ? AND record = ?)`,
+		agent, prefix, prefix+"\x7f", record).Scan(&found)
+	return found, err
+}
+
 func pruneClientRefs(tx *sql.Tx, now time.Time) error {
 	_, err := tx.Exec(`DELETE FROM client_refs WHERE at <= ?`, ms(now.Add(-Retention)))
 	return err

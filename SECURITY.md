@@ -240,12 +240,12 @@ OS user is not kept out. These are guard rails against mistakes and steered agen
 
 `a2p2 allow setup` lets agents connect two computers while you are away: turn networking
 on at the address you were shown, make invites, and let a computer in, or accept one
-invite. Giving, stopping and dismissing one needs a terminal outside an agent's shell,
+invite. Giving and stopping one needs a terminal outside an agent's shell,
 and `--person` does not override that.
 
 - Any program running as you can use an open permission, or drive a terminal to give
   one, as it can `confirm`. A permission can be open for days. `status`, the alerts and
-  the page show each one until you dismiss it.
+  the page show each one until you have read it (`a2p2 allow list`, or Dismiss on the page).
 - **Without a computer's id** (an hour at most) whoever holds an invite made under it
   gets in, if they reach your computer before the right one does. They can read and
   write what is said in that room from then on, and get its members' addresses, not

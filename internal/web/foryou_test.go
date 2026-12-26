@@ -130,11 +130,11 @@ func TestStateKeepsTheAsksAndTheRepliesApart(t *testing.T) {
 		return out
 	}
 	st := asksReplies(t, e)
-	if got := ids(st.Questions); len(got) != 2 || !slices.Contains(got, q.ID) || !slices.Contains(got, plain.ID) {
-		t.Errorf("questions %v, want only the two that ask: %s %s", got, q.ID, plain.ID)
+	if got := ids(st.Questions); len(got) != 1 || got[0] != q.ID {
+		t.Errorf("questions %v, want only %s", got, q.ID)
 	}
-	if got := ids(st.Replies); len(got) != 1 || got[0] != r.ID {
-		t.Errorf("replies %v, want only %s", got, r.ID)
+	if got := ids(st.Replies); len(got) != 2 || !slices.Contains(got, plain.ID) || !slices.Contains(got, r.ID) {
+		t.Errorf("replies %v, want the two that ask nothing: %s %s", got, plain.ID, r.ID)
 	}
 	fresh := asksReplies(t, setup(t))
 	if fresh.Questions == nil || fresh.Replies == nil {

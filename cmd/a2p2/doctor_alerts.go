@@ -32,8 +32,8 @@ func alertChecks(c *cmd, waitMS int64, st *localapi.Status) ([]harness.Check, in
 	if err := cl.Call(c.ctx, "alerts", localapi.WaitReq{WaitMS: waitMS}, &res); err != nil {
 		return nil, 0, err
 	}
-	if st != nil { // its line is "database"
-		res.Alerts = slices.DeleteFunc(res.Alerts, func(a localapi.Alert) bool { return a.Kind == node.AlertStorage })
+	if st != nil { // the checks "network" and "database" say it
+		res.Alerts = slices.DeleteFunc(res.Alerts, func(a localapi.Alert) bool { return a.Kind == node.AlertStorage || listenerAlert(a) })
 	}
 	n, more := len(res.Alerts), 0
 	var rooms map[string]string
@@ -57,6 +57,10 @@ func alertChecks(c *cmd, waitMS int64, st *localapi.Status) ([]harness.Check, in
 			Info: fmt.Sprintf("warning: %d more; list all with %s", more, listWaiting)})
 	}
 	return out, n, nil
+}
+
+func listenerAlert(a localapi.Alert) bool {
+	return a.Kind == node.AlertNetwork && a.ID == "" && a.Node == ""
 }
 
 // newerFirst puts what has no time first: it is the state of things now.
@@ -111,7 +115,7 @@ func alertCheck(a localapi.Alert, room string, full bool) harness.Check {
 		if !full {
 			id = a.ID[:min(len(a.ID), node.ShortIDLen)]
 		}
-		ch.Fix = "answer with " + shellLine([]string{"a2p2", "send", "--room", room, "--reply-to", id}) + " TEXT"
+		ch.Fix = "answer with a2p2 reply " + id + " TEXT, or put it away with a2p2 ack " + id
 	case node.AlertNetwork:
 		text = display.EscapeDisplay(a.Text)
 		switch {
@@ -120,10 +124,10 @@ func alertCheck(a localapi.Alert, room string, full bool) harness.Check {
 		case a.ID != "":
 			ch.Fix = "if you did not take this decision, run a2p2 net on --outbound-only (or a2p2 net off) at a terminal"
 		default:
-			ch.Fix = "choose another address with a2p2 net on ADDR, or run a2p2 net off"
+			ch.Fix = networkFix
 		}
 	case node.AlertPermission:
-		ch.Fix = "mark it as read with a2p2 allow dismiss " + a.ID
+		ch.Fix = "a2p2 allow list shows it and marks it as read. To end it: a2p2 allow stop " + a.ID
 	case node.AlertRemoved, node.AlertFork, node.AlertClock: // the daemon has escaped the names in it
 	default:
 		text = display.EscapeDisplay(a.Text)

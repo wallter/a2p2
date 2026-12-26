@@ -53,7 +53,7 @@ async function pair(host, there) {
   await until("the request to join", () => host.json("confirm").requests?.length === 1);
   await host.terminal("confirm", host.json("confirm").requests[0].id);
   assert.ok(await joining, "the join failed");
-  await there.terminal("allow", "remote", "--computer", host.json("status").node, "--may", "see,approve");
+  await there.terminal("allow", "remote", "--machine", host.json("status").node, "--may", "see,approve");
   await new Promise(r => setTimeout(r, 500)); // for its link: asked too early, "not reachable" is remembered for 5 s
 }
 

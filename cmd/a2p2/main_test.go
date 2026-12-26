@@ -90,7 +90,7 @@ func TestDoctorSaysWhatWaitsForThePersonAndTheCommandForIt(t *testing.T) {
 		got += ch.Name + " " + ch.Info + " | " + ch.Fix + "\n"
 	}
 	for _, want := range []string{"waiting: network warning: networking is on, not listening: busy", "a2p2 net off", "review with a2p2 confirm q_1",
-		"warning: team m1 bot@1a2b3c4d asks: Ship?", "a2p2 send --room team --reply-to m1 TEXT"} {
+		"warning: team m1 bot@1a2b3c4d asks: Ship?", "a2p2 reply m1 TEXT"} {
 		if !strings.Contains(got, want) {
 			t.Fatalf("doctor lines %q lack %q", got, want)
 		}
@@ -104,7 +104,7 @@ func TestDoctorWaitEndsWithTheQuestionThatCame(t *testing.T) {
 	if err != nil || !strings.Contains(out, "waiting for you") || !strings.Contains(out, "nothing") {
 		t.Fatalf("%q %v", out, err)
 	}
-	if _, _, err := d.run(t, false, "", "send", "--as", "bot", "--to", "human", "Ship it?"); err != nil {
+	if _, _, err := d.run(t, false, "", "send", "--as", "bot", "--to", "human", "--choice", "yes", "Ship it?"); err != nil {
 		t.Fatal(err)
 	}
 	out, _, err = d.run(t, false, "", "doctor", "--wait", "10")

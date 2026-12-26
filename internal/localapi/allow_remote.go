@@ -2,6 +2,8 @@ package localapi
 
 import (
 	"context"
+	"slices"
+	"strings"
 	"time"
 
 	"github.com/wallter/a2p2/internal/node"
@@ -65,14 +67,36 @@ func permissions(ctx context.Context, s *node.Surface) (PermissionsResp, error) 
 }
 
 // stopPermissions ends the one with that id, or every open one of both kinds.
+// It also returns those of them that ended before and that the person has not
+// read, and marks them as read.
 func stopPermissions(ctx context.Context, s *node.Surface, id string) (PermissionsResp, error) {
+	all, err := permissions(ctx, s)
+	if err != nil {
+		return PermissionsResp{}, err
+	}
+	var before []Permission
+	for _, p := range all.Permissions {
+		if p.New && !p.Open && (id == "" || p.ID == id) {
+			if err := dismissPermission(ctx, s, p.ID, p.Rev); err != nil {
+				return PermissionsResp{}, err
+			}
+			before = append(before, p)
+		}
+	}
 	gs, err := s.StopGrants(ctx, id)
 	if err != nil {
 		return PermissionsResp{}, err
 	}
 	vs, err := s.StopAllow(ctx, id)
-	if ue, ok := node.AsUserError(err); ok && len(gs) > 0 && ue.Code == node.ErrorNotFound {
+	if ue, ok := node.AsUserError(err); ok && len(gs)+len(before) > 0 && ue.Code == node.ErrorNotFound {
 		err = nil
 	}
-	return PermissionsResp{Permissions: append(grantsOf(gs), permissionsOf(vs)...)}, err
+	return PermissionsResp{Permissions: slices.Concat(grantsOf(gs), permissionsOf(vs), before)}, err
+}
+
+func dismissPermission(ctx context.Context, s *node.Surface, id string, rev int64) error {
+	if strings.HasPrefix(id, node.GrantPrefix) {
+		return s.DismissGrant(ctx, id, rev)
+	}
+	return s.DismissAllow(ctx, id, rev)
 }

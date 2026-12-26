@@ -15,7 +15,7 @@ func TestDoctorShowsTheNewestWaitingThingsAsShortLines(t *testing.T) {
 	d := newDaemonForCLI(t)
 	for i := range waitingShown + 3 {
 		text := fmt.Sprintf("question %d %s\nand a second line", i, strings.Repeat("x", 100))
-		if _, _, err := d.run(t, false, "", "send", "--as", "bot", "--room", "team", "--to", "human", text); err != nil {
+		if _, _, err := d.run(t, false, "", "send", "--as", "bot", "--room", "team", "--to", "human", "--choice", "yes", text); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -34,11 +34,11 @@ func TestDoctorShowsTheNewestWaitingThingsAsShortLines(t *testing.T) {
 		t.Fatalf("checks:\n%s", out)
 	}
 	_, fix, _ := strings.Cut(out, "answer with a2p2 ")
-	args := strings.Fields(strings.SplitN(fix, "\n", 2)[0]) // send --room team --reply-to ID TEXT
-	if len(args) != 6 || args[2] != "team" {
+	args := strings.Fields(strings.SplitN(fix, " TEXT", 2)[0]) // reply ID
+	if len(args) != 2 {
 		t.Fatalf("command %q", args)
 	}
-	args[5] = "yes"
+	args = append(args, "yes")
 	if _, _, err := d.run(t, false, "", args[0], append([]string{"--person"}, args[1:]...)...); err != nil {
 		t.Fatal(err)
 	}
@@ -64,12 +64,11 @@ func TestDoctorPrintsFailedChecksLastAndNamesThem(t *testing.T) {
 	}
 }
 
-// allow dismiss without an id clears every notice, also those not shown.
-func TestAWaitingPermissionNamesTheOneNoticeThatItsCommandDismisses(t *testing.T) {
+func TestAWaitingPermissionNamesWhatReadsItAndWhatEndsIt(t *testing.T) {
 	t.Parallel()
 	a := localapi.Alert{Kind: node.AlertPermission, ID: "p_" + strings.Repeat("ab", 16), Text: "used"}
 	for _, full := range []bool{false, true} {
-		if got := alertCheck(a, "", full).Fix; !strings.HasSuffix(got, "a2p2 allow dismiss "+a.ID) {
+		if got := alertCheck(a, "", full).Fix; !strings.Contains(got, "a2p2 allow list") || !strings.HasSuffix(got, "a2p2 allow stop "+a.ID) {
 			t.Errorf("full %v: %q", full, got)
 		}
 	}

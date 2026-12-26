@@ -39,7 +39,7 @@ func TestAllowRemoteChoiceTakesOnlyAListedNumber(t *testing.T) {
 		}
 	}
 	if _, shown, err := d.run(t, true, "1\nyes\n", "allow", "remote", "--json"); !errors.Is(err, errUsage) ||
-		!strings.Contains(err.Error(), "--computer ID") || strings.Contains(shown, other) {
+		!strings.Contains(err.Error(), "--machine ID") || strings.Contains(shown, other) {
 		t.Errorf("--json: %q %v", shown, err)
 	}
 	if gs, err := d.s.Grants(context.Background()); err != nil || len(gs) != 0 {

@@ -13,7 +13,9 @@ import (
 	"github.com/wallter/a2p2/internal/store"
 )
 
-func grantDate(t time.Time) string { return t.UTC().Format("2 January 2006, 15:04 UTC") }
+// dateText is a moment in the time of this computer, as a person reads it. It
+// names the zone: the reader may be at another computer.
+func dateText(t time.Time) string { return t.Local().Format("2 January 2006, 15:04 MST") }
 
 const (
 	grantDirects = "What it writes can direct your agents, also those that ask for no permission before they act."
@@ -41,9 +43,9 @@ func (s *Surface) grantOffer(g store.Grant) string {
 	var b strings.Builder
 	if g.Kind == store.GrantDevice {
 		fmt.Fprintf(&b, "This device can %s until %s:\n  %s\n%s\nIt ends earlier after 30 days without use.\n",
-			grantAllows(g.May), grantDate(g.Until), deviceName(g.Name), grantOnward)
+			grantAllows(g.May), dateText(g.Until), deviceName(g.Name), grantOnward)
 	} else {
-		fmt.Fprintf(&b, "Computer %s can %s until %s.\n  its full id: %s\n", s.computerName(g.Who), grantAllows(g.May), grantDate(g.Until), g.Who)
+		fmt.Fprintf(&b, "Computer %s can %s until %s.\n  its full id: %s\n", s.computerName(g.Who), grantAllows(g.May), dateText(g.Until), g.Who)
 	}
 	if slices.Contains(remote.SplitRights(g.May), remote.Write) {
 		b.WriteString(grantDirects + "\n")
@@ -108,9 +110,9 @@ func (s *Surface) grantView(g store.Grant) GrantView {
 	}
 	what := who + " can " + grantAllows(g.May)
 	if g.Open() {
-		v.Title = what + " until " + grantDate(g.Until)
+		v.Title = what + " until " + dateText(g.Until)
 	} else {
-		v.Title = "ended " + grantDate(g.Ended) + ", because " + g.Why + ": " + what
+		v.Title = "ended " + dateText(g.Ended) + ", because " + g.Why + ": " + what
 	}
 	if !device {
 		add("its full id: %s", g.Who)
@@ -119,7 +121,7 @@ func (s *Surface) grantView(g store.Grant) GrantView {
 	if g.Origin == store.GrantByConfig {
 		how = "by config.json"
 	}
-	add("given %s %s, until %s", how, grantDate(g.Created), grantDate(g.Until))
+	add("given %s %s, until %s", how, dateText(g.Created), dateText(g.Until))
 	if g.Open() && slices.Contains(remote.SplitRights(g.May), remote.Write) {
 		add("%s", grantDirects)
 	}
@@ -135,7 +137,7 @@ func (s *Surface) grantView(g store.Grant) GrantView {
 	if g.Used.IsZero() {
 		add("not used")
 	} else {
-		add("last used on %s (a2p2 remote log)", g.Used.UTC().Format("2 January 2006"))
+		add("last used on %s (a2p2 remote log)", g.Used.Local().Format("2 January 2006"))
 	}
 	return v
 }

@@ -93,8 +93,9 @@ func addGrant(tx *sql.Tx, g Grant) error {
 }
 
 func endGrants(tx *sql.Tx, now time.Time, why, where string, args ...any) error {
-	_, err := tx.Exec(`UPDATE grants SET ended = ?, why = ?, rev = rev + 1 WHERE ended = 0 AND `+where,
-		append([]any{ms(now), why}, args...)...)
+	_, err := tx.Exec(`UPDATE grants SET ended = ?, why = ?, rev = rev + 1,
+		dismissed = CASE WHEN ? THEN rev + 1 ELSE dismissed END WHERE ended = 0 AND `+where,
+		append([]any{ms(now), why, byPerson(why)}, args...)...)
 	return err
 }
 
@@ -183,6 +184,9 @@ func (s *Store) SettleGrants(ctx context.Context, now time.Time, why func(Grant)
 				return err
 			}
 			g.Ended, g.Why, g.Rev = now, w, g.Rev+1
+			if byPerson(w) {
+				g.Dismissed = g.Rev
+			}
 			ended = append(ended, g)
 		}
 		stateOf(tx).nothing = len(ended) == 0
