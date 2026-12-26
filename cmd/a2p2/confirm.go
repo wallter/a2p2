@@ -60,12 +60,17 @@ func confirm(c *cmd, args []string) error {
 	if err != nil {
 		return err
 	}
-	id = q.ID
-	verb := "Approve"
-	if *decline {
+	printTerms(c.stderr(), q)
+	return decideShown(c, cl, q, *decline)
+}
+
+// decideShown asks for the typed yes to a request whose terms were just shown,
+// and decides it.
+func decideShown(c *cmd, cl *localapi.Client, q localapi.Request, decline bool) error {
+	id, verb := q.ID, "Approve"
+	if decline {
 		verb = "Decline"
 	}
-	printTerms(c.stderr(), q)
 	if !c.askYes(verb + " request " + id + "? Type yes: ") {
 		return errors.New("nothing decided")
 	}
@@ -75,7 +80,7 @@ func confirm(c *cmd, args []string) error {
 		return r, raw, err
 	}
 
-	r, raw, err := decide(send, c.askYes, c.stderr(), localapi.ConfirmReq{ID: id, Approve: !*decline, Terms: q.Terms, Text: q.Text})
+	r, raw, err := decide(send, c.askYes, c.stderr(), localapi.ConfirmReq{ID: id, Approve: !decline, Terms: q.Terms, Text: q.Text})
 	var ue *localapi.Error
 	if errors.As(err, &ue) && ue.Msg == node.RequestChangedText {
 		return errors.New("request " + id + " changed since it was shown; nothing was decided. Run a2p2 confirm " + id + " again to see it as it is now")
