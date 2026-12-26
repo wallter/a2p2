@@ -23,7 +23,9 @@ const (
 	waitKeep  = time.Hour
 )
 
-// steadyClock compares the clock with the time this process ran.
+// steadyClock compares the clock with the time this process ran. While they
+// disagree, mark.Ahead is the least that the clock was off since: a jump that is
+// followed by a larger one waits for the first alone.
 type steadyClock struct {
 	now     func() time.Time
 	running func() time.Duration // nil: the clock is taken as right
@@ -48,25 +50,40 @@ func (c *steadyClock) steady() time.Time {
 	defer c.mu.Unlock()
 	run := c.running()
 	if c.mark.Wall.IsZero() {
-		c.mark, c.at = store.ClockMark{Wall: now}, run
+		c.agree(now, run)
 	}
-	due := c.mark.Wall.Add(run - c.at)
-	if off := now.Sub(due); off > ClockJump || off < -ClockJump {
+	for {
+		due := c.mark.Wall.Add(run - c.at)
+		off := now.Sub(due)
+		if off.Abs() <= ClockJump {
+			c.agree(now, run)
+			c.warned = false
+			return now
+		}
+		if c.mark.Ahead == 0 || (off < 0) != (c.mark.Ahead < 0) {
+			c.mark.Waited, c.mark.Ahead, c.off = 0, off, false
+		}
 		if c.off {
 			c.mark.Waited += run - c.seen
 		}
 		c.off, c.seen = true, run
-		switch {
-		case c.mark.Waited >= ClockWait:
-		case off < 0:
+		if off < 0 {
+			if c.mark.Waited >= ClockWait {
+				c.agree(now, run)
+			}
 			return now
-		default:
+		}
+		c.mark.Ahead = min(c.mark.Ahead, off)
+		if c.mark.Waited < ClockWait {
 			c.warn(off)
 			return due
 		}
+		c.agree(due.Add(c.mark.Ahead), run)
 	}
-	c.mark, c.at, c.off, c.warned = store.ClockMark{Wall: now}, run, false, false
-	return now
+}
+
+func (c *steadyClock) agree(wall time.Time, run time.Duration) {
+	c.mark, c.at, c.off = store.ClockMark{Wall: wall}, run, false
 }
 
 func (c *steadyClock) warn(off time.Duration) {
@@ -94,20 +111,24 @@ func (c *steadyClock) load(ctx context.Context, st *store.Store) error {
 	return nil
 }
 
-// keep writes the mark once it has moved enough. A failure costs a wait after
-// the next start.
-func (c *steadyClock) keep(ctx context.Context, st *store.Store) {
+// keep writes the mark once it has moved enough, or whatever it is with now. A
+// failure costs a wait after the next start.
+func (c *steadyClock) keep(ctx context.Context, st *store.Store, now bool) {
 	if c.running == nil {
 		return
 	}
 	c.mu.Lock()
 	m := c.mark
-	moved := m.Wall.Sub(c.kept.Wall)
-	c.mu.Unlock()
-	if moved < 0 {
-		moved = -moved
+	if m.Wall.IsZero() {
+		c.mu.Unlock()
+		return
 	}
-	if moved < clockKeep && m.Waited-c.kept.Waited < waitKeep && (m.Waited > 0 || c.kept.Waited == 0) {
+	if c.off { // what has passed for certain meanwhile
+		m.Wall = m.Wall.Add(c.seen - c.at)
+	}
+	moved := m.Wall.Sub(c.kept.Wall).Abs()
+	c.mu.Unlock()
+	if !now && moved < clockKeep && m.Waited-c.kept.Waited < waitKeep && (m.Waited > 0 || c.kept.Waited == 0) {
 		return
 	}
 	if err := st.SetClockMark(ctx, m); err == nil {
@@ -115,6 +136,13 @@ func (c *steadyClock) keep(ctx context.Context, st *store.Store) {
 		c.kept = m
 		c.mu.Unlock()
 	}
+}
+
+// KeepClock writes at a clean stop what the clock is trusted for, so that a
+// computer that starts often gets on with a wait.
+func (m *Machine) KeepClock(ctx context.Context) {
+	m.clock.steady()
+	m.clock.keep(ctx, m.st, true)
 }
 
 // SteadyTime is the time to delete by (DESIGN 5).

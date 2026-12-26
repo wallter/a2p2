@@ -20,7 +20,9 @@ func (s *Store) linkApproved(in *os.File, room, req string, idx int, sha string,
 	}
 	defer blobs.Close()
 	tmp := path.Join(room, tmpName())
-	if linkStaged(blobs, path.Join(".staging", req, strconv.Itoa(idx)), tmp) != nil {
+	if err := linkStaged(blobs, path.Join(".staging", req, strconv.Itoa(idx)), tmp); diskFault(err) != "" {
+		return false, err
+	} else if err != nil {
 		return false, nil
 	}
 	// Renaming one name of a file to another name of it leaves both.

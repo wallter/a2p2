@@ -137,6 +137,7 @@ func (t *Tx) otherKnown(room, peer, author, epoch string, elig reportFilter) (kn
 		if err := rows.Scan(&p, &detail, &when); err != nil {
 			return 0, "", 0, err
 		}
+		when = t.heardAt(obsKey{room, p, author}, when)
 		var ds []wire.StreamDetail
 		if !elig.ok(p, when) || json.Unmarshal([]byte(detail), &ds) != nil {
 			continue

@@ -160,6 +160,7 @@ func (r *run) serve(parent context.Context, ready func()) (again bool, err error
 		r.cur.Store(r.between)
 		g.close()
 		wg.Wait()
+		m.KeepClock(context.WithoutCancel(ctx))
 		surf.Close()
 		files.Close()
 	}()

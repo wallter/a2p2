@@ -696,7 +696,7 @@ nobody would have seen it.
 ## D237. Delete only by a clock that agrees with the time a2p2 ran (2026-12-26)
 **What.** `Machine.SteadyTime` compares the clock with the running time, from a mark in the new table `clock` (schema step 31, one row
 about every 3 hours, signals nothing). After a jump of more than 24 hours ahead it goes on with the time that has passed for certain;
-after 24 hours of running time, counted over restarts, it takes the clock.
+after 24 hours of running time, counted over restarts, it takes the least that the clock was ahead meanwhile.
 **Why.** One wrong date deleted all text for good, and repair never asks for text that expired.
 **Rejected.** Asking the members' clocks (a machine alone has none, and a peer could delay a delete). Marking text for a later delete
 (every reader would need it).

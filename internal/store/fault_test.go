@@ -86,3 +86,21 @@ func TestADatabaseThatIsDamagedIsToldAtOpenWithWhatToDo(t *testing.T) {
 		t.Fatalf("%v", err)
 	}
 }
+
+func TestATrialDoesNotEndAFaultThatCameMeanwhile(t *testing.T) {
+	t.Parallel()
+	s, _ := openTest(t)
+	full := func() { _ = s.FileFault(&os.PathError{Op: "write", Path: "p", Err: syscall.ENOSPC}) }
+	full()
+	before := s.Trouble()
+	full() // while the trial of before runs
+	if f := s.mended(before); f == nil || f != s.Trouble() {
+		t.Fatalf("the newer fault was ended: %+v", f)
+	}
+	if f := s.mended(nil); f == nil {
+		t.Fatal("a trial that began without a fault ended one")
+	}
+	if f := s.TryWrite(t.Context(), true); f != nil {
+		t.Fatalf("it stands though a write works: %+v", f)
+	}
+}

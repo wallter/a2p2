@@ -2,18 +2,21 @@ package node
 
 import (
 	"context"
+	"errors"
 	"testing"
 	"time"
 
 	"github.com/wallter/a2p2/internal/wire"
 )
 
-// heldLink answers for the slow computers only once open is closed.
+// heldLink answers for the slow computers only once open is closed. Each value
+// sent to fail ends one of their calls.
 type heldLink struct {
 	wire.FileTransport
 	slow    map[string]bool
 	entered chan string
 	open    chan struct{}
+	fail    chan struct{}
 }
 
 func (l *heldLink) GetFile(ctx context.Context, peer string, q wire.FileGet) (*wire.FileReply, error) {
@@ -21,6 +24,8 @@ func (l *heldLink) GetFile(ctx context.Context, peer string, q wire.FileGet) (*w
 		l.entered <- peer
 		select {
 		case <-l.open:
+		case <-l.fail:
+			return nil, errors.New("no answer")
 		case <-ctx.Done():
 			return nil, ctx.Err()
 		}
@@ -29,7 +34,8 @@ func (l *heldLink) GetFile(ctx context.Context, peer string, q wire.FileGet) (*w
 }
 
 func (n *fnode) hold(slow ...*fnode) *heldLink {
-	l := &heldLink{FileTransport: n.f.t, slow: map[string]bool{}, entered: make(chan string, 16), open: make(chan struct{})}
+	l := &heldLink{FileTransport: n.f.t, slow: map[string]bool{}, entered: make(chan string, 16), open: make(chan struct{}),
+		fail: make(chan struct{})}
 	for _, s := range slow {
 		l.slow[s.id] = true
 	}
@@ -138,4 +144,56 @@ func TestCloseEndsADownloadBeside(t *testing.T) {
 	if len(ns[1].f.beside.authors) != 0 {
 		t.Fatal("Close did not wait for the download")
 	}
+}
+
+// Two computers that answer nothing have more files each than a place may be
+// kept for: a third computer gets a place after the first of them.
+func TestAComputerThatAnswersNothingKeepsNoPlaceForItsNextFile(t *testing.T) {
+	ns := filesNet(t, "a", "b", "c", "d")
+	d := ns[3]
+	for i, from := range []*fnode{ns[0], ns[1]} {
+		k := keptFrom(t, d, from, string(rune('k'+i))+".bin")
+		for j := range 3 {
+			name := string(rune('p'+j)) + ".bin"
+			from.sendFiles(k.room, "alice", name, writeSource(t, name, k.room+name))
+		}
+		d.pullAll(k.room, from)
+		for range 2 { // the first file is here then, and three are wanted
+			d.f.tickRoom(context.Background(), k.room)
+			d.f.Wait()
+		}
+	}
+	l := d.hold(ns[0], ns[1])
+	d.tickAlone()
+	d.tickAlone()
+	<-l.entered
+	<-l.entered
+	third := keptFromWhile(t, d, ns[2], "healthy.bin")
+	l.fail <- struct{}{}
+	for deadline := time.Now().Add(10 * time.Second); !third.here(t, d); {
+		select {
+		case r := <-d.f.soon:
+			d.f.tickRoom(context.Background(), r)
+		case <-time.After(10 * time.Millisecond):
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("the third computer's file waits for all files of the others")
+		}
+	}
+	d.f.Close()
+}
+
+// keptFromWhile is keptFrom while other downloads are under way.
+func keptFromWhile(t *testing.T, n, from *fnode, name string) fileKept {
+	t.Helper()
+	room := fileRoom(t, from, n)
+	if err := n.st.SetFileMode(context.Background(), room, "keep"); err != nil {
+		t.Fatal(err)
+	}
+	msg, res := from.sendFiles(room, "alice", name, writeSource(t, name, name+" 0123456789"))
+	n.mustPull(room, from.pnode, PullOpts{Offer: true})
+	for range 3 { // the list, the want, and the search for a place
+		n.f.tickRoom(context.Background(), room)
+	}
+	return fileKept{room, msg, res.Files[0].SHA384}
 }

@@ -76,7 +76,7 @@ func (t *Tx) DropReports(room string, members []string, before time.Time) error 
 			rows.Close()
 			return err
 		}
-		h.held = at.Valid && f.ok(h.from, at.Int64)
+		h.held = at.Valid && f.ok(h.from, t.heardAt(obsKey{room, h.from, h.author}, at.Int64))
 		hs = append(hs, h)
 	}
 	rows.Close()

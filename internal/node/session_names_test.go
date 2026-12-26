@@ -262,3 +262,14 @@ func TestNamingAFurtherSessionAtItsFirstCallLeavesTheFirstsMailAlone(t *testing.
 		t.Fatal("the first session lost its mailbox")
 	}
 }
+
+func TestWithoutTheListASessionInUseKeepsItsNameToItself(t *testing.T) {
+	t.Parallel()
+	f := newFolder(t)
+	f.err = errors.New("no answer in time")
+	x, y := f.session, f.another("22aa-9ab3", "200")
+	x.server()
+	f.now = f.now.Add(time.Hour)
+	x.server() // calls again now
+	wantLabel(t, y.server(), "claude-proj-9ab3")
+}

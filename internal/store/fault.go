@@ -157,10 +157,16 @@ func (s *Store) TryWrite(ctx context.Context, now bool) *Fault {
 		}
 		return s.Trouble()
 	}
+	return s.mended(f)
+}
+
+// mended ends the fault f, which stood before a write worked, and returns the
+// one that stands then.
+func (s *Store) mended(f *Fault) *Fault {
 	s.faults.mu.Lock()
 	defer s.faults.mu.Unlock()
-	if f = s.faults.now; f == nil || f.Kind == FaultDamaged { // a write does not mend it
-		return f
+	if s.faults.now != f || f == nil || f.Kind == FaultDamaged { // one that came meanwhile, or that a write does not mend
+		return s.faults.now
 	}
 	s.faults.now = nil
 	slog.Info("the store can be written again", "was", f.Kind, "since", f.Since.Format(time.RFC3339))

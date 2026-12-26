@@ -22,6 +22,9 @@ func (s *Surface) Ack(ctx context.Context, agent, id, version string) (Sent, err
 			if handledVersion != "" {
 				s.board.seen(label, []SeenResult{{Key: id, Confirmed: true}})
 			}
+			if h.Already { // which version that report was for is not known: the caller says what it means
+				handledVersion = version
+			}
 			s.answered(ctx, agent, id, handledVersion)
 			return h, nil
 		}

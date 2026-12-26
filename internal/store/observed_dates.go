@@ -109,6 +109,9 @@ func (d *observedDates) write(tx *sql.Tx, c *dateChanges) error {
 	if c.written == nil {
 		c.written = map[obsKey]int64{}
 	}
+	for _, g := range c.gone { // written in full or deleted by this transaction
+		g.forget(c.written)
+	}
 	maps.Copy(c.written, c.same)
 	c.same = nil
 	for k, at := range c.written {
@@ -138,6 +141,14 @@ func (t *Tx) putObserved(k obsKey, digest string, detail any, at time.Time) erro
 		c.same[k] = ms(at)
 	}
 	return err
+}
+
+// heardAt is the date of a row of observed that has the date stored on the disk.
+func (t *Tx) heardAt(k obsKey, stored int64) int64 {
+	if at, ok := t.state.dates.same[k]; ok {
+		return at
+	}
+	return max(stored, ms(t.state.s.dates.of(k, stored)))
 }
 
 // writeDates writes the dates of all rows if it is time to.

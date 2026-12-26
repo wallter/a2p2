@@ -91,7 +91,9 @@ clock is hidden at once. It is deleted only by a clock that agrees with the time
 daemon ran, which nobody can set: `Machine.SteadyTime` compares the two, from a mark in
 the table `clock`. If the clock is more than a day off (`ClockJump`), the daemon
 goes on with the time that has passed for certain until it has run for 24 hours
-(`ClockWait`), counted over restarts, and logs one warning. A computer that was
+(`ClockWait`), counted over restarts, and logs one warning. Then it takes the least that the
+clock was ahead during that wait: a larger jump in between waits anew, and so does a clock that
+was behind first. A clean stop saves what has passed. A computer that was
 off for weeks thus deletes a day later. The same time decides about the bytes of
 files, the keys of sends, decided sends with files, the names of sessions, the copy from
 before an upgrade, and whether text that arrives is kept

@@ -64,19 +64,31 @@ func (s *Surface) heldElsewhere(ctx context.Context, id, label string) bool {
 	ctx, cancel := context.WithTimeout(ctx, askOpen)
 	defer cancel()
 	open, err := s.LiveSessions(ctx)
+	if err != nil {
+		return s.sessions.usedSince(id, label, s.m.now().Add(-justStarted))
+	}
 	who := s.agentID(label, s.m.ID)
-	return err == nil && slices.ContainsFunc(open.Sessions, func(l LiveSession) bool {
+	return slices.ContainsFunc(open.Sessions, func(l LiveSession) bool {
 		return l.Agent == who && l.Harness+":"+l.ID != id
 	})
 }
 
 // namedSince reports whether a session other than id took the label after since.
-// The own ID of an MCP server that learns no session does not count.
 func (m *sessionMemory) namedSince(id, label string, since time.Time) bool {
+	return m.byOther(id, label, func(u sessionUse) bool { return u.since.After(since) })
+}
+
+// usedSince reports whether one called by the label after since. It may be closed.
+func (m *sessionMemory) usedSince(id, label string, since time.Time) bool {
+	return m.byOther(id, label, func(u sessionUse) bool { return u.at.After(since) })
+}
+
+// byOther does not count the own ID of an MCP server that learns no session.
+func (m *sessionMemory) byOther(id, label string, is func(sessionUse) bool) bool {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	for other, u := range m.used {
-		if other != id && !strings.Contains(other, ":mcp-") && u.label == label && u.since.After(since) {
+		if other != id && !strings.Contains(other, ":mcp-") && u.label == label && is(u) {
 			return true
 		}
 	}

@@ -265,3 +265,35 @@ func benchOldQuestion(b *testing.B, posts int, open bool) {
 		}
 	})
 }
+
+func TestARetriedReportThatAQuestionIsHandledLeavesItsNewTextOpen(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	e := newSurf(t)
+	alice, human := e.agent("alice"), e.s.HumanID()
+	q := e.send(SendInput{Agent: alice, Text: "Which?", Choices: []string{"a", "b"}, To: []string{human}}).ID
+	first, err := e.s.Questions(ctx)
+	if err != nil || len(first) != 1 {
+		t.Fatalf("%+v %v", first, err)
+	}
+	if _, err := e.s.PersonAck(ctx, q, first[0].Version); err != nil {
+		t.Fatal(err)
+	}
+	e.send(SendInput{Agent: alice, Replaces: q, Text: "Which one now?"})
+	if es, err := e.s.ShowPerson(ctx, "", func(Entry) bool { return true }); err != nil || len(es) != 1 {
+		t.Fatalf("shown: %+v %v", es, err)
+	}
+	if h, err := e.s.Ack(ctx, human, q, first[0].Version); err != nil || !h.Already {
+		t.Fatalf("again: %+v %v", h, err)
+	}
+	if qs, err := e.s.Questions(ctx); err != nil || len(qs) != 1 || qs[0].Text != "Which one now?" {
+		t.Fatalf("the new text: %+v %v", qs, err)
+	}
+	now, _ := e.s.Questions(ctx)
+	if _, err := e.s.Ack(ctx, human, q, now[0].Version); err != nil {
+		t.Fatal(err)
+	}
+	if qs, _ := e.s.Questions(ctx); len(qs) != 0 {
+		t.Fatalf("handled, and still open: %+v", qs)
+	}
+}

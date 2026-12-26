@@ -6,6 +6,8 @@ import (
 	"maps"
 	"testing"
 	"time"
+
+	"github.com/wallter/a2p2/internal/wire"
 )
 
 // datesRig is a store that reports of two peers about two rooms come to.
@@ -179,5 +181,55 @@ func TestARoomLeftAndAPeerGoneAreNoContactAnyMore(t *testing.T) {
 	got := r.heard()
 	if len(got) != 2 || !got["p"].Equal(t0.Add(time.Minute)) || !got[testRoom].Equal(t0.Add(time.Minute)) {
 		t.Fatalf("heard %v, want only p, in the first room", got)
+	}
+}
+
+func TestAReportWithNewsKeepsItsDateWhenTheOldOnesAreWritten(t *testing.T) {
+	t.Parallel()
+	r := newDatesRig(t)
+	r.round("d", t0)
+	r.round("d", t0.Add(4*time.Minute)) // in memory
+	at := t0.Add(datesKept)
+	r.report(testRoom, "p", "news", at) // and time to write the dates
+	r.reopen()
+	if err := r.s.View(t.Context(), func(rd *Reader) error {
+		obs, err := rd.Observed(testRoom, "p")
+		for _, o := range obs {
+			if o.Author == "author" && (!o.At.Equal(at) || o.Digest != "news") {
+				t.Errorf("%s, dated %v, want %v", o.Digest, o.At, at)
+			}
+		}
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestAStreamThatAPeerStillReportsIsNotForgottenByItsDateOnTheDisk(t *testing.T) {
+	t.Parallel()
+	r := newDatesRig(t)
+	report := func(at time.Time) {
+		t.Helper()
+		d := []wire.StreamDetail{{E: "e", C: 7}}
+		if _, err := r.s.Exchange(t.Context(), testRoom, 0, func(tx *Tx) error {
+			if err := tx.Observe(testRoom, "p", at, []Observation{{Author: "author", Digest: "d", Detail: d}}); err != nil {
+				return err
+			}
+			return tx.NoteKnown(testRoom, "p", "author", map[string]int64{"e": 7}, at)
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	report(t0)
+	r.report("r_other", "q", "d", t0.Add(24*time.Hour-time.Minute)) // writes the dates
+	report(t0.Add(24 * time.Hour))                                  // the same: memory only
+	if _, err := r.s.Exchange(t.Context(), testRoom, 0, func(tx *Tx) error {
+		return tx.DropReports(testRoom, []string{"p"}, t0.Add(time.Hour))
+	}); err != nil {
+		t.Fatal(err)
+	}
+	var known int64
+	if err := r.s.db.QueryRow(`SELECT known FROM streams WHERE room = ? AND author = 'author'`, testRoom).Scan(&known); err != nil || known != 7 {
+		t.Fatalf("known %d, %v", known, err)
 	}
 }

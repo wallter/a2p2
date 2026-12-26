@@ -50,7 +50,7 @@ func (m *Machine) Prune(ctx context.Context) error {
 		m.pruneDue.Store(true)
 		return err
 	}
-	m.clock.keep(ctx, m.st)
+	m.clock.keep(ctx, m.st, false)
 	return nil
 }
 

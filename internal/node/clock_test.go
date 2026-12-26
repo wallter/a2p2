@@ -222,3 +222,61 @@ func TestTheMarkOfTheClockIsWrittenEightTimesADayAndSignalsNothing(t *testing.T)
 		t.Fatalf("%d writes in a day, %d changes signalled", wrote, n.st.Changes()-changes)
 	}
 }
+
+func TestAWaitForOneJumpOfTheClockIsNoWaitForALargerOne(t *testing.T) {
+	t.Parallel()
+	for name, first := range map[string]time.Duration{"behind first": -2 * day, "ahead first": 2 * day} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			clock := lclock()
+			n := newLNode(t, "a", clock)
+			ran := withRunning(n)
+			room := n.create("team")
+			n.register("alice")
+			ran.prune()
+			id := n.send(room, "alice", "some days old")
+			hours := func(k int) {
+				for range k {
+					ran.pass(time.Hour)
+					ran.prune()
+					n.wantText(room, id, "while the clock is wrong")
+				}
+			}
+			ran.pass(5 * day)
+			ran.prune()
+			*clock = clock.Add(first)
+			ran.prune()
+			hours(23)
+			*clock = clock.Add(400 * day)
+			ran.prune()
+			hours(23)
+			*clock = clock.Add(-400*day - first)
+			ran.prune()
+			n.wantText(room, id, "the clock is right again")
+		})
+	}
+}
+
+func TestAComputerThatStartsOftenGetsOnWithItsWait(t *testing.T) {
+	t.Parallel()
+	clock := lclock()
+	n := newLNode(t, "a", clock)
+	ran := withRunning(n)
+	room := n.create("team")
+	n.register("alice")
+	old := n.send(room, "alice", "old")
+	ran.prune()
+	*clock = clock.Add(40 * day)
+	for range 50 { // half an hour at a time
+		ran.prune()
+		n.wantText(room, old, "before it has run for a day")
+		ran.pass(29 * time.Minute)
+		n.m.KeepClock(t.Context())
+		ran.time = 0
+		n.restart()
+	}
+	ran.prune()
+	if why, _ := n.kept(room, old); why != store.ReasonExpired {
+		t.Fatalf("after 24 hours in pieces: %s", why)
+	}
+}
