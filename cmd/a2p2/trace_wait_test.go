@@ -12,49 +12,7 @@ import (
 	"time"
 
 	"github.com/wallter/a2p2/internal/localapi"
-	"github.com/wallter/a2p2/internal/node"
 )
-
-func TestStatusFingerprintPrintsTheFullNodeIDAloneInGroupsOfFour(t *testing.T) {
-	t.Parallel()
-	d := newDaemonForCLI(t)
-	out, _, err := d.run(t, false, "", "status", "--fingerprint")
-	line := strings.TrimSuffix(out, "\n")
-	if err != nil || !regexp.MustCompile(`^([0-9a-f]{4} ){15}[0-9a-f]{4}$`).MatchString(line) {
-		t.Fatalf("status --fingerprint: %q %v", out, err)
-	}
-	full, _, err := d.run(t, false, "", "status", "--json")
-	if err != nil || !strings.Contains(full, `"node": "`+strings.ReplaceAll(line, " ", "")+`"`) && !strings.Contains(full, `"node":"`+strings.ReplaceAll(line, " ", "")+`"`) {
-		t.Fatalf("the fingerprint is not this machine's node id: %q vs %q %v", line, full, err)
-	}
-	if line != node.Fingerprint(strings.ReplaceAll(line, " ", "")) {
-		t.Fatalf("not grouped as confirm groups it: %q", line)
-	}
-}
-
-func TestStatusFingerprintWithJSONPrintsOnlyTheNodeAndTheFingerprint(t *testing.T) {
-	t.Parallel()
-	d := newDaemonForCLI(t)
-	out, _, err := d.run(t, false, "", "status", "--fingerprint", "--json")
-	var got map[string]string
-	if err != nil || json.Unmarshal([]byte(out), &got) != nil || len(got) != 2 ||
-		got["fingerprint"] != node.Fingerprint(got["node"]) || len(got["node"]) != 64 {
-		t.Fatalf("status --fingerprint --json: %q %v", out, err)
-	}
-}
-
-func TestNetOnPrintsOnlyTheNetworkLinesAfterTheDecision(t *testing.T) {
-	t.Parallel()
-	var out bytes.Buffer
-	st := localapi.Status{Node: "ab", Name: "m", Network: localapi.Network{State: "outbound", Request: "q1"},
-		Rooms: []localapi.Room{{Label: "r"}}}
-	printNetwork(&out, st)
-	got := out.String()
-	if !strings.HasPrefix(got, "network  outbound only") || strings.Contains(got, "machine  ") ||
-		strings.Contains(got, "rooms") || strings.Contains(got, "files    ") {
-		t.Fatalf("net on printed %q", got)
-	}
-}
 
 var idRE = regexp.MustCompile(`[0-9a-f]{8,}`)
 

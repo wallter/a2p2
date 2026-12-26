@@ -88,3 +88,22 @@ func TestNothingFromAnotherComputerReachesTheTerminalUnescaped(t *testing.T) {
 		}
 	}
 }
+
+func TestTheJoinPreviewEscapesTheRoomLabel(t *testing.T) {
+	t.Parallel()
+	pv := localapi.PreviewResp{Room: localapi.JoinRoom{ID: "r_1", Label: "\r\x1b[2K\u202eops\U000E0061\nok"}, Role: "member",
+		Admin: "0123456789abcdef", Expires: "2026-11-25T12:00:00Z"}
+	got := previewText(pv)
+	for _, c := range []string{"\r", "\x1b", "\u202e", "\U000E0061", "\n"} {
+		if strings.Contains(got, c) {
+			t.Errorf("preview holds a raw %q: %q", c, got)
+		}
+	}
+	if !strings.Contains(got, `Invite to room "\u{d}\u{1b}[2K\u{202e}ops\u{e0061}\u{a}ok" (r_1), as member`) {
+		t.Errorf("preview %q", got)
+	}
+	pv.Room.Label = "équipe 🚀"
+	if got := previewText(pv); !strings.Contains(got, `room "équipe 🚀" (r_1)`) {
+		t.Errorf("ordinary label: %q", got)
+	}
+}

@@ -1,10 +1,14 @@
 package main
 
 import (
+	"bytes"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/wallter/a2p2/internal/localapi"
+	"github.com/wallter/a2p2/internal/node"
 )
 
 func TestConfirmAsksAtOnceAboutASingleRequest(t *testing.T) {
@@ -50,4 +54,21 @@ func TestConfirmAsksAtOnceAboutASingleRequest(t *testing.T) {
 		t.Fatal(err)
 	}
 	waiting(0)
+}
+
+func TestConfirmSaysTheOtherAdminChoseTheNameOfASecondingRequest(t *testing.T) {
+	t.Parallel()
+	for from, want := range map[string]string{
+		node.NameFromAdmin:   "The admin who signed the first entry chose this name.",
+		node.NameFromMachine: "The machine chose its own name.",
+		node.NameFromHere:    "The name was given on this machine.",
+		"":                   "Check the machine's fingerprint, not its name.",
+	} {
+		var out bytes.Buffer
+		printTerms(&out, localapi.Request{ID: "q_1", Name: "alice-laptop", NameFrom: from, Text: "make machine 0123 an admin"})
+		got := out.String()
+		if !strings.Contains(got, want) || from != node.NameFromMachine && strings.Contains(got, "chose its own name") {
+			t.Errorf("name from %q: %q", from, got)
+		}
+	}
 }

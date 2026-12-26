@@ -134,3 +134,26 @@ func TestDoctorOpenFilesWarnsWithoutFailing(t *testing.T) {
 		})
 	}
 }
+
+func TestHomeWarningsAreShownInStatusAndDoctor(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("state directory modes are a Unix rule")
+	}
+	old := homeWarnings
+	t.Cleanup(func() { homeWarnings = old })
+	homeWarnings = func(string) []string {
+		return []string{"/x, a directory above the a2p2 home, can be changed by every member of its group staff (20)"}
+	}
+	d := newDaemonForCLI(t)
+	if out, _, err := d.run(t, true, "", "status"); err != nil || !strings.Contains(out, "WARNING  /x, a directory above") {
+		t.Fatalf("status: %q %v", out, err)
+	}
+	got, err := doctorOutput(t, 0o700)
+	if !strings.Contains(got, "warn  state directory") || !strings.Contains(got, "group staff") || strings.Contains(got, "FAIL  state directory") {
+		t.Fatalf("doctor:\n%s", got)
+	}
+	homeWarnings = func(string) []string { return nil }
+	if got, _ := doctorOutput(t, 0o700); strings.Contains(got, "warn ") {
+		t.Fatalf("doctor without a warning:\n%s %v", got, err)
+	}
+}

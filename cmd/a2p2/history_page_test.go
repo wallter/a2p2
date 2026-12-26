@@ -40,3 +40,13 @@ func TestHistoryFromOneAuthorInAPageOfBytes(t *testing.T) {
 		t.Fatalf("0 is no limit:\n%s", out)
 	}
 }
+
+func TestHistoryHintEscapesRoomAndShowsPlaceholderWhenAbsent(t *testing.T) {
+	t.Parallel()
+	if got := historyCommand("team\a\n\x1b"); got != `a2p2 history --room team\u{7}\u{a}\u{1b}` {
+		t.Errorf("room hint: %q", got)
+	}
+	if got := historyCommand(""); got != "a2p2 history --room ROOM" {
+		t.Errorf("empty room hint: %q", got)
+	}
+}
