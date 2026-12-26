@@ -99,6 +99,8 @@ function actionKey(e) {
   buttons[e.key === "Home" ? 0 : e.key === "End" ? buttons.length - 1 : next].focus();
 }
 
+const choicesOf = (m) => m.choices?.length ? el("div", "sub", "Choices: " + m.choices.map(escapeDisplay).join(", ")) : null;
+
 function messageRow(m, b) {
   const actions = el("span", "actions");
   for (const [label, name, run] of [
@@ -127,7 +129,7 @@ function messageRow(m, b) {
   actions.addEventListener("keydown", actionKey);
   const mine = m.from === S.st.human && m.from_this_machine;
   const row = el("div", "msg" + (mine ? " mine" : ""), avatar(m.from, mine ? "self" : m.from_this_machine ? "local" : "remote"),
-    el("div", "content", entryMeta(m), b.body, b.expand, filesOf(m)), actions);
+    el("div", "content", entryMeta(m), b.body, b.expand, choicesOf(m), filesOf(m)), actions);
   row.dataset.key = m.key;
   return row;
 }

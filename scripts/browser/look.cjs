@@ -18,6 +18,7 @@ module.exports = async function look(s) {
   await s.open(false);
   await sessions(s, sessionIs);
   await ui.said("Started the second pass.").waitFor();
+  await ui.row("What should happen next?").getByText("Choices: Run tests, Skip them").waitFor();
   await ui.openUpdates();
   const choice = ui.button("Run tests");
   await reachable(choice, "a choice of the question");
