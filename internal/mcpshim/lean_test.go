@@ -17,7 +17,8 @@ func TestAnArgumentThatIsGoneSaysWhatReplacedItAndChangesNothing(t *testing.T) {
 	c := startDaemon(t)
 	a := connect(t, c, "alice")
 	for args, want := range map[string]string{
-		`{"level":"none"}`:  `"level" moved to whoami: call whoami {"level":"all"}`,
+		`{"level":"none"}`:  `"level" moved to whoami: call whoami {"level":"none"} (add "room" for one room)`,
+		`{"level":"mute"}`:  `"level" moved to whoami: call whoami {"level":"all"} (add "room" for one room)`,
 		`{"limit":2}`:       `"limit" is gone: set "recent"`,
 		`{"first":["x"]}`:   `"first" is gone: filter with "from"`,
 		`{"max_bytes":900}`: `"max_bytes" is gone: leave it out`,

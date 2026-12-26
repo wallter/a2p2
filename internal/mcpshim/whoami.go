@@ -79,7 +79,7 @@ func (in whoamiIn) check() error {
 	switch {
 	case in.Level == "" && in.Room != "":
 		return inputError("room goes with level: without level, whoami lists every room")
-	case in.Level != "" && in.Level != store.LevelAll && in.Level != store.LevelAddressed && in.Level != store.LevelNone:
+	case in.Level != "" && !store.ValidLevel(in.Level):
 		return inputError("level is all, addressed or none")
 	}
 	return nil
