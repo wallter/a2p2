@@ -40,7 +40,7 @@ race detector. Use `make test PKGS=./internal/web` for one package with the race
 detector, or `make fast` for all without it.
 
 - **Output.** One line per step as it ends, then the full log of every failed step. A step
-  that prints `gate: skip: REASON` and exits 0 counts as skipped.
+  that prints `gate: skip: REASON` and exits 0 counts as skipped, also in a gate inside a gate.
 - **Model tests** (the comparisons with the delivery model) run in the step `model`,
   without the race detector and at small bounds; `test` skips them. `make model` runs
   them at full bounds (`A2P2_MODEL_FULL=1`), `make model-race` with the race detector.
@@ -152,7 +152,7 @@ of wall time:
 | `check-linux` | the same tests on Linux, when the host is not | 1800 s |
 | `model`, `model-race` | the model tests at full bounds; at small bounds with the race detector | 600 s, 900 s |
 | `compat` | v0.19.0 and the newest tag, built from git, exchange messages with this build both ways | 900 s |
-| `offline-test` | no network call of its own, with `strace` on Linux | 300 s |
+| `offline-test` | no network call of its own, with `strace`; needed on Linux (`A2P2_REQUIRE_OFFLINE=1`), skipped elsewhere and said in the stamp | 300 s |
 | `fuzz` | every decoder under random input, 8 s a target | 600 s |
 | `chaos`, `chaos-hub` | the mesh and the hub runs above | 900 s, 1200 s |
 | `browser` | the page in Chrome | 300 s |

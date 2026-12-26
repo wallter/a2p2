@@ -33,7 +33,7 @@ refuses it after the upgrade, and the copy `before-upgrade-30.db` is the way bac
 - A computer that no longer answers at its address is named, with the commands that repair a new address.
 - `a2p2 join` with an invite of a room you are in already takes the admin's new address at once, with no confirm.
 - A room that no other computer took messages from for 10 minutes says so, in `status` and after a send.
-- A join that the admin's computer puts off says for how long, and goes on by itself.
+- A join that the admin's computer puts off says for how long, and goes on by itself; with `--no-wait` it fails with `rate_limited`.
 - `"advertise"` in `config.json` also takes a DNS name (`NAME:PORT`).
 - Remote Control says what it knows of a computer it cannot reach, reconnects sooner and waits longer for a slow one.
 - Downloads of files run beside the message rounds, so a slow one no longer holds up other rooms.
@@ -57,14 +57,25 @@ refuses it after the upgrade, and the copy `before-upgrade-30.db` is the way bac
 - A full, read-only or failing disk is said in plain words, with what to do, and a2p2 goes on when it can write.
 - A daemon that cannot start is told at once, with its reason.
 - On a computer that joined a room, `a2p2 remote` and `room remove` find the computer that made the room by its name.
-- Ctrl-C and TERM end a command that waits for text or an answer; `send --replaces ID ""` no longer hangs.
+- Ctrl-C and TERM end any command with 130 or 143, say what stays, and no longer blame the daemon;
+  `send --replaces ID ""` no longer hangs. A `room remove` without a yes leaves no request behind.
+- An error keeps the next step: `remote send` without an answer names `--client-ref`, so that a repeat is written once.
+- `a2p2 remote` no longer says that a computer is switched on when it does not answer.
+- `allow list` marks what it shows as read only on a terminal, not in a pipe, a file or with `--json`.
+- `doctor` and `net on` name the right repair when the address is not one of this computer.
+- `invite` says when its daemon is away, and ends when the invite expires.
+- A computer that answers nothing no longer keeps the downloads from others waiting.
+- The page and the sign-in of a phone load in Safari from 15.4 and Chrome from 88; parts needed Safari 17.4 or Chrome 116.
+- `inbox` with `thread` and `after` comes in pages, as the other views do.
+- Two open sessions that share an automatic name are told so, with the command that gives one its own.
+- `uninstall opencode` cleans both settings files of OpenCode.
 - A failed `mcp add` puts back the entry that was there; `install` changes nothing in a folder it cannot write.
 - Windows: OpenCode sessions and prompts are no longer always "not running".
 
 ### For contributors
 
 - `make check` gives the same result in an agent's shell and a plain one, and leaves no processes behind.
-- `make prerelease` and `make tag` need the private patterns file; prerelease also runs `make compat` and `make offline-test`.
+- `make prerelease` and `make tag` need the private patterns file; prerelease also runs `make compat` and `make offline-test`, and on Linux fails without `strace`.
 - The comparisons with the delivery model run in their own step, without the race detector.
 - New packages `internal/grants` and `internal/mailwait`; test files are named for their subject; `make vet` also builds `internal/scale`.
 - Shorter documents: older decisions and changelog entries are linked at the tag v0.24.0.
