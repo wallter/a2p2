@@ -14,6 +14,7 @@ import (
 	"github.com/wallter/a2p2/internal/daemon"
 	"github.com/wallter/a2p2/internal/harness"
 	"github.com/wallter/a2p2/internal/localapi"
+	"github.com/wallter/a2p2/internal/mailwait"
 	"github.com/wallter/a2p2/internal/node"
 )
 
@@ -49,7 +50,7 @@ func (c *cmd) hookWake(cl *localapi.Client, name, agent, session string, stdin *
 		answers, takeover = make(chan bool), time.Now().Add(hookTakeover)
 		go readAnswers(ctx, end, stdin, answers)
 	}
-	w := Wait{Client: cl, Pace: c.pace, Home: c.home, Start: connectDaemon, Req: localapi.MailReq{Hook: true, Session: harness.SessionOf(name, session, getenv).ID, SettleMS: c.pace.Filled().Settle.Milliseconds(),
+	w := mailwait.Wait{Client: cl, Pace: c.pace, Home: c.home, Start: connectDaemon, Req: localapi.MailReq{Hook: true, Session: harness.SessionOf(name, session, getenv).ID, SettleMS: c.pace.Filled().Settle.Milliseconds(),
 		InboxReq: localapi.InboxReq{Agent: agent, Listen: &localapi.ListenReq{Kind: node.ListenHook, Since: time.Now()}}}}
 	for failed := 0; ; {
 		res, _, err := w.Next(ctx)

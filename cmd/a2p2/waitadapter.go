@@ -13,6 +13,7 @@ import (
 
 	"github.com/wallter/a2p2/internal/harness"
 	"github.com/wallter/a2p2/internal/localapi"
+	"github.com/wallter/a2p2/internal/mailwait"
 	"github.com/wallter/a2p2/internal/node"
 )
 
@@ -25,7 +26,7 @@ const (
 // watchMail gives the adapter a signal for each batch of new mail, until it is
 // stopped. It remembers what it signalled, so that a daemon that has restarted
 // and forgot makes no second signal.
-func (c *cmd) watchMail(w *Wait, path string) error {
+func (c *cmd) watchMail(w *mailwait.Wait, path string) error {
 	ctx, stop := signal.NotifyContext(c.ctx, syscall.SIGHUP)
 	defer stop()
 	told := map[localapi.SeenEntry]bool{}

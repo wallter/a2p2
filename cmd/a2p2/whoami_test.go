@@ -8,6 +8,7 @@ import (
 
 	"github.com/wallter/a2p2/internal/harness"
 	"github.com/wallter/a2p2/internal/localapi"
+	"github.com/wallter/a2p2/internal/mailwait"
 	"github.com/wallter/a2p2/internal/node"
 )
 
@@ -82,7 +83,7 @@ func TestNoCommandWithAsNamesTheSession(t *testing.T) {
 		{"inbox --as x", true}, {"inbox --as x", false}, {"wait --as x --wait 1", false}, {"wait --as y --wait 1", true},
 	} {
 		args := strings.Fields(c.args)
-		if _, said, err := d.run(t, false, "", args[0], args[1:]...); err != nil && !errors.Is(err, ErrRanOut) || strings.Contains(said, hint) != c.said {
+		if _, said, err := d.run(t, false, "", args[0], args[1:]...); err != nil && !errors.Is(err, mailwait.ErrRanOut) || strings.Contains(said, hint) != c.said {
 			t.Fatalf("%v: %q %v", args, said, err)
 		}
 		isNow("claude-")

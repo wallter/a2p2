@@ -17,6 +17,7 @@ import (
 
 	"github.com/wallter/a2p2/internal/daemon"
 	"github.com/wallter/a2p2/internal/localapi"
+	"github.com/wallter/a2p2/internal/mailwait"
 	"github.com/wallter/a2p2/internal/node"
 )
 
@@ -54,7 +55,7 @@ type cmd struct {
 	term        func() bool
 	outTerm     func() bool                            // of stdout and stderr
 	restart     func(path string, args []string) error // startAgain, but for tests
-	pace        Pace
+	pace        mailwait.Pace
 	flags       flagSink
 	helpText    strings.Builder
 	help        bool

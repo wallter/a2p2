@@ -17,6 +17,7 @@ import (
 
 	"github.com/wallter/a2p2/internal/core"
 	"github.com/wallter/a2p2/internal/localapi"
+	"github.com/wallter/a2p2/internal/mailwait"
 	"github.com/wallter/a2p2/internal/node"
 )
 
@@ -333,7 +334,7 @@ func TestAStoppedWaitSaysSoInOneLine(t *testing.T) {
 func TestAWaitOutlivesADaemonThatIsAway(t *testing.T) {
 	t.Parallel()
 	d := newDaemonForCLI(t)
-	d.pace = Pace{Retry: 5 * time.Millisecond, RetryCap: 20 * time.Millisecond}
+	d.pace = mailwait.Pace{Retry: 5 * time.Millisecond, RetryCap: 20 * time.Millisecond}
 	registerBob(t, d)
 	r := d.runBackground(t, "wait", "--as", "bob", "--settle", "0")
 	d.untilListening(t, "bob")
@@ -375,7 +376,7 @@ func TestAWaitRefusedByANewDaemonStartsTheNewVersionWithTheTimeLeft(t *testing.T
 	}()
 	c := newCmd(t.Context(), "wait")
 	c.cl, c.out, c.errOut = d.cl, io.Discard, io.Discard
-	c.pace = Pace{Turn: 50 * time.Millisecond, Retry: time.Millisecond, Gone: 50 * time.Millisecond}
+	c.pace = mailwait.Pace{Turn: 50 * time.Millisecond, Retry: time.Millisecond, Gone: 50 * time.Millisecond}
 	var started []string
 	c.restart = func(_ string, args []string) error { started = args; return nil }
 	if err := waitCmd(c, []string{"--as", "bob", "--wait", "600"}); err != nil {
@@ -398,7 +399,7 @@ func TestAWaitThatTheNewVersionCannotServeEndsWithExitSeven(t *testing.T) {
 		t.Setenv(envRestarts, x.before)
 		c := newCmd(t.Context(), "wait")
 		c.cl, c.out, c.errOut = d.cl, io.Discard, io.Discard
-		c.pace = Pace{Retry: time.Millisecond, Gone: 20 * time.Millisecond}
+		c.pace = mailwait.Pace{Retry: time.Millisecond, Gone: 20 * time.Millisecond}
 		c.restart = func(string, []string) error { starts++; return nil }
 		if got := exitStatus(waitCmd(c, []string{"--as", "bob"})); got != x.exit {
 			t.Errorf("after %q restarts: exit %d, want %d", x.before, got, x.exit)

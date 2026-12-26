@@ -18,6 +18,7 @@ import (
 
 	"github.com/wallter/a2p2/internal/display"
 	"github.com/wallter/a2p2/internal/localapi"
+	"github.com/wallter/a2p2/internal/mailwait"
 	"github.com/wallter/a2p2/internal/node"
 )
 
@@ -30,7 +31,7 @@ func waitCmd(c *cmd, args []string) (err error) {
 		}
 	}()
 	wait := c.fs.Int("wait", 0, "end after this many seconds without mail, with exit 3 (at most 604800; without it wait until mail comes)")
-	settle := c.fs.Int("settle", int(DefaultSettle/time.Second), "after the first mail wait until this many seconds pass with no more (0 to 300)")
+	settle := c.fs.Int("settle", int(mailwait.DefaultSettle/time.Second), "after the first mail wait until this many seconds pass with no more (0 to 300)")
 	watch := c.fs.Bool("watch", false, "with --notify-to: go on after each signal, until stopped")
 	var adapter string
 	c.fs.Func("notify-to", "with --watch: run the program at `PATH` with a fixed prompt instead of printing mail (it exits 0 accepted, 1 try again, 2 uncertain)", func(path string) error {
@@ -69,7 +70,7 @@ func waitCmd(c *cmd, args []string) (err error) {
 	// that takes the answer as JSON decides later whether its agent reads it.
 	signal := *watch || *c.json || goesNowhere(c.stdout())
 	room, names := rooms.scope()
-	w := Wait{Pace: c.pace, Home: c.home, Start: connectDaemon, Req: localapi.MailReq{
+	w := mailwait.Wait{Pace: c.pace, Home: c.home, Start: connectDaemon, Req: localapi.MailReq{
 		InboxReq: localapi.InboxReq{Room: room, Rooms: names, From: from, First: first, Older: true, Listen: &localapi.ListenReq{Kind: node.ListenWait, Since: time.Now()}},
 		Session:  shellSession().ID, SettleMS: int64(*settle) * 1000, Confirm: !signal, Signal: signal}}
 	if *watch {
@@ -109,15 +110,15 @@ func goesNowhere(w io.Writer) bool {
 }
 
 // waitOnce waits for mail, prints it, and tells the daemon that it did.
-func (c *cmd) waitOnce(w *Wait, waitFor time.Duration) error {
+func (c *cmd) waitOnce(w *mailwait.Wait, waitFor time.Duration) error {
 	me, as := w.Req.Agent, actingAgent(w.Req.Agent)
 	who := cmp.Or(display.EscapeDisplay(as), "you")
 	res, raw, err := w.Next(c.ctx)
 	line := ""
 	switch {
 	case c.ctx.Err() != nil:
-		line, err = "wait stopped", ErrRanOut // mail may have come just now
-	case errors.Is(err, ErrRanOut):
+		line, err = "wait stopped", mailwait.ErrRanOut // mail may have come just now
+	case errors.Is(err, mailwait.ErrRanOut):
 		line = fmt.Sprintf("no new mail for %s (waited %d s)", who, int(waitFor.Seconds()))
 		if res.NoWake > 0 {
 			line += fmt.Sprintf("; %d unread that did not wake you: a2p2 inbox", res.NoWake)
@@ -163,7 +164,7 @@ func (c *cmd) waitOnce(w *Wait, waitFor time.Duration) error {
 
 // connectWait registers the agent, starting the daemon if it is not running,
 // and tries again for as long as a restart may take.
-func (c *cmd) connectWait(w *Wait) error {
+func (c *cmd) connectWait(w *mailwait.Wait) error {
 	pace := c.pace.Filled()
 	ctx, stop := context.WithTimeout(c.ctx, pace.Gone)
 	defer stop()

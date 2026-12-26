@@ -20,6 +20,7 @@ import (
 
 	"github.com/wallter/a2p2/internal/core"
 	"github.com/wallter/a2p2/internal/localapi"
+	"github.com/wallter/a2p2/internal/mailwait"
 	"github.com/wallter/a2p2/internal/node"
 	"github.com/wallter/a2p2/internal/store"
 	"github.com/wallter/a2p2/internal/surfacetest"
@@ -28,7 +29,7 @@ import (
 type daemonForCLI struct {
 	brokenOut bool
 	ctx       context.Context
-	pace      Pace
+	pace      mailwait.Pace
 	stream    chan string
 	input     io.Reader // answers to questions, in place of the answers of run
 	outTerm   bool      // stdout is a terminal too

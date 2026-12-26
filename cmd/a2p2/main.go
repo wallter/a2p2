@@ -12,6 +12,7 @@ import (
 	"github.com/wallter/a2p2/internal/daemon"
 	"github.com/wallter/a2p2/internal/harness"
 	"github.com/wallter/a2p2/internal/localapi"
+	"github.com/wallter/a2p2/internal/mailwait"
 	"github.com/wallter/a2p2/internal/mcpshim"
 )
 
@@ -30,7 +31,7 @@ func main() {
 	err := run(ctx, os.Args[1], os.Args[2:])
 	var ce childExit
 	var rep reported
-	if err != nil && !errors.Is(err, ErrRanOut) && !errors.As(err, &ce) && !errors.As(err, &rep) {
+	if err != nil && !errors.Is(err, mailwait.ErrRanOut) && !errors.As(err, &ce) && !errors.As(err, &rep) {
 		fmt.Fprintln(stderrFile(), "a2p2:", errorText(err))
 	}
 	if os.Args[1] == "daemon" {

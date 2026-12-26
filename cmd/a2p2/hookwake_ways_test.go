@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/wallter/a2p2/internal/harness"
+	"github.com/wallter/a2p2/internal/mailwait"
 )
 
 // wakeHook is a running hook of a harness: the lines it prints, and the pipe on
@@ -26,7 +27,7 @@ func (d *daemonForCLI) wakeHookOf(t *testing.T, name, agent, session string) wak
 	t.Helper()
 	c := newCmd(t.Context(), "hook")
 	c.home = t.TempDir()
-	c.pace = Pace{Retry: 5 * time.Millisecond, RetryCap: 20 * time.Millisecond, Settle: time.Millisecond}
+	c.pace = mailwait.Pace{Retry: 5 * time.Millisecond, RetryCap: 20 * time.Millisecond, Settle: time.Millisecond}
 	r, w := io.Pipe()
 	in, answers := io.Pipe()
 	c.out, c.rawIn = w, in

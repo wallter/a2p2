@@ -7,6 +7,7 @@ import (
 
 	"github.com/wallter/a2p2/internal/core"
 	"github.com/wallter/a2p2/internal/localapi"
+	"github.com/wallter/a2p2/internal/mailwait"
 	"github.com/wallter/a2p2/internal/node"
 )
 
@@ -48,7 +49,7 @@ func TestExitCodesTellARefusalFromAServerFailure(t *testing.T) {
 		want int
 	}{
 		{nil, 0},
-		{ErrRanOut, 3},
+		{mailwait.ErrRanOut, 3},
 		{usagef("x"), 2},
 		{&localapi.Error{User: true, Code: node.ErrorInvalid}, 2},
 		{&localapi.Error{User: true, Code: node.ErrorTooLarge, Msg: "the recipient list does not fit"}, 2},
@@ -76,7 +77,7 @@ func TestARefusalExitsOneAndWrongUsageTwo(t *testing.T) {
 		{&localapi.Error{User: true, Code: node.ErrorInvalid}, 2},
 		{usagef("x"), 2},
 		{waitFailed{refused}, 2},
-		{ErrRanOut, 3},
+		{mailwait.ErrRanOut, 3},
 	} {
 		if got := exitStatus(tc.err); got != tc.want {
 			t.Errorf("%v: exit %d, want %d", tc.err, got, tc.want)

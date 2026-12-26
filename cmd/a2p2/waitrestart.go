@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/wallter/a2p2/internal/localapi"
+	"github.com/wallter/a2p2/internal/mailwait"
 	"github.com/wallter/a2p2/internal/node"
 )
 
@@ -20,7 +21,7 @@ const (
 	exitDaemonUpgraded = 7
 )
 
-// ErrDaemonGone ends a wait whose time ran out while the daemon was away.
+// mailwait.ErrDaemonGone ends a wait whose time ran out while the daemon was away.
 var errDaemonGone = &localapi.Error{Code: node.ErrorUnavailable, Msg: "the time is up and the a2p2 daemon is away. If nobody stopped it on purpose, run the command again: it starts the daemon"}
 
 type restartError struct{ error }
@@ -35,7 +36,7 @@ func exitStatus(err error) int {
 	switch {
 	case errors.As(err, &stop):
 		return stop.status
-	case errors.Is(err, ErrDaemonGone) || errors.As(err, new(restartError)):
+	case errors.Is(err, mailwait.ErrDaemonGone) || errors.As(err, new(restartError)):
 		return exitDaemonUpgraded
 	case !errors.As(err, &wf) && errors.As(err, &le) && le.Code != "" && le.Code != node.ErrorInvalid:
 		return 1
@@ -55,7 +56,7 @@ func restarts() int {
 
 // orRestart starts the installed a2p2 again, with the time that is left, when
 // a daemon of another version refused the wait. Else it returns err.
-func (c *cmd) orRestart(w *Wait, err error) error {
+func (c *cmd) orRestart(w *mailwait.Wait, err error) error {
 	if !localapi.IsVersion(err) {
 		return err
 	}

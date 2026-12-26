@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/wallter/a2p2/internal/localapi"
+	"github.com/wallter/a2p2/internal/mailwait"
 	"github.com/wallter/a2p2/internal/node"
 )
 
@@ -63,7 +64,7 @@ func TestStatusSaysWhatListensForAnAgentInTheSameWords(t *testing.T) {
 	d.mail(t, writer, reader)
 	wait.finished(t)
 	see("the wait ended", "none open, a2p2 wait ended ", node.Listener{State: node.ListenerEnded, Kind: node.ListenWait, Why: node.EndedMail})
-	if _, _, err := d.run(t, false, "", "wait", "--as", "reader", "--wait", "1"); !errors.Is(err, ErrRanOut) {
+	if _, _, err := d.run(t, false, "", "wait", "--as", "reader", "--wait", "1"); !errors.Is(err, mailwait.ErrRanOut) {
 		t.Fatal(err)
 	}
 	see("the wait timed out", "(time was up)", node.Listener{State: node.ListenerEnded, Kind: node.ListenWait, Why: node.EndedTimeUp})
@@ -77,7 +78,7 @@ func TestAWakeHookThatBeginsWhileTheDaemonIsReplacedWaitsForIt(t *testing.T) {
 	d.stopLocalAPI(t)
 	run := func(gone time.Duration) chan string {
 		c := newCmd(t.Context(), "hook")
-		c.pace = Pace{Retry: 5 * time.Millisecond, Gone: gone}
+		c.pace = mailwait.Pace{Retry: 5 * time.Millisecond, Gone: gone}
 		c.rawIn = strings.NewReader(`{"cwd":"/work/reader","permission_mode":"default"}`)
 		out := make(chan string, 1)
 		go func() { agent, _ := c.hookAgent(d.cl, "claude", "", c.hookInput()); out <- agent }()
@@ -120,7 +121,7 @@ func TestAWakeHookGivesUpInTimeOnADaemonThatTakesTheCallAndDoesNotAnswer(t *test
 			<-r.Context().Done()
 		})
 	})
-	for i, pace := range []Pace{
+	for i, pace := range []mailwait.Pace{
 		{Retry: time.Millisecond, Gone: 300 * time.Millisecond}, // the deadline ends a call
 		{Retry: hookCallFor, Gone: 300 * time.Millisecond},      // or a pause
 	} {

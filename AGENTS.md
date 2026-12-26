@@ -42,6 +42,7 @@ P is [PROTOCOL](docs/PROTOCOL.md), the numbers are sections.
 | `internal/remote` | Remote Control: the closed list of what another computer can ask, `Serve`, which checks the right for each request, the other computers as seen from here, and the keeper of the links; no HTTP, TLS or SQL | D13, P4c |
 | `internal/door` | The door for a phone: its own listener, Host, Origin and owner, codes, cookie and tokens. Of `internal/web` it serves the plain files, never a call of the local page | D13c |
 | `internal/localapi` | JSON over HTTP on the Unix socket, server and client | P7 |
+| `internal/mailwait` | The engine of `a2p2 wait` and of the wake hook: waits for an agent's mail through restarts of the daemon | D6 |
 | `internal/mcpshim` | Stdio MCP server on the local API | D6, P6 |
 | `internal/harness` | Install, uninstall, hooks and doctor per harness | [HARNESSES](docs/HARNESSES.md) |
 | `internal/prompts` | The open permission prompts of agent sessions, who could answer now and the answer; knows no harness | D13d |

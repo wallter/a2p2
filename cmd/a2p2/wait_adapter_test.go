@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/wallter/a2p2/internal/harness"
+	"github.com/wallter/a2p2/internal/mailwait"
 )
 
 func wakeAdapter(t *testing.T, body string) string {
@@ -32,7 +33,7 @@ func startWatch(t *testing.T, d *daemonForCLI, path string) (stop func() *waitRu
 	t.Helper()
 	ctx, cancel := context.WithCancel(t.Context())
 	d.ctx = ctx
-	d.pace = Pace{Retry: 5 * time.Millisecond, RetryCap: 20 * time.Millisecond}
+	d.pace = mailwait.Pace{Retry: 5 * time.Millisecond, RetryCap: 20 * time.Millisecond}
 	r := d.runBackground(t, "wait", "--as", "bob", "--room", "local", "--settle", "0", "--watch", "--notify-to", path)
 	started = func(n int) string {
 		t.Helper()

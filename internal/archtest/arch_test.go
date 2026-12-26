@@ -126,6 +126,7 @@ var mayImport = map[string][]string{
 	"internal/store":    {"core", "wire"},
 	"internal/addrbook": {"core", "store", "wire"},
 	"internal/grants":   {"core", "display", "remote", "store"},
+	"internal/mailwait": {"daemon", "localapi", "node"},
 }
 
 func checkImportDAG(pkgs []listPkg) []string {

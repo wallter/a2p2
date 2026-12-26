@@ -12,6 +12,7 @@ import (
 	"github.com/wallter/a2p2/internal/display"
 	"github.com/wallter/a2p2/internal/harness"
 	"github.com/wallter/a2p2/internal/localapi"
+	"github.com/wallter/a2p2/internal/mailwait"
 	"github.com/wallter/a2p2/internal/members"
 	"github.com/wallter/a2p2/internal/node"
 )
@@ -95,7 +96,7 @@ func (e childExit) Error() string { return fmt.Sprintf("exit status %d", int(e))
 // before it printed anything of its own.
 func reportJSON(w io.Writer, err error) error {
 	var child childExit
-	if errors.Is(err, ErrRanOut) || errors.As(err, &child) || errors.As(err, new(signalStop)) {
+	if errors.Is(err, mailwait.ErrRanOut) || errors.As(err, &child) || errors.As(err, new(signalStop)) {
 		return err
 	}
 	out := struct {
@@ -147,7 +148,7 @@ func cliError(err *localapi.Error) error {
 	return err
 }
 
-// unreachable is Away for a command, whose own refusals can quote any text.
+// unreachable is mailwait.Away for a command, whose own refusals can quote any text.
 func unreachable(err error) bool {
-	return !errors.Is(err, errUsage) && !errors.Is(err, errNoTerminal) && Away(err)
+	return !errors.Is(err, errUsage) && !errors.Is(err, errNoTerminal) && mailwait.Away(err)
 }
