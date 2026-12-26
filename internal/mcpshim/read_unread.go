@@ -1,6 +1,7 @@
 package mcpshim
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"log/slog"
@@ -11,97 +12,38 @@ import (
 	"github.com/wallter/a2p2/internal/node"
 )
 
-func (sh *shim) renderPage(ctx context.Context, entries []localapi.Entry, levels []localapi.RoomLevel, fetching, more int) inboxOut {
-	local := ""
-	if len(entries) > 0 || len(levels) > 0 {
-		local = sh.localRoom(ctx)
-	}
-	out := localapi.ToolInboxOf(entries, fetching, more, levels, local)
+func renderPage(entries []localapi.Entry, fetching, more int) inboxOut {
+	out := localapi.ToolInboxOf(entries, fetching, more)
 	out.CompactPreviews()
 	return out
 }
 
 func pageJSON(out inboxOut) (string, error) {
-	if len(out.Messages) == 0 && len(out.Rooms) == 0 && len(out.Levels) == 0 && out.Note == "" {
+	if len(out.Messages) == 0 && out.Note == "" {
 		out.Notice = ""
 	}
 	return jsonOut(out)
 }
 
-// levelBeforeRead sets the level a read asks for, in a call of its own, and
-// makes room in the read's budget for the list of the rooms set. listed is false
-// when that list does not fit and is left out.
-func (sh *shim) levelBeforeRead(ctx context.Context, in inboxIn, q *localapi.InboxReq) (levels []localapi.RoomLevel, listed bool, err error) {
-	if levels, err = sh.setLevel(ctx, in.Room, in.Level); err != nil {
-		return nil, false, err
-	}
-	var head inboxOut
-	head.Levels, head.LevelsUnlisted = localapi.ToolLevels(levels, sh.localRoom(ctx))
-	with, err := jsonOut(head)
-	if err != nil {
-		return nil, false, err
-	}
-	empty, err := jsonOut(inboxOut{})
-	if left := q.MaxBytes - (len(with) - len(empty)); err != nil || left < node.MinInboxBytes {
-		return nil, false, err
-	}
-	q.MaxBytes -= len(with) - len(empty)
-	return levels, true, nil
-}
-
-func crowded(err error, res *localapi.InboxResp) bool {
+// tooLarge reports whether a page was refused for the size of its first entry.
+func tooLarge(err error) bool {
 	var refusal *localapi.Error
-	if errors.As(err, &refusal) {
-		return refusal.Code == node.ErrorTooLarge
-	}
-	return err == nil && len(res.Entries) == 1 && res.Entries[0].TextCut > 0
-}
-
-// afterLevel says of a refused read that its level is already set.
-func afterLevel(err error) error {
-	var refusal *localapi.Error
-	if !errors.As(err, &refusal) || !refusal.User {
-		return err
-	}
-	out := *refusal
-	out.Msg = "The level was set; leave level out when you call again. " + out.Msg
-	return &out
+	return errors.As(err, &refusal) && refusal.Code == node.ErrorTooLarge
 }
 
 func (sh *shim) read(ctx context.Context, in inboxIn) (string, error) {
-	capped := sh.inline
 	ceil := node.MaxInboxBytes
-	if capped > 0 {
-		ceil = capped
+	if sh.inline > 0 {
+		ceil = sh.inline
 	}
-
-	bound := min(in.MaxBytes, ceil)
-	if in.MaxBytes == 0 {
-		bound = min(node.DefaultInboxBytes, ceil)
-	}
+	bound := min(cmp.Or(in.MaxBytes, sh.page), ceil)
 	var note string
-	switch {
-	case sh.floored:
+	if sh.floored {
 		note = floorNote
-	case in.MaxBytes > ceil && capped > 0:
-		note = capNote(capped)
-	case in.MaxBytes > ceil:
-		note = ceilingNote
 	}
-	q := localapi.InboxReq{Room: in.Room, Limit: in.Limit, WaitMS: int64(in.WaitSeconds) * 1000,
-		MaxBytes: bound, Ceiling: capped, CompactPreviews: true, From: in.From, First: in.First,
+	q := localapi.InboxReq{Room: in.Room, WaitMS: int64(in.WaitSeconds) * 1000,
+		MaxBytes: bound, Ceiling: sh.inline, CompactPreviews: true, From: in.From,
 		Older: in.worker == nil} // a worker has no tool for the history
-	var levels []localapi.RoomLevel
-	if in.Level != "" {
-		var listed bool
-		var err error
-		if levels, listed, err = sh.levelBeforeRead(ctx, in, &q); err != nil {
-			return "", err
-		}
-		if !listed {
-			note = levelsNotNote
-		}
-	}
 	var res localapi.InboxResp
 	st := callOf(ctx)
 	if q.WaitMS > 0 && st.Until == 0 {
@@ -115,18 +57,15 @@ func (sh *shim) read(ctx context.Context, in inboxIn) (string, error) {
 		})
 	}
 	err := read()
-	// The list of the rooms set gives way to the message it would crowd out.
-	if levels != nil && crowded(err, &res) {
-		levels, note, q.MaxBytes = nil, levelsNotNote, bound
+	// A first entry larger than a usual page comes alone, at the most a page holds.
+	if tooLarge(err) && in.MaxBytes == 0 && bound < ceil {
+		q.MaxBytes, q.Limit = ceil, 1
 		err = read()
 	}
 	if err != nil {
-		if in.Level != "" {
-			err = afterLevel(err)
-		}
 		return "", err
 	}
-	text, err := sh.inboxText(ctx, in, res, levels, note, bound)
+	text, err := sh.inboxText(ctx, in, res, note, bound)
 	if err != nil || len(res.Entries) == 0 {
 		return text, err
 	}
@@ -154,8 +93,8 @@ func (sh *shim) delivered(ctx context.Context, seen localapi.SeenReq) {
 
 // inboxText renders a page of unread mail within bound. What a note says gives
 // way to the messages.
-func (sh *shim) inboxText(ctx context.Context, in inboxIn, res localapi.InboxResp, levels []localapi.RoomLevel, note string, bound int) (string, error) {
-	out := sh.renderPage(ctx, res.Entries, levels, len(res.Waiting), res.More)
+func (sh *shim) inboxText(ctx context.Context, in inboxIn, res localapi.InboxResp, note string, bound int) (string, error) {
+	out := renderPage(res.Entries, len(res.Waiting), res.More)
 	out.MoreToYou, out.Older = res.MoreToYou, localapi.ToolOlder(res.Older)
 	if len(res.Entries) == 1 && res.Entries[0].TextCut > 0 {
 		m := &out.Messages[0]
@@ -163,7 +102,7 @@ func (sh *shim) inboxText(ctx context.Context, in inboxIn, res localapi.InboxRes
 	}
 	out.Waited = in.WaitSeconds > 0 && len(res.Entries) == 0
 	empty := ""
-	if note == "" && in.worker == nil && in.Level == "" {
+	if note == "" && in.worker == nil {
 		empty = sh.emptyNote(in.Room, res)
 		note = empty
 	}

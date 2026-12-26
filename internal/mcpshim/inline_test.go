@@ -1,20 +1,17 @@
 package mcpshim
 
 import (
-	"context"
 	"encoding/json"
 	"fmt"
 	"math/rand/v2"
 	"slices"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/wallter/a2p2/internal/display"
 	"github.com/wallter/a2p2/internal/localapi"
 	"github.com/wallter/a2p2/internal/node"
-	"github.com/wallter/a2p2/internal/store"
 )
 
 type capped struct {
@@ -97,44 +94,24 @@ func TestTheInlineCapFollowsClaudeCodesOutputLimit(t *testing.T) {
 	}
 }
 
-func TestUnderClaudeCodeARequestAboveTheCapIsReadAtTheCapAndALowCapLowersTheDefault(t *testing.T) {
+func TestUnderClaudeCodeALowCapLowersTheDefaultPage(t *testing.T) {
 	for _, c := range []struct {
-		env          string
-		cap, deflt   int
-		aboveTheCaps []int
-	}{
-		{"", 24000, node.DefaultInboxBytes, []int{24001, 32000, 40000, 1 << 30}},
-		{"8000", 7000, 7000, []int{7001, 18000, 32000, 40000}},
-	} {
+		env   string
+		deflt int
+	}{{"", node.DefaultInboxBytes}, {"8000", 7000}} {
 		t.Run("limit="+c.env, func(t *testing.T) {
 			cl := startDaemon(t)
 			bob := newWriter(t, cl, "bob")
 			a := claudeSession(t, cl, "alice", c.env)
-			for i := 0; i < 120; i++ {
+			for i := 0; i < 40; i++ {
 				bob.send(localapi.SendReq{Text: fmt.Sprintf("m%03d %s", i, strings.Repeat("y", 1000))})
 			}
-			left := 120
 			p, s := readCapped(t, a, nil)
 			if len(s) > c.deflt || len(s) < c.deflt-1500 || p.Note != "" {
 				t.Fatalf("default: %d bytes, note %q", len(s), p.Note)
 			}
-			left -= len(p.Messages)
-			if p.More != left || unread(t, a) != left {
+			if left := 40 - len(p.Messages); p.More != left || unread(t, a) != left {
 				t.Fatalf("default: more %d, unread %d, want %d", p.More, unread(t, a), left)
-			}
-			for _, max := range c.aboveTheCaps {
-				p, s := readCapped(t, a, map[string]any{"max_bytes": max})
-				if len(s) > c.cap || len(s) < c.cap-1500 || p.Note != capNote(c.cap) {
-					t.Fatalf("max_bytes %d: %d bytes, note %q", max, len(s), p.Note)
-				}
-				left -= len(p.Messages)
-				if p.More != left || unread(t, a) != left {
-					t.Fatalf("max_bytes %d: more %d, unread %d, want %d", max, p.More, unread(t, a), left)
-				}
-			}
-
-			if p, s := readCapped(t, a, map[string]any{"max_bytes": c.cap}); len(s) > c.cap || p.Note != "" {
-				t.Fatalf("at the cap: %d bytes, note %q", len(s), p.Note)
 			}
 		})
 	}
@@ -166,15 +143,15 @@ func TestUnderClaudeCodeNoNoteTakesAResultOverTheCapNearTheFloor(t *testing.T) {
 				sent = append(sent, bob.send(localapi.SendReq{Text: fmt.Sprintf("m%d %s", i, strings.Repeat("z", []int{1, 30, 300}[i%3]))}))
 			}
 			for i := 0; i < 20 && len(got) < len(sent); i++ {
-				for _, args := range []map[string]any{nil, {"max_bytes": c.cap + 1}, {"max_bytes": 40000}} {
-					s := ok(t, a, "inbox", args)
+				s := ok(t, a, "inbox", nil)
+				{
 					var p capped
 					if err := json.Unmarshal([]byte(s), &p); err != nil {
 						t.Fatal(err)
 					}
 					if len(s) > c.cap {
 						if len(p.Messages) != 1 || p.Messages[0].Text != "" || p.Messages[0].TextCut == "" || len(s) > node.MaxInboxBytes {
-							t.Fatalf("%v: %d bytes over the cap %d: %s", args, len(s), c.cap, s)
+							t.Fatalf("%d bytes over the cap %d: %s", len(s), c.cap, s)
 						}
 					}
 					for _, m := range p.Messages {
@@ -186,10 +163,8 @@ func TestUnderClaudeCodeNoNoteTakesAResultOverTheCapNearTheFloor(t *testing.T) {
 			if !slices.Equal(got, sent) {
 				t.Fatalf("read %d of %d", len(got), len(sent))
 			}
-			for _, args := range []map[string]any{nil, {"max_bytes": 40000}} {
-				if _, s := readCapped(t, a, args); len(s) > c.cap {
-					t.Fatalf("an empty read of %d bytes over the cap %d", len(s), c.cap)
-				}
+			if _, s := readCapped(t, a, nil); len(s) > c.cap {
+				t.Fatalf("an empty read of %d bytes over the cap %d", len(s), c.cap)
 			}
 		})
 	}
@@ -203,15 +178,8 @@ func TestUnderClaudeCodeAnEntryThatFitsTheCeilingButNotTheCapComesCutAtTheCap(t 
 	a := claudeSession(t, cl, "alice", "")
 	big := bob.send(localapi.SendReq{Text: hiddenText(3000)})
 	bob.send(localapi.SendReq{Text: "after it"})
-	ref := refusal(t, a, "inbox", nil)
-	if ref.Code != node.ErrorTooLarge || !strings.Contains(ref.Error, "max_bytes 24000 to read it with its text cut") {
-		t.Fatalf("default: refusal %+v", ref)
-	}
-	if n := unread(t, a); n != 2 {
-		t.Fatalf("%d unread after a refusal, want 2", n)
-	}
-	p, s := readCapped(t, a, map[string]any{"max_bytes": 40000})
-	if len(s) > 24000 || len(p.Messages) != 1 || p.Messages[0].ID != big || p.Messages[0].TextCut == "" || p.Messages[0].Text == "" || p.More != 1 || p.Note != capNote(24000) {
+	p, s := readCapped(t, a, nil)
+	if len(s) > 24000 || len(p.Messages) != 1 || p.Messages[0].ID != big || p.Messages[0].TextCut == "" || p.Messages[0].Text == "" || p.More != 1 || p.Note != "" {
 		t.Fatalf("at the cap: %d bytes: %+v", len(s), p)
 	}
 	if n := unread(t, a); n != 2 {
@@ -252,7 +220,7 @@ const core16K = 16384
 func TestUnderClaudeCodeAnEntryWhoseFieldsPassTheCapIsStillDeliveredAlone(t *testing.T) {
 	cl := startDaemon(t)
 	bob := newWriter(t, cl, "bob")
-	a := claudeSession(t, cl, "alice", "2500")
+	a := claudeSession(t, cl, "alice", "1800")
 	_, machine, _ := strings.Cut(agentID(t, a), "@")
 	var many []string
 	for i := 0; i < 23; i++ {
@@ -275,20 +243,12 @@ func TestUnderClaudeCodeAnEntryWhoseFieldsPassTheCapIsStillDeliveredAlone(t *tes
 	var got []string
 	over := false
 	for calls := 0; calls < 400; calls++ {
-		s, isErr := call(t, a, "inbox", map[string]any{"max_bytes": []int{0, 512, 1500, 1501, 40000}[r.IntN(5)]})
-		if isErr {
-			var ref localapi.Refusal
-			if json.Unmarshal([]byte(s), &ref); ref.Code != node.ErrorTooLarge {
-				t.Fatalf("refusal %s", s)
-			}
-
-			s = ok(t, a, "inbox", map[string]any{"max_bytes": 1500})
-		}
+		s := ok(t, a, "inbox", nil)
 		var p capped
 		if err := json.Unmarshal([]byte(s), &p); err != nil {
 			t.Fatal(err)
 		}
-		if len(s) > 1500 {
+		if len(s) > 800 {
 			if len(p.Messages) != 1 || p.Messages[0].ID != wide || p.Messages[0].Text != "" || p.Messages[0].TextCut == "" || p.Note != overNote || len(s) > node.MaxInboxBytes {
 				t.Fatalf("a result of %d bytes over the cap: %s", len(s), s)
 			}
@@ -316,12 +276,12 @@ func TestUnderClaudeCodeBelowTheFloorEveryEntryIsStillDelivered(t *testing.T) {
 	a := claudeSession(t, cl, "alice", "1000")
 	var sent []string
 	for i := 0; i < 5; i++ {
-		sent = append(sent, bob.send(localapi.SendReq{Text: fmt.Sprintf("m%d %s", i, strings.Repeat("z", 300))}))
+		sent = append(sent, bob.send(localapi.SendReq{Text: fmt.Sprintf("m%d %s", i, strings.Repeat("z", 450))}))
 	}
 	for i, id := range sent {
 		p, s := readCapped(t, a, nil)
 		if len(p.Messages) != 1 || p.Messages[0].ID != id || p.Messages[0].TextCut == "" ||
-			len(s) > node.MinInboxBytes || p.Note != "" || p.More != len(sent)-i-1 {
+			len(s) > node.MinInboxBytes || p.More != len(sent)-i-1 {
 			t.Fatalf("entry %d: %s", i, s)
 		}
 		readWhole(t, a, id, p.Messages[0].TextCut)
@@ -354,20 +314,10 @@ func TestUnderClaudeCodeNoResultOfTheWorstTextExceedsTheCapInBytes(t *testing.T)
 	var got []string
 	maxSeen := 0
 	for calls := 0; calls < 400 && len(got) < len(sent); calls++ {
-		budget := []int{0, 24000, 40000, node.MinInboxBytes + r.IntN(40000)}[r.IntN(4)]
 		before := unread(t, a)
-		s, isErr := call(t, a, "inbox", map[string]any{"max_bytes": budget})
-		if isErr {
-			if !strings.Contains(s, node.ErrorTooLarge) {
-				t.Fatalf("max %d: %s", budget, s)
-			}
-			if n := unread(t, a); n != before {
-				t.Fatalf("a refusal changed unread from %d to %d", before, n)
-			}
-			continue
-		}
+		s := ok(t, a, "inbox", nil)
 		if len(s) > 24000 {
-			t.Fatalf("max_bytes %d: result is %d bytes, over the cap", budget, len(s))
+			t.Fatalf("result is %d bytes, over the cap", len(s))
 		}
 		maxSeen = max(maxSeen, len(s))
 		var p capped
@@ -399,14 +349,14 @@ func TestAntigravityResultsStayUnderItsOutputLimit(t *testing.T) {
 		bob.send(localapi.SendReq{Text: strings.Repeat("y", 1000)})
 	}
 	left := 80
-	for _, args := range []map[string]any{nil, {"max_bytes": 18000}, {"max_bytes": 32000}} {
-		p, s := readCapped(t, a, args)
+	for range 3 {
+		p, s := readCapped(t, a, nil)
 		if len(s) > 10240 || len(p.Messages) == 0 {
-			t.Fatalf("%v: %d bytes, %d messages", args, len(s), len(p.Messages))
+			t.Fatalf("%d bytes, %d messages", len(s), len(p.Messages))
 		}
 		left -= len(p.Messages)
-		if p.More != left || args != nil && p.Note != capNote(9500) {
-			t.Fatalf("%v: more %d, want %d; note %q", args, p.More, left, p.Note)
+		if p.More != left {
+			t.Fatalf("more %d, want %d", p.More, left)
 		}
 	}
 }
@@ -427,10 +377,6 @@ func TestAnotherHarnessKeepsTodaysSizesWhateverTheClaudeCodeLimit(t *testing.T) 
 			if len(s) > node.DefaultInboxBytes || len(s) < node.DefaultInboxBytes-1500 || p.Note != "" {
 				t.Fatalf("default: %d bytes, note %q", len(s), p.Note)
 			}
-			p, s = readCapped(t, a, map[string]any{"max_bytes": 40000})
-			if len(s) > node.MaxInboxBytes || len(s) < node.MaxInboxBytes-1500 || p.Note != ceilingNote {
-				t.Fatalf("above the ceiling: %d bytes, note %q", len(s), p.Note)
-			}
 		})
 	}
 }
@@ -443,66 +389,5 @@ func TestAnInboxErrorDoesNotEchoALongInputWhole(t *testing.T) {
 		if !isErr || len(s) > 600 || !strings.Contains(s, "more bytes") {
 			t.Fatalf("%d bytes: %.300s", len(s), s)
 		}
-	}
-}
-
-func TestUnderClaudeCodeAnEntryArrivingDuringALevelReadsWaitComesWhole(t *testing.T) {
-	cl := startDaemon(t)
-	for i := 0; i < 8; i++ {
-		createRoom(t, cl, fmt.Sprintf("room-with-a-long-label-%d", i))
-	}
-	bob := newWriter(t, cl, "bob")
-	a := claudeSession(t, cl, "alice", "2500")
-	alice := agentID(t, a)
-	text := strings.Repeat("v", 700)
-
-	done := make(chan string, 1)
-	go func() {
-		deadline := time.Now().Add(10 * time.Second)
-		for {
-			var st localapi.Status
-			if err := cl.Call(context.Background(), "status", nil, &st); err != nil {
-				t.Error(err)
-				done <- ""
-				return
-			}
-			if slices.ContainsFunc(st.Levels, func(l store.AgentLevel) bool { return l.Agent == alice && l.Level == "addressed" }) {
-				break
-			}
-			if time.Now().After(deadline) {
-				t.Error("the inbox call never set its level")
-				done <- ""
-				return
-			}
-			time.Sleep(5 * time.Millisecond)
-		}
-		done <- bob.send(localapi.SendReq{Text: text, To: []string{alice}})
-	}()
-	p, s := readCapped(t, a, map[string]any{"level": "addressed", "wait_seconds": 5})
-	id := <-done
-	if len(p.Messages) != 1 || p.Messages[0].ID != id || p.Messages[0].Text != text || p.Messages[0].TextCut != "" || len(p.Levels) != 0 || len(s) > 1500 {
-		t.Fatalf("%d bytes: %s", len(s), s)
-	}
-	if p.Note != "" && p.Note != levelsNotNote {
-		t.Fatalf("note %q", p.Note)
-	}
-	t.Logf("%d bytes, note %q", len(s), p.Note)
-	lv := parseLevels(t, ok(t, a, "inbox", map[string]any{"peek": true, "level": "addressed"}))
-	if len(lv.Levels) == 0 || lv.Levels[0].Level != "addressed" {
-		t.Fatalf("levels %+v", lv.Levels)
-	}
-}
-
-func TestCapNoteNeverDisplacesAWholeMessage(t *testing.T) {
-	c := startDaemon(t)
-	a := claudeSession(t, c, "alice", "8000")
-	bob := newWriter(t, c, "bob")
-	const cap = 7000
-	text := strings.Repeat("x", 6610)
-	id := bob.send(localapi.SendReq{Text: text})
-	p, raw := readCapped(t, a, map[string]any{"max_bytes": cap + 1})
-	if len(raw) > cap || len(raw)+noteBytes(capNote(cap)) <= cap || p.Note != "" ||
-		len(p.Messages) != 1 || p.Messages[0].ID != id || p.Messages[0].Text != text {
-		t.Fatalf("expected the whole message with no room for the note, got %d bytes, note %q", len(raw), p.Note)
 	}
 }

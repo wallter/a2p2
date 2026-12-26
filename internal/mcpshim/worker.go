@@ -72,7 +72,7 @@ func (w *worker) setLevel(ctx context.Context) error {
 	if w.leveled {
 		return nil
 	}
-	_, err := w.sh.setLevel(ctx, workerRoom, store.LevelAddressed)
+	err := w.sh.setLevel(ctx, workerRoom, store.LevelAddressed)
 	w.leveled = err == nil
 	return err
 }

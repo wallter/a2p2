@@ -32,20 +32,13 @@ type ThreadGap struct {
 
 // threadCall is the inbox call a note gives for what a thread view left out.
 type threadCall struct {
-	Thread   string `json:"thread"`
-	After    string `json:"after"`
-	Before   string `json:"before,omitempty"`
-	MaxBytes int    `json:"max_bytes,omitempty"`
+	Thread string `json:"thread"`
+	After  string `json:"after"`
+	Before string `json:"before,omitempty"`
 }
 
 func (r ViewReq) call(after, before string) string {
-	c := threadCall{Thread: r.Thread, After: after, Before: before}
-	// A default budget is what the call gets anyway, except that without
-	// before, after alone reads all that follows.
-	if !r.Soft || before == "" {
-		c.MaxBytes = r.MaxBytes
-	}
-	s, err := ToolJSON(c)
+	s, err := ToolJSON(threadCall{Thread: r.Thread, After: after, Before: before})
 	if err != nil {
 		return ""
 	}
@@ -59,15 +52,15 @@ func (kind pageKind) note() string {
 	return "For older messages set before to the first id."
 }
 
-func renderView(es []node.Entry, local, note string) ToolInbox {
-	out := ToolView(EntriesOf(es), local)
+func renderView(es []node.Entry, note string) ToolInbox {
+	out := ToolView(EntriesOf(es))
 	out.CompactPreviews()
 	out.Note = note
 	return out
 }
 
 // fitNoted is fit for a view whose note, when something is left out, is note.
-func (kind pageKind) fitNoted(es []node.Entry, budget int, local, note string) (int, int) {
+func (kind pageKind) fitNoted(es []node.Entry, budget int, note string) (int, int) {
 	if len(es) == 0 {
 		return 0, 0
 	}
@@ -75,7 +68,7 @@ func (kind pageKind) fitNoted(es []node.Entry, budget int, local, note string) (
 	if len(es) == 1 {
 		note = ""
 	}
-	return fitEntries(es, budget, local, renderView(es[i:i+1], local, note), kind)
+	return fitEntries(es, budget, renderView(es[i:i+1], note), kind)
 }
 
 // ends is the first message of a thread and its newest tail ones, with the gap
@@ -103,10 +96,10 @@ func (r ViewReq) gapNote(g *ThreadGap) string {
 }
 
 // fitEnds reports how many of the newest messages fit beside the first.
-func (r ViewReq) fitEnds(es []node.Entry, budget int, local string) (int, int) {
+func (r ViewReq) fitEnds(es []node.Entry, budget int) (int, int) {
 	size := func(tail int) int {
 		shown, gap := ends(es, tail)
-		return toolPageSize(renderView(shown, local, r.gapNote(gap)))
+		return toolPageSize(renderView(shown, r.gapNote(gap)))
 	}
 	rest := len(es) - 1
 	// The whole thread has no note, so it can fit where fewer messages with one
@@ -127,7 +120,7 @@ func (r ViewReq) fitEnds(es []node.Entry, budget int, local string) (int, int) {
 // viewEntries reads one budgeted view: the entries to show, the note that says
 // how to read on, what a view of a thread's ends left out, and whether
 // anything was left out.
-func viewEntries(ctx context.Context, s *node.Surface, r ViewReq, local string) ([]node.Entry, string, *ThreadGap, bool, error) {
+func viewEntries(ctx context.Context, s *node.Surface, r ViewReq) ([]node.Entry, string, *ThreadGap, bool, error) {
 	kind := historyPage
 	if r.Thread != "" {
 		kind = threadPage
@@ -145,14 +138,14 @@ func viewEntries(ctx context.Context, s *node.Surface, r ViewReq, local string) 
 		Skipped: r.Skipped, Limit: r.Limit, MaxBytes: r.MaxBytes, Soft: r.Soft,
 		MinEntryBytes: toolEntryFloor,
 		Fit: func(es []node.Entry, budget int) (int, int) {
-			return kind.fitNoted(es, budget, local, note)
+			return kind.fitNoted(es, budget, note)
 		},
 	}
 	if r.Ends {
 		o.Ends = func(es []node.Entry, budget int) (int, int) {
 			var need int
 			all = es
-			tail, need = r.fitEnds(es, budget, local)
+			tail, need = r.fitEnds(es, budget)
 			return tail, need
 		}
 	}
@@ -177,12 +170,11 @@ func viewEntries(ctx context.Context, s *node.Surface, r ViewReq, local string) 
 
 func viewPage(s *node.Surface) func(context.Context, ViewReq) (ToolInbox, error) {
 	return func(ctx context.Context, r ViewReq) (ToolInbox, error) {
-		local := s.LocalRoom()
-		es, note, _, _, err := viewEntries(ctx, s, r, local)
+		es, note, _, _, err := viewEntries(ctx, s, r)
 		if err != nil {
 			return ToolInbox{}, err
 		}
-		out := renderView(es, local, note)
+		out := renderView(es, note)
 		out.Completed = (&Entries{Entries: EntriesOf(es)}).Completed()
 		return out, nil
 	}

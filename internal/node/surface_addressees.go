@@ -167,7 +167,7 @@ func (s *Surface) agentNamed(ctx context.Context, st members.State, room, label 
 	}
 	switch len(nodes) {
 	case 0:
-		return core.Addressee{}, userErr("no agent %q is known in this room yet: one on this machine once it has used a2p2 (an inbox read is enough), one on another once its first message here arrives; or write %s@MACHINE-ID (a2p2 status lists machines)", label, label)
+		return core.Addressee{}, userErr("no agent %q is known in this room yet: one on this machine once it has used a2p2 (an inbox read is enough), one on another once its first message here arrives; or write %s@MACHINE-ID (peers or a2p2 status list machines)", label, label)
 	case 1:
 		return core.Addressee{Node: nodes[0], Agent: label}, nil
 	}
@@ -226,7 +226,7 @@ func (s *Surface) shortMachine(ctx context.Context, st members.State, given, lab
 	need := strconv.Quote(given) + ": give at least " + strconv.Itoa(MinMachinePrefix) + " characters of the machine id"
 	got := machinesWithPrefix(nodes, prefix)
 	if len(got) != 1 {
-		return userErr("%s (a2p2 status lists machines)", need)
+		return userErr("%s (peers or a2p2 status list machines)", need)
 	}
 	x, err := s.ids(ctx, nodes)
 	if err != nil {
@@ -246,7 +246,7 @@ func machinesWithPrefix(members []string, prefix string) []string {
 }
 
 func ambiguousMachine(given string, n int) error {
-	return userErr("%q names %d machines in this room that share that short id: use the full id peers lists", given, n)
+	return userErr("%q names %d machines in this room that share that short id: use the full id peers or a2p2 status lists", given, n)
 }
 
 // machineNames is the names of the machines of room, as known here.

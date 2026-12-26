@@ -73,19 +73,16 @@ arrive. Leaving a room deletes its receipts.
 
 **Pages under a byte budget (D70).** One inbox read returns its entries
 oldest first, at most `limit` (50; at most 200) and, when the reader gives
-a byte budget, only those whose result fits it: the MCP inbox tool always
-gives one (`max_bytes`, 512 to 32,000, 18,000 when absent or 0; D72).
+a byte budget, only those whose result fits it: the MCP inbox tool always gives one (18,000, or the harness's cap; only a worker's tool takes
+`max_bytes`, 512 to 32,000; D72, D250).
 Under Antigravity the tool's default and cap are 9,500, because that
 harness moves a result over 10,240 bytes to a file. The CLI's `inbox` and
 `wait` give one for an agent (18,000, or 9,500 under Antigravity; `--max-bytes`
 of `inbox` sets another), and ask for the response to be measured as
 it is printed (`as_sent`): the JSON response itself, plus what the text
 rendering adds where a string prints longer than it is sent. The person's
-inbox and other local API callers have none unless they ask. The tool reads a
-larger `max_bytes` as 32,000. It adds a note if space remains after
-sizing the page (D152). The local API refuses a larger request.
-The budget counts the whole result the model reads, including the
-envelope and `levels`. The local API measures the result with the
+inbox and other local API callers have none unless they ask. A worker's larger `max_bytes` is read as 32,000. The local API refuses a larger request.
+The budget counts the whole result the model reads, including the envelope. The local API measures the result with the
 shim's rendering rules, including preview compaction (D151).
 `Surface.Inbox` finds the longest prefix that fits. The local API
 measures the first complete page with one message. Each additional
@@ -102,12 +99,12 @@ the remaining interval. Each candidate is measured before acceptance.
 
 Receipts are written for that page only, so Seen can
 confirm nothing else; the rest stays unread, is counted in `more`, and
-the next read offers it again, in the same order. A read that also sets
-a level is two calls of the MCP server, `level` and then `inbox` (F13), so a
-read refused for its budget leaves the level set, and the refusal says so.
+the next read offers it again, in the same order. 
 When the oldest entry alone does
 not fit, the read is refused (`too_large`) with at least the budget it
-needs, and nothing is shown or marked; an entry larger than any
+needs, and nothing is shown or marked. The MCP server then asks for
+that one entry alone at the ceiling, so the call still returns it,
+unless a worker gave its own `max_bytes`. An entry larger than any
 budget (a text of characters written as escapes shows up to about seven
 times its 16 KiB) is returned alone at the ceiling with its text cut
 between characters to fit, and `text_cut` saying how much was left out.
@@ -117,8 +114,7 @@ the longest prefix that fit. It needs no table of character boundaries.
 Every other field of an entry, at its largest, renders under the
 ceiling (27,527 bytes measured), so that cut always fits and no entry holds the
 queue. So no result exceeds 32,000 bytes. The budget never counts tokens and knows nothing of how full
-a model's context is. The recipes tell an agent short of context to ask
-for less. A harness can still set a result aside or cut it, which the caps
+a model's context is.  A harness can still set a result aside or cut it, which the caps
 below prevent. The differential
 tests compare the page with the same prefix of the delivery model's
 listing (`opPage`, cut by `InboxOpts.page`).
@@ -130,7 +126,7 @@ server caps every unread page at `min(25000, MAX_MCP_OUTPUT_TOKENS) -
 its token limit, and no inbox result was measured at more tokens than
 bytes. The variable is read low: every reading a lenient parser could
 make counts, and the least wins. The cap takes the ceiling's place: the
-default is at most the cap, a larger `max_bytes` is read as the cap,
+default is at most the cap, a worker's larger `max_bytes` is read as the cap,
 and the server passes the cap to the daemon
 as the inbox call's `ceiling`, so an oldest entry that fits no smaller
 budget comes cut at the cap. An entry whose fields alone pass the cap
@@ -170,9 +166,7 @@ began, is read apart from the inbox with the inbox tool's `skipped` or
 expired while it was kept out as expired. It pages from the newest back
 with `before` (a message id), like history. Each entry of `recent` (the
 room's last N, whatever the level) says `skipped` when the reader's level
-kept it out. The inbox tool sets
-the level with `level` (for `room`, or every room), `whoami` shows each
-room's level and unread count, and `peek` gives counts and first lines
+kept it out. The `whoami` tool sets the level with `level` (for `room`, or every room) and shows each room's level and unread count, and `peek` gives counts and first lines
 without marking anything; `peek` for one room resolves the room as every
 other read does and takes the first lines from that room only. The person (`human`) has no level: what is
 addressed to the person, and requests for a person, are never filtered, and

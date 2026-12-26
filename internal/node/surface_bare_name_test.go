@@ -103,7 +103,7 @@ func TestAShortPrefixOfTwoMachinesNamesNeither(t *testing.T) {
 		t.Fatal(err)
 	}
 	given := "bob@" + t1.id[:4]
-	want := `"` + given + `": give at least 8 characters of the machine id (a2p2 status lists machines)`
+	want := `"` + given + `": give at least 8 characters of the machine id (peers or a2p2 status list machines)`
 	if _, err := s.Send(ctx, SendInput{Agent: me.ID, Text: "hi", To: []string{given}}); err == nil || err.Error() != want {
 		t.Fatalf("two matches: %v", err)
 	}
@@ -292,7 +292,7 @@ func TestAShortMachinePrefixNamesTheMinimum(t *testing.T) {
 		}
 	}
 	none := "reviewer@000000"
-	want = `"` + none + `": give at least 8 characters of the machine id (a2p2 status lists machines)`
+	want = `"` + none + `": give at least 8 characters of the machine id (peers or a2p2 status list machines)`
 	if _, err := x.s.Send(ctx, SendInput{Agent: x.alice, Text: "hi", To: []string{none}}); err == nil || err.Error() != want {
 		t.Fatalf("no match: %v", err)
 	}

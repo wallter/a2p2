@@ -22,31 +22,25 @@ func TestInboxFiltersPageAndConfirmOnlyMatches(t *testing.T) {
 	two := b.send(localapi.SendReq{Text: "BLOCKED second"})
 	read := func() heldPage {
 		t.Helper()
-		args := map[string]any{"room": "local", "from": []string{b.id, "other"}, "first": []string{"DONE", "BLOCKED:"}, "limit": 1, "max_bytes": 1024}
-		text := ok(t, a, "inbox", args)
+		args := map[string]any{"room": "local", "from": []string{b.id, "other"}}
 		var p heldPage
-		if len(text) > 1024 || json.Unmarshal([]byte(text), &p) != nil {
+		if text := ok(t, a, "inbox", args); json.Unmarshal([]byte(text), &p) != nil {
 			t.Fatal(text)
 		}
 		return p
 	}
-	first := read()
-	if !slices.Equal(ids(first), []string{one}) || first.More != 1 {
-		t.Fatal(first)
+	if p := read(); !slices.Equal(ids(p), []string{wrongWord, one, two}) || p.More != 0 {
+		t.Fatal(p)
 	}
 	if r := refusal(t, a, "ack", map[string]any{"id": wrongSender}); r.Code != node.ErrorNotShown {
 		t.Fatal(r)
-	}
-	second := read()
-	if !slices.Equal(ids(second), []string{two}) || second.More != 0 {
-		t.Fatal(second)
 	}
 	empty := read()
 	if empty.More != 0 || len(empty.Messages) != 0 {
 		t.Fatal(empty)
 	}
 	rest, _ := readHeld(t, a)
-	if !slices.Equal(ids(rest), []string{wrongSender, wrongWord}) {
+	if !slices.Equal(ids(rest), []string{wrongSender}) {
 		t.Fatal(rest)
 	}
 }
@@ -59,12 +53,11 @@ func TestInvalidInboxFiltersMarkNothingSeen(t *testing.T) {
 	b := newWriter(t, c, "bob")
 	id := b.send(localapi.SendReq{Text: "hello"})
 	for _, args := range []map[string]any{
-		{"from": []string{}}, {"first": []string{}}, {"from": []string{""}}, {"from": []string{"bob@x"}},
-		{"first": []string{strings.Repeat("a", node.MaxInboxFilterBytes+1)}},
+		{"from": []string{}}, {"from": []string{""}}, {"from": []string{"bob@x"}},
 		{"from": slices.Repeat([]string{"bob"}, node.MaxInboxFilters+1)},
-		{"first": []string{"hello"}, "peek": true}, {"first": []string{"hello"}, "recent": 1},
 		{"from": []string{"bob"}, "skipped": true}, {"from": []string{"bob"}, "thread": id},
-		{"first": []string{"hello"}, "fetch": strings.Repeat("a", 96)},
+		{"from": []string{"bob"}, "peek": true}, {"from": []string{"bob"}, "recent": 1},
+		{"from": []string{"bob"}, "fetch": strings.Repeat("a", 96)},
 	} {
 		if r := refusal(t, a, "inbox", args); r.Code != node.ErrorInvalid {
 			t.Fatalf("%v: %+v", args, r)
@@ -82,7 +75,7 @@ func TestFilteredInboxWaitLeavesOtherMailUnread(t *testing.T) {
 	agentID(t, a)
 	b := newWriter(t, c, "bob")
 	id := b.send(localapi.SendReq{Text: "NOTE: progress"})
-	text := ok(t, a, "inbox", map[string]any{"first": []string{"DONE"}, "wait_seconds": 1})
+	text := ok(t, a, "inbox", map[string]any{"from": []string{"nobody"}, "wait_seconds": 1})
 	var p struct {
 		Waited bool `json:"waited"`
 		heldPage

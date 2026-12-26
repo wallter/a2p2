@@ -97,14 +97,14 @@ func TestSiblingRepliesShareOnePreviewPerMCPPage(t *testing.T) {
 		}
 		return out
 	}
-	first := read(map[string]any{"limit": 3, "max_bytes": 1100}, 2)
+	first := read(map[string]any{"page": 900}, 2)
 	read(nil, 2)
 	last, _ := readHeld(t, w)
 	if first.More != 2 || len(last.Messages) != 0 {
 		t.Fatal("unexpected page boundaries")
 	}
 	read(map[string]any{"thread": parent}, 4)
-	recent := read(map[string]any{"recent": 5, "max_bytes": 4096}, 4)
+	recent := read(map[string]any{"recent": 5, "page": 4096}, 4)
 
 	full, err := jsonOut(recent)
 	if err != nil {
@@ -170,7 +170,7 @@ func TestUnreadBudgetCountsOneParentPreviewPerPage(t *testing.T) {
 	if err := c.Call(t.Context(), "inbox", q, &all); err != nil || len(all.Entries) != len(ids) {
 		t.Fatal(len(all.Entries), err)
 	}
-	out := localapi.ToolInboxOf(all.Entries[:4], 0, len(ids), nil, all.Entries[0].Room)
+	out := localapi.ToolInboxOf(all.Entries[:4], 0, len(ids))
 	out.CompactPreviews()
 	out.MoreToYou = len(ids)
 	full, err := jsonOut(out)
@@ -184,7 +184,7 @@ func TestUnreadBudgetCountsOneParentPreviewPerPage(t *testing.T) {
 	}
 	t.Logf("%d bytes fit %d replies with repeated previews", q.MaxBytes, len(legacy.Entries))
 	for start := 0; start < len(ids); start += 4 {
-		p, raw := readPage(t, w, map[string]any{"room": "local", "max_bytes": q.MaxBytes})
+		p, raw := readPage(t, w, map[string]any{"room": "local", "page": q.MaxBytes})
 		if len(p.Messages) != 4 || p.More != len(ids)-start-4 || strings.Count(raw, `"re":`) != 1 {
 			t.Fatalf("page at %d: %s", start, raw)
 		}

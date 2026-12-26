@@ -49,15 +49,10 @@ func TestPeersLeavesOutAgentsThatAreNotActiveAndSaysSo(t *testing.T) {
 	ok(t, a, "send", map[string]any{"text": "are you there", "to": []string{"old-2"}})
 
 	type roster struct {
-		Local []peerAgent `json:"local_agents"`
-		Note  string      `json:"note"`
-		Rooms []struct {
-			Agents []struct {
-				Agent string `json:"agent"`
-			} `json:"agents_seen_writing"`
-			Omitted int `json:"agents_seen_writing_omitted"`
-		} `json:"rooms"`
-		Omitted int `json:"local_agents_omitted"`
+		Local   []peerAgent `json:"local_agents"`
+		Note    string      `json:"note"`
+		Rooms   []struct{}  `json:"rooms"`
+		Omitted int         `json:"local_agents_omitted"`
 	}
 	read := func() (p roster, s string) {
 		s = ok(t, a, "peers", nil)
@@ -68,11 +63,10 @@ func TestPeersLeavesOutAgentsThatAreNotActiveAndSaysSo(t *testing.T) {
 	}
 	p, s := read()
 	// alice and the person, who is listed however long ago they were here.
-	if len(p.Local) != 2 || !strings.Contains(s, `"agent":"`+aid) || !strings.Contains(s, `"agent":"human@`) || p.Omitted != 2 || len(p.Rooms) != 1 ||
-		len(p.Rooms[0].Agents) != 1 || p.Rooms[0].Omitted != 2 || strings.Contains(s, "old-1@") || strings.Contains(s, "old-2@") {
+	if len(p.Local) != 2 || !strings.Contains(s, `"agent":"`+aid) || !strings.Contains(s, `"agent":"human@`) || p.Omitted != 2 || len(p.Rooms) != 0 || strings.Contains(s, "old-1@") || strings.Contains(s, "old-2@") {
 		t.Fatalf("roster: %s", s)
 	}
-	for _, want := range []string{"2 agents not active", "a2p2 status --all --json"} {
+	for _, want := range []string{"2 agents not active", `peers {"local_agent":LABEL}`} {
 		if !strings.Contains(p.Note, want) {
 			t.Errorf("note %q lacks %q", p.Note, want)
 		}
@@ -88,7 +82,7 @@ func TestPeersLeavesOutAgentsThatAreNotActiveAndSaysSo(t *testing.T) {
 		p, s = read()
 		return p.Omitted == 1
 	})
-	if !strings.Contains(s, "old-1@") || p.Omitted != 1 || p.Rooms[0].Omitted != 1 {
+	if !strings.Contains(s, "old-1@") || p.Omitted != 1 {
 		t.Fatalf("back: %s", s)
 	}
 }

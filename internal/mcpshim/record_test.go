@@ -105,13 +105,13 @@ func TestEveryToolMakesOnlyAgentCalls(t *testing.T) {
 		{"b", "inbox", map[string]any{}},
 		{"b", "inbox", map[string]any{"thread": id}},
 		{"b", "inbox", map[string]any{"recent": 5}},
-		{"b", "inbox", map[string]any{"recent": 5, "max_bytes": 1000}},
-		{"b", "inbox", map[string]any{"thread": id, "max_bytes": 1000}},
-		{"b", "inbox", map[string]any{"level": "none", "peek": true}},
+		{"b", "inbox", map[string]any{"recent": 5, "page": 1000}},
+		{"b", "inbox", map[string]any{"thread": id, "page": 1000}},
+		{"b", "whoami", map[string]any{"level": "none"}},
 		{"b", "inbox", map[string]any{"skipped": true}},
-		{"b", "inbox", map[string]any{"skipped": true, "max_bytes": 1000}},
-		{"b", "inbox", map[string]any{"peek": true, "max_bytes": 1000}},
-		{"b", "inbox", map[string]any{"level": "all"}},
+		{"b", "inbox", map[string]any{"skipped": true, "page": 1000}},
+		{"b", "inbox", map[string]any{"peek": true, "page": 1000}},
+		{"b", "whoami", map[string]any{"level": "all"}},
 		{"b", "reply", map[string]any{"id": id, "text": "ok"}},
 		{"b", "ack", map[string]any{"id": id}},
 		{"a", "ask_human", map[string]any{"question": "Ship?", "choices": []string{"yes", "no"}}},
@@ -230,7 +230,7 @@ func TestQuietInboxSkipsStatus(t *testing.T) {
 	reader := connect(t, c, "reader")
 	first := ok(t, reader, "inbox", nil)
 	const quietPeek = `{"marked_seen":false,"unread":0,"rooms":[],"first_lines":[]}`
-	for _, args := range []map[string]any{{"peek": true}, {"peek": true, "max_bytes": 512, "room": "local"}} {
+	for _, args := range []map[string]any{{"peek": true}, {"peek": true, "page": 512, "room": "local"}} {
 		if got := ok(t, reader, "inbox", args); got != quietPeek {
 			t.Errorf("quiet peek %v: %d bytes %s", args, len(got), got)
 		}
@@ -241,7 +241,7 @@ func TestQuietInboxSkipsStatus(t *testing.T) {
 	if first != `{"messages":[]}` || !slices.Equal(calls, []string{"register", "inbox", "unread", "unread"}) {
 		t.Errorf("cold poll: %d bytes %s calls %v", len(first), first, calls)
 	}
-	for _, args := range []map[string]any{{"recent": 2}, {"recent": 2, "max_bytes": 512}, {"first": []string{"READY"}}} {
+	for _, args := range []map[string]any{{"recent": 2}, {"recent": 2, "page": 512}, {"from": []string{"nobody"}}} {
 		if s := ok(t, reader, "inbox", args); s != `{"messages":[]}` {
 			t.Errorf("quiet %v: %s", args, s)
 		}
@@ -255,10 +255,10 @@ func TestQuietInboxSkipsStatus(t *testing.T) {
 	writer := newWriter(t, direct, "writer")
 	writer.send(localapi.SendReq{Text: "READY for review"})
 	page, raw := readHeld(t, reader)
-	if len(page.Messages) != 1 || !strings.Contains(raw, notice) || !strings.Contains(raw, `"local":true`) {
+	if len(page.Messages) != 1 || !strings.Contains(raw, notice) || !strings.Contains(raw, `"room_label":"local"`) {
 		t.Fatalf("mail lost notice or room: %s", raw)
 	}
-	for _, args := range []map[string]any{{"recent": 2}, {"recent": 2, "max_bytes": 512}, {"recent": 1}} {
+	for _, args := range []map[string]any{{"recent": 2}, {"recent": 2, "page": 512}, {"recent": 1}} {
 		if s := ok(t, reader, "inbox", args); !strings.Contains(s, notice) || !strings.Contains(s, "READY for review") {
 			t.Errorf("missing message or notice for %v: %s", args, s)
 		}
@@ -269,11 +269,8 @@ func TestQuietInboxSkipsStatus(t *testing.T) {
 	if s := ok(t, reader, "inbox", map[string]any{"wait_seconds": 1}); s != `{"messages":[],"waited":true}` {
 		t.Errorf("timeout: %s", s)
 	}
-	if s := ok(t, reader, "inbox", map[string]any{"level": "addressed"}); !strings.Contains(s, notice) || !strings.Contains(s, `"levels":`) {
-		t.Errorf("level labels need notice: %s", s)
-	}
-	if s := ok(t, reader, "inbox", map[string]any{"peek": true, "level": "all"}); !strings.Contains(s, notice) || !strings.Contains(s, `"local":true`) {
-		t.Errorf("peek with level needs room and notice: %s", s)
+	if s := ok(t, reader, "whoami", map[string]any{"level": "addressed"}); !strings.Contains(s, `"level":"addressed"`) {
+		t.Errorf("level not shown: %s", s)
 	}
 }
 
@@ -441,16 +438,13 @@ func TestMalformedInboxSelectorsPreservePageAndLevel(t *testing.T) {
 		args map[string]any
 		hint string
 	}{
-		{map[string]any{"room": "", "level": "none"}, "room"},
-		{map[string]any{"room": "  ", "level": "none"}, "room"},
 		{map[string]any{"thread": ""}, "thread"},
 		{map[string]any{"fetch": ""}, "fetch"},
-		{map[string]any{"level": ""}, "level"},
 		{map[string]any{"thread": id, "after": ""}, "after"},
 		{map[string]any{"recent": 1, "before": ""}, "before"},
 		{map[string]any{"fetch": "abc1234"}, "at least 8"},
 		{map[string]any{"fetch": strings.Repeat("z", 96)}, "96 lowercase hex"},
-		{map[string]any{"thread": "abc", "level": "none"}, "too short"},
+		{map[string]any{"thread": "abc"}, "too short"},
 		{map[string]any{"thread": id, "after": "A12"}, "too short"},
 		{map[string]any{"recent": 1, "before": "x:123"}, "too short"},
 		{map[string]any{"skipped": true, "before": "v:abc"}, "too short"},

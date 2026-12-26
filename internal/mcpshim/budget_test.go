@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"math/rand/v2"
 	"slices"
-	"strconv"
 	"strings"
 	"testing"
 
@@ -28,17 +27,19 @@ type page struct {
 		Text    string `json:"text"`
 		TextCut string `json:"text_cut"`
 	} `json:"messages"`
-	More   int `json:"more"`
-	Rooms  []localapi.ToolRoom
-	Levels []localapi.ToolLevel `json:"levels"`
-	Note   string               `json:"note"`
+	More int    `json:"more"`
+	Note string `json:"note"`
 }
 
 func readPage(t *testing.T, cs *mcp.ClientSession, args map[string]any) (page, string) {
 	t.Helper()
 	s := ok(t, cs, "inbox", args)
 	max := node.DefaultInboxBytes
-	if m, ok := args["max_bytes"].(int); ok && m != 0 {
+	m, ok := args["page"].(int)
+	if w, isWorker := args["max_bytes"].(int); isWorker {
+		m, ok = w, true
+	}
+	if ok && m != 0 {
 		max = min(m, node.MaxInboxBytes)
 	}
 	if len(s) > max {
@@ -135,7 +136,7 @@ func TestABacklogLargerThanTheBudgetIsReadInPagesWithNothingLostOrRepeated(t *te
 			if calls > 200 {
 				t.Fatalf("max %d: no end after 200 calls", max)
 			}
-			p, _ := readPage(t, a, map[string]any{"max_bytes": max})
+			p, _ := readPage(t, a, map[string]any{"page": max})
 			if len(p.Messages) == 0 {
 				if p.More != 0 {
 					t.Fatalf("max %d: empty page with more %d", max, p.More)
@@ -179,19 +180,19 @@ func TestTheInboxResultNeverExceedsMaxBytes(t *testing.T) {
 	}
 	for calls := 0; calls < 200; calls++ {
 		max := node.MinInboxBytes + r.IntN(node.MaxInboxBytes-node.MinInboxBytes+1)
-		s, isErr := call(t, a, "inbox", map[string]any{"max_bytes": max})
-		if isErr {
-			if !strings.Contains(s, node.ErrorTooLarge) {
-				t.Fatalf("max %d: %s", max, s)
-			}
-			continue
-		}
-		if len(s) > max {
-			t.Fatalf("result is %d bytes, over max_bytes %d", len(s), max)
-		}
+		s := ok(t, a, "inbox", map[string]any{"page": max})
 		var p page
 		if err := json.Unmarshal([]byte(s), &p); err != nil {
 			t.Fatal(err)
+		}
+		// Only an entry larger than the page may pass it, and it comes alone.
+		if len(s) > node.MaxInboxBytes || len(s) > max && len(p.Messages) != 1 {
+			t.Fatalf("result is %d bytes, over the page of %d: %d messages", len(s), max, len(p.Messages))
+		}
+		for _, m := range p.Messages {
+			if m.TextCut != "" {
+				ok(t, a, "inbox", map[string]any{"thread": m.ID})
+			}
 		}
 		if len(p.Messages) == 0 {
 			return
@@ -200,7 +201,7 @@ func TestTheInboxResultNeverExceedsMaxBytes(t *testing.T) {
 	t.Fatal("the backlog was not read in 200 calls")
 }
 
-func TestAnOldestMessageTooLargeForTheBudgetIsRefusedWithTheSizeItNeeds(t *testing.T) {
+func TestAnOldestMessageLargerThanAPageComesAlone(t *testing.T) {
 	t.Parallel()
 	c := startDaemon(t)
 	bob := newWriter(t, c, "bob")
@@ -208,34 +209,19 @@ func TestAnOldestMessageTooLargeForTheBudgetIsRefusedWithTheSizeItNeeds(t *testi
 	agentID(t, a)
 	big := bob.send(localapi.SendReq{Text: strings.Repeat("abcdefgh ", 1000)})
 	small := bob.send(localapi.SendReq{Text: "after the big one"})
-	ref := refusal(t, a, "inbox", map[string]any{"max_bytes": 2000})
-	if ref.Code != node.ErrorTooLarge || ref.Retryable || !strings.Contains(ref.Error, "this page stays unread") {
-		t.Fatalf("refusal %+v", ref)
-	}
-	f := strings.Fields(ref.Error[strings.LastIndex(ref.Error, "max_bytes "):])
-	need, err := strconv.Atoi(f[1])
-	if err != nil || need <= 9000 || need > 9600 || !strings.Contains(ref.Error, "at least") {
-		t.Fatalf("needs %q in %q", f[1], ref.Error)
-	}
-	if n := unread(t, a); n != 2 {
-		t.Fatalf("after the refusal %d unread, want 2", n)
-	}
-	p, s := readPage(t, a, map[string]any{"max_bytes": need})
-	if len(p.Messages) != 1 || p.Messages[0].ID != big || p.More != 1 || len(s) > need {
-		t.Fatalf("with max_bytes %d: %s", need, s)
+	var p page
+	s := ok(t, a, "inbox", map[string]any{"page": 2000})
+	if err := json.Unmarshal([]byte(s), &p); err != nil || len(p.Messages) != 1 || p.Messages[0].ID != big || p.Messages[0].TextCut != "" || p.More != 1 {
+		t.Fatalf("larger than the page: %v: %.300s", err, s)
 	}
 	if p, _ := readPage(t, a, nil); len(p.Messages) != 1 || p.Messages[0].ID != small || p.More != 0 {
 		t.Fatalf("then %+v", p)
 	}
 
-	hidden := bob.send(localapi.SendReq{Text: strings.Repeat("\u200b", 5400)})
+	hidden := bob.send(localapi.SendReq{Text: strings.Repeat("\u200b", 5400)}) // past the most a result holds
 	bob.send(localapi.SendReq{Text: "after the hidden one"})
-	ref = refusal(t, a, "inbox", nil)
-	if ref.Code != node.ErrorTooLarge || !strings.Contains(ref.Error, "more than any max_bytes holds") || !strings.Contains(ref.Error, fmt.Sprintf("max_bytes %d", node.MaxInboxBytes)) {
-		t.Fatalf("refusal %+v", ref)
-	}
-	s = ok(t, a, "inbox", map[string]any{"max_bytes": node.MaxInboxBytes})
 	var alone page
+	s = ok(t, a, "inbox", nil)
 	if err := json.Unmarshal([]byte(s), &alone); err != nil || len(alone.Messages) != 1 || alone.Messages[0].ID != hidden || alone.More != 1 || len(s) > node.MaxInboxBytes || alone.Messages[0].TextCut == "" {
 		t.Fatalf("at the ceiling: %d bytes, more %d", len(s), alone.More)
 	}
@@ -245,30 +231,6 @@ func TestAnOldestMessageTooLargeForTheBudgetIsRefusedWithTheSizeItNeeds(t *testi
 	ok(t, a, "inbox", map[string]any{"thread": hidden})
 	if n := unread(t, a); n != 1 {
 		t.Fatalf("%d unread after the hidden one was read whole, want 1", n)
-	}
-}
-
-func TestLimitAndMaxBytesTogetherWhicheverBindsFirst(t *testing.T) {
-	t.Parallel()
-	c := startDaemon(t)
-	bob := newWriter(t, c, "bob")
-	a := connectAll(t, c, "alice")
-	agentID(t, a)
-	for i := 0; i < 30; i++ {
-		bob.send(localapi.SendReq{Text: fmt.Sprintf("m%02d %s", i, strings.Repeat("x", 300))})
-	}
-	p, _ := readPage(t, a, map[string]any{"limit": 4, "max_bytes": node.MaxInboxBytes})
-	if len(p.Messages) != 4 || p.More != 26 {
-		t.Fatalf("limit binds: %d, more %d", len(p.Messages), p.More)
-	}
-	p, _ = readPage(t, a, map[string]any{"limit": 20, "max_bytes": 2000})
-	if len(p.Messages) < 2 || len(p.Messages) > 4 || p.More != 26-len(p.Messages) {
-		t.Fatalf("max_bytes binds: %d, more %d", len(p.Messages), p.More)
-	}
-	n := len(p.Messages)
-	p, _ = readPage(t, a, map[string]any{"limit": 200})
-	if len(p.Messages) != 26-n || p.More != 0 || p.Messages[0].Text[:3] != fmt.Sprintf("m%02d", 4+n) {
-		t.Fatalf("the rest: %d, more %d", len(p.Messages), p.More)
 	}
 }
 
@@ -293,37 +255,5 @@ func TestTheDefaultBudgetAppliesWhenMaxBytesIsAbsent(t *testing.T) {
 	}
 	if left := 60 - len(p.Messages); len(in.Entries) != min(left, node.DefaultInboxLimit) || in.More != left-len(in.Entries) {
 		t.Fatalf("local API without max_bytes: %d entries, more %d", len(in.Entries), in.More)
-	}
-}
-
-func TestMaxBytesIsCheckedAndCountsTheLevelsOfTheSameCall(t *testing.T) {
-	t.Parallel()
-	c := startDaemon(t)
-	for i := 0; i < 6; i++ {
-		createRoom(t, c, fmt.Sprint("room", i))
-	}
-	bob := newWriter(t, c, "bob")
-	a := connectAll(t, c, "alice")
-	agentID(t, a)
-	for _, args := range []map[string]any{
-		{"max_bytes": 511}, {"max_bytes": 1}, {"max_bytes": -1},
-		{"max_bytes": 1000, "peek": true, "level": "none"}, {"max_bytes": 1000, "recent": 5, "level": "none"},
-		{"max_bytes": 1000, "fetch": strings.Repeat("0", 64)},
-	} {
-		if r := refusal(t, a, "inbox", args); r.Code != node.ErrorInvalid || !strings.Contains(r.Error, "max_bytes") {
-			t.Errorf("%v: %+v", args, r)
-		}
-	}
-
-	bob.send(localapi.SendReq{Text: strings.Repeat("y", 1000)})
-	if p, s := readPage(t, a, map[string]any{"max_bytes": 0}); len(p.Messages) != 1 || len(s) > node.DefaultInboxBytes {
-		t.Fatalf("max_bytes 0: %s", s)
-	}
-	for i := 0; i < 20; i++ {
-		bob.send(localapi.SendReq{Room: fmt.Sprint("room", i%6), Text: strings.Repeat("z", 200)})
-	}
-	p, _ := readPage(t, a, map[string]any{"level": "all", "max_bytes": 2500})
-	if len(p.Levels) != 7 || len(p.Messages) == 0 || p.More != 20-len(p.Messages) {
-		t.Fatalf("levels %d, messages %d, more %d", len(p.Levels), len(p.Messages), p.More)
 	}
 }

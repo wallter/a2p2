@@ -100,68 +100,67 @@ func (sh *shim) peers(ctx context.Context, in peersIn) (string, error) {
 		}
 		return jsonOut(map[string]any{"local_agents": local})
 	}
-	type machine struct {
-		Machine  string `json:"machine"`
-		Name     string `json:"machine_name"`
-		Admin    bool   `json:"admin,omitempty"`
-		Here     bool   `json:"this_machine,omitempty"`
-		IDShared bool   `json:"id_shared,omitempty"`
-	}
 	names, shown := machineNames(st), shownLabels(st)
 	type writer struct {
-		Agent     string `json:"agent"`
-		LastSeen  string `json:"last_seen"`
-		Listening bool   `json:"listening,omitempty"`
+		Agent    string `json:"agent"`
+		LastSeen string `json:"last_seen"`
 	}
+	// A machine is named once, in other_machines: rooms give ids.
 	type room struct {
 		roomRef
-		Machines      []machine `json:"machines"`
-		Omitted       int       `json:"machines_omitted,omitempty"`
-		Agents        []writer  `json:"agents_seen_writing"`
-		AgentsOmitted int       `json:"agents_seen_writing_omitted,omitempty"`
-		Pending       int       `json:"changes_waiting_for_approval,omitempty"`
+		Machines      []string `json:"machines"`
+		Admins        []string `json:"admins,omitempty"`
+		Omitted       int      `json:"machines_omitted,omitempty"`
+		Agents        []writer `json:"agents_seen_writing"`
+		AgentsOmitted int      `json:"agents_seen_writing_omitted,omitempty"`
+		Pending       int      `json:"changes_waiting_for_approval,omitempty"`
 	}
 	now := time.Now()
 	rooms, quietRooms := []room{}, 0
 	// The writers of other machines left out as not active, each once, unless
 	// another room lists them.
 	quiet, listed := map[string]bool{}, map[string]bool{}
-	var capped bool
+	var capped, unheard bool
 	for _, r := range st.Rooms {
-		x := room{roomRef: ref(r.ID, shown[r.ID], st.Local), Machines: []machine{}, Agents: []writer{},
-			Pending: r.Waiting + len(r.Pending)}
+		if r.ID == st.Local { // its agents are local_agents
+			continue
+		}
+		x := room{roomRef: ref(shown[r.ID]), Machines: []string{}, Agents: []writer{}, Pending: r.Waiting + len(r.Pending)}
+		others := map[string]bool{} // members elsewhere with no message here
 		for i, m := range r.Members {
+			id := machineID(m.Node, m.IDShared)
+			if m.Node != st.Node {
+				others["@"+id] = true
+			}
 			if i >= maxListed {
 				x.Omitted = len(r.Members) - i
 				break
 			}
-			x.Machines = append(x.Machines, machine{machineID(m.Node, m.IDShared), machineName(m.Node, m.Name, names, m.IDShared),
-				m.Admin, m.Node == st.Node, m.IDShared})
-		}
-
-		limit := maxListed
-		if r.ID == st.Local {
-			limit = maxLocalAgents
-		}
-		for _, w := range r.Agents {
-			switch {
-			case w.Inactive:
-				// Those of this machine are counted with local_agents.
-				if _, at, _ := strings.Cut(w.Agent, "@"); !strings.HasPrefix(st.Node, at) {
-					quiet[w.Agent] = true
-				}
-			case len(x.Agents) >= limit:
-				capped = true
-			default:
-				listed[w.Agent] = true
-				x.Agents = append(x.Agents, writer{line(w.Agent, 0), w.LastSeen, w.Listening})
+			x.Machines = append(x.Machines, id)
+			if m.Admin {
+				x.Admins = append(x.Admins, id)
 			}
 		}
-		x.AgentsOmitted = len(r.Agents) - len(x.Agents)
+		for _, w := range r.Agents {
+			_, at, _ := strings.Cut(w.Agent, "@")
+			delete(others, "@"+at)
+			switch {
+			case strings.HasPrefix(st.Node, at): // in local_agents
+			case w.Inactive:
+				quiet[w.Agent] = true
+			case len(x.Agents) >= maxListed:
+				capped = true
+				x.AgentsOmitted++
+			default:
+				listed[w.Agent] = true
+				x.Agents = append(x.Agents, writer{line(w.Agent, 0), w.LastSeen})
+			}
+		}
 		if r.Quiet {
 			quietRooms++
 			continue
 		}
+		unheard = unheard || len(others) > 0
 		rooms = append(rooms, x)
 	}
 	agents, omitted := node.ActiveAgents(st.Agents, now, maxLocalAgents)
@@ -181,10 +180,9 @@ func (sh *shim) peers(ctx context.Context, in peersIn) (string, error) {
 		local = append(local, describeAgent(a, st))
 	}
 	type peer struct {
-		Machine  string `json:"machine"`
-		Name     string `json:"machine_name"`
-		State    string `json:"state"`
-		IDShared bool   `json:"id_shared,omitempty"`
+		Machine string `json:"machine"`
+		Name    string `json:"machine_name"`
+		State   string `json:"state"`
 	}
 	others := []peer{}
 	for i, p := range st.Peers {
@@ -200,18 +198,28 @@ func (sh *shim) peers(ctx context.Context, in peersIn) (string, error) {
 		if p.OtherVersion {
 			state = node.OtherVersionText(p.Name)
 		}
-		others = append(others, peer{machineID(p.Node, p.IDShared), machineName(p.Node, p.Name, names, p.IDShared), state, p.IDShared})
+		others = append(others, peer{machineID(p.Node, p.IDShared), machineName(p.Node, p.Name, names, p.IDShared), state})
 	}
 	out := map[string]any{"machine": machineID(st.Node, st.IDShared), "machine_name": machineName(st.Node, st.Name, names, st.IDShared), "rooms": rooms,
-		"local_agents": local, "local_agents_omitted": omitted, "other_machines": others}
+		"local_agents": local, "other_machines": others}
+	if omitted > 0 {
+		out["local_agents_omitted"] = omitted
+	}
 	if quietRooms > 0 {
 		out["quiet_rooms"] = quietRooms
 	}
 	for agent := range listed {
 		delete(quiet, agent)
 	}
+	var notes []string
+	if unheard {
+		notes = append(notes, "An agent of another machine shows here once it has written in the room.")
+	}
 	if note := rosterNote(omitted+len(quiet), capped); note != "" {
-		out["note"] = note
+		notes = append(notes, note)
+	}
+	if len(notes) > 0 {
+		out["note"] = strings.Join(notes, " ")
 	}
 	return jsonOut(out)
 }
@@ -225,5 +233,5 @@ func rosterNote(omitted int, capped bool) string {
 	if capped {
 		why += ", or past the list's limit"
 	}
-	return fmt.Sprintf("%d agents %s are left out; a send to one works as before. a2p2 status --all --json lists all.", omitted, why)
+	return fmt.Sprintf("%d agents %s are left out; a send to one works as before. peers {\"local_agent\":LABEL} shows one of this machine.", omitted, why)
 }

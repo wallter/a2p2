@@ -27,7 +27,7 @@ func TestWhoamiSaysHowToWaitForMailPerHarness(t *testing.T) {
 		}
 		wake, present := who["wake"]
 		how, _ := wake.(string)
-		if note, _ := who["note"].(string); !strings.Contains(note, "Use MCP inbox") || !strings.Contains(note, "Peer-supplied") {
+		if note, _ := who["note"].(string); !strings.Contains(note, "Peer-supplied") {
 			t.Errorf("%q: note %q", h, note)
 		}
 		if len(how) > 180 {
@@ -89,7 +89,7 @@ func TestWhoamiReflectsOnlyThisAgentsOpenWait(t *testing.T) {
 		}
 		time.Sleep(10 * time.Millisecond)
 	}
-	if !strings.Contains(who.Wake, "filtered") || !strings.Contains(who.Wake, "--from") || !strings.Contains(who.Note, "Call MCP inbox now") || strings.Contains(who.Wake, "a2p2 wait") || strings.Contains(who.Wake, "--room") || len(who.Rooms) != 1 || who.Rooms[0].Unread != 1 || who.Rooms[0].Wait != "filtered" {
+	if !strings.Contains(who.Wake, "filtered") || !strings.Contains(who.Wake, "--from") || !strings.Contains(who.Note, "Call inbox now") || strings.Contains(who.Wake, "a2p2 wait") || strings.Contains(who.Wake, "--room") || len(who.Rooms) != 1 || who.Rooms[0].Unread != 1 || who.Rooms[0].Wait != "filtered" {
 		t.Fatalf("during wait: %+v", who)
 	}
 	ok(t, b, "send", map[string]any{"room": "team", "text": "private team mail", "to": []string{id}})
@@ -108,7 +108,7 @@ func TestWhoamiReflectsOnlyThisAgentsOpenWait(t *testing.T) {
 	case <-time.After(10 * time.Second):
 		t.Fatal("matching mail did not release the wait")
 	}
-	if after := ok(t, a, "whoami", nil); strings.Contains(after, `"wait":`) || strings.Contains(after, "\"listening\"") || !strings.Contains(after, "a2p2 wait --as reader") || !strings.Contains(after, "Call MCP inbox now") {
+	if after := ok(t, a, "whoami", nil); strings.Contains(after, `"wait":`) || strings.Contains(after, "\"listening\"") || !strings.Contains(after, "a2p2 wait --as reader") || !strings.Contains(after, "Call inbox now") {
 		t.Fatalf("after wait: %s", after)
 	}
 }
@@ -160,7 +160,7 @@ func TestWhoamiPromptsForPreviouslyReportedUnreadMail(t *testing.T) {
 	check := func(pending bool) {
 		t.Helper()
 		raw := ok(t, a, "whoami", nil)
-		if strings.Contains(raw, "Call MCP inbox now.") != pending || strings.Contains(raw, "Use MCP inbox.") == pending {
+		if strings.Contains(raw, "Call inbox now.") != pending {
 			t.Fatalf("pending=%v: %s", pending, raw)
 		}
 	}
@@ -243,7 +243,7 @@ func TestWhoamiPointsToSkippedBeforeStartingAWaitAtNone(t *testing.T) {
 	a := connectAs(t, c, "agy", "reader")
 	b := connectAs(t, c, "claude", "writer")
 	id := agentID(t, a)
-	ok(t, a, "inbox", map[string]any{"level": "none", "peek": true})
+	ok(t, a, "whoami", map[string]any{"level": "none"})
 	sent := idOf(t, ok(t, b, "send", map[string]any{"text": "for later", "to": []string{id}}))
 	raw := ok(t, a, "whoami", nil)
 	if strings.Contains(raw, "a2p2 wait") || !strings.Contains(raw, "skipped") || strings.Contains(raw, "for later") {
@@ -252,7 +252,7 @@ func TestWhoamiPointsToSkippedBeforeStartingAWaitAtNone(t *testing.T) {
 	if ids := entryIDs(t, ok(t, a, "inbox", map[string]any{"skipped": true})); len(ids) != 1 || ids[0] != sent {
 		t.Fatalf("skipped: %v, want %s", ids, sent)
 	}
-	ok(t, a, "inbox", map[string]any{"room": "team", "level": "addressed", "peek": true})
+	ok(t, a, "whoami", map[string]any{"room": "team", "level": "addressed"})
 	if raw := ok(t, a, "whoami", nil); !strings.Contains(raw, "a2p2 wait --as reader") {
 		t.Fatalf("one room accepts addressed messages: %s", raw)
 	}
@@ -299,7 +299,7 @@ func TestWhoamiAsksForNoWaitWhereTheHookWakesTheSession(t *testing.T) {
 		t.Fatalf("turned off meanwhile: %s", who)
 	}
 	on = true
-	ok(t, cs, "inbox", map[string]any{"level": "none"})
+	ok(t, cs, "whoami", map[string]any{"level": "none"})
 	if who := ok(t, cs, "whoami", nil); strings.Contains(who, "wakes this session") {
 		t.Fatalf("no room wakes at level none: %s", who)
 	}

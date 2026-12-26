@@ -10,7 +10,7 @@
 ### MCP tools
 
 There are seven tools. [PROTOCOL 6](../protocol/06b-behaviour.md) has their arguments
-and results. `whoami` and `peers` are read-only. `send` is marked destructive, since
+and results. `peers` is read-only; `whoami` is not, since it can set a name or a level. `send` is marked destructive, since
 `replaces` rewrites or withdraws a message. `ack` is idempotent. Copy and handled
 reports stay in `a2p2 trace` and the page.
 

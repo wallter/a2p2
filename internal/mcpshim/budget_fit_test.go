@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"slices"
 	"strings"
 	"testing"
 
@@ -71,7 +70,7 @@ func TestEntriesWithEveryMarkFitMaxBytesToTheByte(t *testing.T) {
 		t.Fatal(err)
 	}
 	k := unread(t, readers[0])
-	whole := ok(t, readers[0], "inbox", map[string]any{"max_bytes": node.MaxInboxBytes})
+	whole := ok(t, readers[0], "inbox", map[string]any{"page": node.MaxInboxBytes})
 	for _, mark := range []string{`"files"`, `"choices"`, `"person"`, `"edited":true`} {
 		if !strings.Contains(whole, mark) {
 			t.Fatalf("no %s in the page: %s", mark, whole)
@@ -81,10 +80,10 @@ func TestEntriesWithEveryMarkFitMaxBytesToTheByte(t *testing.T) {
 		t.Log("no changed_by in the page")
 	}
 	size := measured(t, whole, k)
-	if p, s := readPage(t, readers[1], map[string]any{"max_bytes": size}); len(p.Messages) != k || s[:len(s)-20] != whole[:len(s)-20] {
+	if p, s := readPage(t, readers[1], map[string]any{"page": size}); len(p.Messages) != k || s[:len(s)-20] != whole[:len(s)-20] {
 		t.Fatalf("at %d bytes: %d of %d, or a page other than the first reader's", size, len(p.Messages), k)
 	}
-	if p, _ := readPage(t, readers[2], map[string]any{"max_bytes": size - 1}); len(p.Messages) != k-1 || p.More != 1 {
+	if p, _ := readPage(t, readers[2], map[string]any{"page": size - 1}); len(p.Messages) != k-1 || p.More != 1 {
 		t.Fatalf("at %d bytes: %d of %d, more %d", size-1, len(p.Messages), k, p.More)
 	}
 }
@@ -112,11 +111,7 @@ func TestAMessageLargerThanAnyBudgetComesCutToFitAndSaysSo(t *testing.T) {
 	text := strings.Repeat("\x7f", 16372)
 	id := bob.send(localapi.SendReq{Text: text})
 	bob.send(localapi.SendReq{Text: "after it"})
-	ref := refusal(t, a, "inbox", nil)
-	if ref.Code != node.ErrorTooLarge || !strings.Contains(ref.Error, "more than any max_bytes holds") || !strings.Contains(ref.Error, fmt.Sprintf("max_bytes %d to read it with its text cut", node.MaxInboxBytes)) {
-		t.Fatalf("refusal %+v", ref)
-	}
-	s := ok(t, a, "inbox", map[string]any{"max_bytes": node.MaxInboxBytes})
+	s := ok(t, a, "inbox", nil)
 	var r localapi.ToolInbox
 	if err := json.Unmarshal([]byte(s), &r); err != nil {
 		t.Fatal(err)
@@ -150,120 +145,6 @@ func TestAMessageLargerThanAnyBudgetComesCutToFitAndSaysSo(t *testing.T) {
 		t.Fatalf("%d unread after the thread gave it whole, want 1", n)
 	}
 	t.Logf("whole: %d bytes shown; result %d bytes", len(b), len(s))
-}
-
-func TestARequestAboveTheCeilingIsReadAtTheCeilingAndSaysSo(t *testing.T) {
-	t.Parallel()
-	c := startDaemon(t)
-	bob := newWriter(t, c, "bob")
-	a := connectAll(t, c, "alice")
-	agentID(t, a)
-	for i := 0; i < 50; i++ {
-		bob.send(localapi.SendReq{Text: fmt.Sprintf("m%02d %s", i, strings.Repeat("y", 1000))})
-	}
-	note := fmt.Sprintf(`"note":"max_bytes above %d was read as %d`, node.MaxInboxBytes, node.MaxInboxBytes)
-	for _, max := range []int{node.MaxInboxBytes + 1, 40000, 1 << 30} {
-		s := ok(t, a, "inbox", map[string]any{"max_bytes": max, "limit": 1})
-		if len(s) > node.MaxInboxBytes || !strings.Contains(s, note) {
-			t.Fatalf("max_bytes %d: %d bytes: %s", max, len(s), s)
-		}
-	}
-	s := ok(t, a, "inbox", map[string]any{"max_bytes": 40000})
-	var p localapi.ToolInbox
-	if err := json.Unmarshal([]byte(s), &p); err != nil {
-		t.Fatal(err)
-	}
-	if len(s) > node.MaxInboxBytes || len(p.Messages) <= 20 || p.More != 47-len(p.Messages) || !strings.Contains(s, note) {
-		t.Fatalf("%d bytes, %d messages, more %d", len(s), len(p.Messages), p.More)
-	}
-	if n := unread(t, a); n != p.More {
-		t.Fatalf("%d unread, more %d", n, p.More)
-	}
-	for more := p.More; more > 0; {
-		next, _ := readPage(t, a, nil)
-		more = next.More
-	}
-
-	big := bob.send(localapi.SendReq{Text: strings.Repeat("\x7f", 16000)})
-	q, s := readPage(t, a, map[string]any{"max_bytes": 40000})
-	if len(q.Messages) != 1 || q.Messages[0].ID != big || q.Messages[0].TextCut == "" || !strings.Contains(s, note) {
-		t.Fatalf("above the ceiling: %d bytes, %d messages", len(s), len(q.Messages))
-	}
-	if n := unread(t, a); n != 1 {
-		t.Fatalf("%d unread after a cut page, want 1", n)
-	}
-}
-
-func TestPeekSharesFirstLinesAcrossRoomsBeforeTrimming(t *testing.T) {
-	t.Parallel()
-	c := startDaemon(t)
-	createRoom(t, c, "team")
-	bob := newWriter(t, c, "bob")
-	a := connectAll(t, c, "alice")
-	agentID(t, a)
-	for i := range 12 {
-		bob.send(localapi.SendReq{Text: fmt.Sprintf("local %d %s", i, strings.Repeat("界", 64))})
-	}
-	bob.send(localapi.SendReq{Room: "team", Text: "team news"})
-	peek := func(max int) peekOut {
-		t.Helper()
-		text := ok(t, a, "inbox", map[string]any{"peek": true, "max_bytes": max})
-		var p peekOut
-		if json.Unmarshal([]byte(text), &p) != nil || p.Unread != 13 || len(p.Rooms) != 2 || p.MarkedSeen || max > 0 && len(text) > max {
-			t.Fatal(text)
-		}
-		return p
-	}
-
-	if rooms := peek(512); len(rooms.First) != 0 || rooms.FirstOmitted != 10 || rooms.Notice != notice {
-		t.Fatalf("rooms only: %+v", rooms)
-	}
-	full := peek(0)
-	if len(full.First) != 10 || full.FirstOmitted != 0 || full.First[1].Line != "team news" || full.First[1].Room != "team" {
-		t.Fatalf("full peek: %+v", full.First)
-	}
-	for i, f := range slices.Delete(slices.Clone(full.First), 1, 2) {
-		if f.Room != "local" || !strings.HasPrefix(f.Line, fmt.Sprintf("local %d ", i)) {
-			t.Fatalf("local line %d: %+v", i, f)
-		}
-	}
-	want := full
-	want.First, want.FirstOmitted = full.First[:2], 8
-	encoded, err := jsonOut(want)
-	if err != nil {
-		t.Fatal(err)
-	}
-	got := peek(len(encoded))
-	if !slices.Equal(got.First, want.First) || got.FirstOmitted != 8 {
-		t.Fatalf("budgeted peek: %+v", got)
-	}
-	if unread(t, a) != 13 {
-		t.Fatal("peek moved the cursor")
-	}
-}
-
-func TestPeekBudgetFitsEveryPrefixExactly(t *testing.T) {
-	t.Parallel()
-	p := peekOut{Notice: notice, Unread: 11, Rooms: []peekRoom{{Unread: 11}}}
-	for i := range 10 {
-		p.First = append(p.First, peekLine{Line: strings.Repeat("界\n\"<&", i+1)})
-	}
-	var previous string
-	for n := 0; n <= len(p.First); n++ {
-		want := p
-		want.First, want.FirstOmitted = p.First[:n], len(p.First)-n
-		text, err := jsonOut(want)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if got, err := p.encode(len(text)); err != nil || got != text {
-			t.Fatalf("%d lines at exact budget: %q %v", n, got, err)
-		}
-		if got, err := p.encode(len(text) - 1); got != previous || (err != nil) != (n == 0) {
-			t.Fatalf("%d lines one byte short: %q %v", n, got, err)
-		}
-		previous = text
-	}
 }
 
 func TestMCPDoesNotRetryAnOversizedLocalReply(t *testing.T) {

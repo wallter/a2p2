@@ -23,39 +23,26 @@ func TestPeersAndWhoami(t *testing.T) {
 	agentID(t, b)
 	ok(t, a, "send", map[string]any{"text": "hi"})
 	var p struct {
-		Machine string `json:"machine"`
-		Name    string `json:"machine_name"`
-		Rooms   []struct {
-			Room     string `json:"room"`
-			Label    string `json:"room_label"`
-			Machines []struct {
-				Machine string `json:"machine"`
-				Name    string `json:"machine_name"`
-				Admin   bool
-			}
-			Agents []struct {
-				Agent    string `json:"agent"`
-				LastSeen string `json:"last_seen"`
-			} `json:"agents_seen_writing"`
-		}
+		Machine     string     `json:"machine"`
+		Name        string     `json:"machine_name"`
+		Rooms       []struct{} `json:"rooms"`
 		LocalAgents []struct {
 			Agent string `json:"agent"`
 		} `json:"local_agents"`
 	}
 	s := ok(t, b, "peers", nil)
-	if err := json.Unmarshal([]byte(s), &p); err != nil || len(p.Rooms) != 1 || p.Rooms[0].Label != "local" ||
-		len(p.Rooms[0].Machines) != 1 || !p.Rooms[0].Machines[0].Admin || p.Rooms[0].Machines[0].Name != "testbox" ||
-		len(p.LocalAgents) != 3 || p.LocalAgents[0].Agent == "" || len(p.Rooms[0].Agents) != 1 ||
-		p.Rooms[0].Agents[0].Agent != alice || p.Rooms[0].Agents[0].LastSeen == "" || p.Name != "testbox" {
+	// The local room's agents are local_agents; the room itself is not repeated.
+	if err := json.Unmarshal([]byte(s), &p); err != nil || len(p.Rooms) != 0 || len(p.LocalAgents) != 3 ||
+		!strings.Contains(s, alice) || p.Name != "testbox" {
 		t.Fatal(err, s)
 	}
 	var w map[string]any
 	if err := json.Unmarshal([]byte(ok(t, a, "whoami", nil)), &w); err != nil || !strings.HasPrefix(w["agent"].(string), "alice@") ||
-		!strings.HasPrefix(w["human"].(string), "human@") || w["machine"] != p.Machine || w["machine_name"] != "testbox" {
+		w["machine"] != p.Machine || w["machine_name"] != "testbox" {
 		t.Fatal(err, w)
 	}
 	rooms := w["rooms"].([]any)
-	if r := rooms[0].(map[string]any); r["room"] != p.Rooms[0].Room || r["room_label"] != "local" {
+	if r := rooms[0].(map[string]any); r["room_label"] != "local" || r["level"] != "addressed" {
 		t.Fatal(w)
 	}
 }
@@ -100,7 +87,7 @@ func TestInboxEntriesAreCompact(t *testing.T) {
 		Messages []map[string]any `json:"messages"`
 		Rooms    []map[string]any `json:"rooms"`
 	}
-	if err := json.Unmarshal([]byte(out), &m); err != nil || len(m.Messages) != 1 || len(m.Rooms) != 1 {
+	if err := json.Unmarshal([]byte(out), &m); err != nil || len(m.Messages) != 1 || m.Rooms != nil {
 		t.Fatal(err, out)
 	}
 	for _, k := range []string{"key", "version", "kind", "room", "from_node", "thread", "parent_state"} {
@@ -108,7 +95,7 @@ func TestInboxEntriesAreCompact(t *testing.T) {
 			t.Errorf("entry has %s: %s", k, out)
 		}
 	}
-	if strings.Count(out, id) != 1 || strings.Contains(out, "\n ") || len(out) > 452 {
+	if strings.Count(out, id) != 1 || strings.Contains(out, "\n ") || len(out) > 340 {
 		t.Errorf("%d bytes: %s", len(out), out)
 	}
 	t.Logf("one entry: %d bytes", len(out))
