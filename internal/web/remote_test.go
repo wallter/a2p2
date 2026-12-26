@@ -43,7 +43,7 @@ func withOther(t *testing.T, e *env, may ...remote.Right) (*env, *otherComputer)
 	h := localapi.RemoteHost(there.s, "t", nil)
 	h.Rights = func(context.Context, string) ([]remote.Right, error) { return may, nil }
 	link := &otherComputer{serve: remote.NewServe(h), rights: h.Rights}
-	e.web.others = remote.NewComputers(t.Context(), e.id, link, func() []remote.Known {
+	e.web.others = remote.NewComputers(t.Context(), link, func() []remote.Known {
 		return []remote.Known{{ID: there.id, Name: "there"}}
 	})
 	return there, link
@@ -133,7 +133,7 @@ func TestATabNeverWritesToAnotherComputerThanItsOwn(t *testing.T) {
 	e := setup(t)
 	there, link := withOther(t, e, remote.See, remote.Write)
 	gone := strings.Repeat("ab", 48) // and the one that is left bears its id as a name
-	e.web.others = remote.NewComputers(t.Context(), e.id, link, func() []remote.Known {
+	e.web.others = remote.NewComputers(t.Context(), link, func() []remote.Known {
 		return []remote.Known{{ID: there.id, Name: gone}}
 	})
 	for _, name := range []string{gone, gone[:8], there.id[:8]} {

@@ -21,6 +21,24 @@ func (s *Surface) HeardFrom(id string) (at time.Time) {
 	return at
 }
 
+// SilentText is what status says of a machine that answers at none of its
+// addresses, or empty.
+func (s *Surface) SilentText(id string) string {
+	name, heard := s.r.nameOf(id), s.HeardFrom(id)
+	if s.noAnswer(id, name, nil, heard) == nil {
+		return "" // the usual case lists no rooms
+	}
+	rooms, err := s.r.List(context.Background())
+	if err != nil {
+		return ""
+	}
+	s.named(rooms)
+	if n := s.noAnswer(id, name, rooms, heard); n != nil {
+		return n.Text
+	}
+	return ""
+}
+
 // OtherComputers lists the computers that share a room with this one, by the
 // names they gave themselves.
 func (s *Surface) OtherComputers() []remote.Known {

@@ -72,7 +72,7 @@ func TestTheOtherComputersAreAskedOnlyWhenSomebodyLooks(t *testing.T) {
 			fullID("a"): refuses, fullID("b"): says(`"see","write"`), fullID("c"): tooOld,
 		}}
 		known := []Known{{fullID("a"), "anna"}, {fullID("b"), "berta"}, {fullID("c"), "cora"}, {fullID("d"), "dora"}}
-		c := NewComputers(t.Context(), fullID("f"), link, func() []Known { return known })
+		c := NewComputers(t.Context(), link, func() []Known { return known })
 		time.Sleep(time.Hour)
 		if n := link.asked(); n != 0 {
 			t.Fatalf("%d questions while nobody looked", n)
@@ -89,7 +89,7 @@ func TestTheOtherComputersAreAskedOnlyWhenSomebodyLooks(t *testing.T) {
 		if got := states(cs); got != "berta ready, dora not_reachable, cora too_old, anna not_allowed" {
 			t.Fatalf("second look: %s", got)
 		}
-		if w := cs[3].Why; !strings.Contains(w, "a2p2 allow remote --machine "+fullID("f")) {
+		if w := cs[3].Why; !strings.Contains(w, "terminal: a2p2 allow remote") || strings.Contains(w, "--machine") {
 			t.Errorf("not allowed: %s", w)
 		}
 		if w := cs[1].Why; !strings.Contains(w, "switched off") || !strings.Contains(w, "only connects out") {
@@ -135,7 +135,7 @@ func TestFiftyComputersMostlyOffAreAskedAFewAtATime(t *testing.T) {
 				link.answer[id] = says(`"see"`)
 			}
 		}
-		c := NewComputers(t.Context(), "", link, func() []Known { return known })
+		c := NewComputers(t.Context(), link, func() []Known { return known })
 		for range 12 {
 			c.List(t.Context(), false)
 			time.Sleep(time.Second)
@@ -155,7 +155,7 @@ func TestEachUseSaysWhetherAComputerCanStillBeControlled(t *testing.T) {
 	id := fullID("a")
 	var do func(Request) (Reply, error)
 	link := &farAway{answer: map[string]func(Request) (Reply, error){id: func(q Request) (Reply, error) { return do(q) }}}
-	c := NewComputers(t.Context(), fullID("f"), link, func() []Known { return []Known{{id, "an\u202ena"}, {fullID("b"), "bob"}, {fullID("c"), "BOB"}} })
+	c := NewComputers(t.Context(), link, func() []Known { return []Known{{id, "an\u202ena"}, {fullID("b"), "bob"}, {fullID("c"), "BOB"}} })
 	state := func() string {
 		k := c.computer(Known{ID: id})
 		return fmt.Sprint(k.State, k.May)
@@ -205,14 +205,14 @@ func TestARefusedWriteIsNoSignThatReadingIsAllowed(t *testing.T) {
 	id := fullID("a")
 	link := &farAway{answer: map[string]func(Request) (Reply, error){id: refuses}}
 	for _, op := range []string{"send", "answer"} {
-		c := NewComputers(t.Context(), fullID("f"), link, func() []Known { return []Known{{id, "anna"}} })
+		c := NewComputers(t.Context(), link, func() []Known { return []Known{{id, "anna"}} })
 		for _, before := range []string{StateAsking, StateNotAllowed} {
 			if before != StateAsking {
 				c.learn(id, before, nil)
 			}
 			_, err := c.Ask(t.Context(), id, Request{Op: op, Key: "k"})
 			if err == nil || strings.Contains(err.Error(), "read") || !strings.HasPrefix(err.Error(), "anna does not let this computer ") ||
-				!strings.Contains(err.Error(), "a2p2 allow remote ") || !strings.HasSuffix(err.Error(), "--machine "+fullID("f")) {
+				!strings.Contains(err.Error(), "a2p2 allow remote") || strings.Contains(err.Error(), "--machine") {
 				t.Errorf("%s: %v", op, err)
 			}
 			if k := c.computer(Known{ID: id}); k.State != before || k.May != nil {
@@ -224,7 +224,7 @@ func TestARefusedWriteIsNoSignThatReadingIsAllowed(t *testing.T) {
 
 func TestTwoRightsThatAreRefusedAtOnceAreBothGone(t *testing.T) {
 	id := fullID("a")
-	c := NewComputers(t.Context(), fullID("f"), nil, func() []Known { return nil })
+	c := NewComputers(t.Context(), nil, func() []Known { return nil })
 	for range 5000 {
 		c.learn(id, StateReady, []Right{See, Write, Approve})
 		var ready atomic.Int32
@@ -248,7 +248,7 @@ func TestANameNeverStandsForAnID(t *testing.T) {
 	a, b := fullID("a"), fullID("b")
 	link := &farAway{answer: map[string]func(Request) (Reply, error){a: says(`"see","write"`), b: says(`"see","write"`)}}
 	known := []Known{{a, "anna"}, {b, a}, {fullID("c"), a[:8]}, {fullID("d"), "bob"}, {fullID("e"), "BOB"}}
-	c := NewComputers(t.Context(), fullID("f"), link, func() []Known { return known })
+	c := NewComputers(t.Context(), link, func() []Known { return known })
 	door := NewDoor(Host{
 		Rights:   func(context.Context, string) ([]Right, error) { return []Right{See, Write}, nil },
 		Handlers: map[string]Handler{}, Note: func(context.Context, Line) error { return nil }, Now: time.Now,
@@ -294,7 +294,7 @@ func TestARepeatedWriteOfADeviceAtAnotherComputerIsLoggedAsOne(t *testing.T) {
 		calls++
 		return Reply{Result: fmt.Appendf(nil, `{"id":"m","already":%t}`, calls > 1)}, nil
 	}}}
-	c := NewComputers(t.Context(), fullID("f"), link, func() []Known { return []Known{{a, "anna"}} })
+	c := NewComputers(t.Context(), link, func() []Known { return []Known{{a, "anna"}} })
 	var log []string
 	door := NewDoor(Host{
 		Rights: func(context.Context, string) ([]Right, error) { return []Right{See, Write}, nil },

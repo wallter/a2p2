@@ -124,7 +124,7 @@ func alertCheck(a localapi.Alert, room string, full bool) harness.Check {
 		case a.ID != "":
 			ch.Fix = "if you did not take this decision, run a2p2 net on --outbound-only (or a2p2 net off) at a terminal"
 		default:
-			ch.Fix = networkFix
+			ch.Fix = networkFix(a.Text)
 		}
 	case node.AlertPermission:
 		ch.Fix = "a2p2 allow list shows it and marks it as read. To end it: a2p2 allow stop " + a.ID

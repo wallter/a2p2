@@ -102,7 +102,7 @@ func newEnv(t *testing.T) *env {
 		<-ctx.Done()
 		return remote.Done{Result: "too late"}, nil
 	}
-	others := remote.NewComputers(t.Context(), m.ID, e.far, func() []remote.Known { return []remote.Known{{ID: e.far.id, Name: "studio"}} })
+	others := remote.NewComputers(t.Context(), e.far, func() []remote.Known { return []remote.Known{{ID: e.far.id, Name: "studio"}} })
 	e.d = New(t.Context(), Opts{Self: m.ID, Grants: e.s.Grants(), Remote: remote.NewDoor(host, remote.Known{ID: m.ID, Name: "box"}, others),
 		Listen: func(addr string) (net.Listener, error) { return net.Listen("tcp", addr) }})
 	set, err := grants.CheckDoor(origin, owner)

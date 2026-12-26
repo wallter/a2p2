@@ -83,6 +83,7 @@ func (j *Joiner) joinAccept(ctx context.Context, token, preview string, wait tim
 		return JoinOutcome{}, unreachableAdmin(tok, err)
 	}
 	if rp.Status == wire.JoinStatusTooManyRequests || rp.Status == wire.JoinStatusServiceUnavailable {
+		j.pagingOf(h).unsent.Store(true)
 		return JoinOutcome{State: JoinLimited, Room: rec.Room, Retry: min(max(rp.RetryAfter, time.Second), JoinRetryMax)}, nil
 	}
 	switch {

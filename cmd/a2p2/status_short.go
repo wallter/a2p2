@@ -109,8 +109,11 @@ func joiningLines(st localapi.Status) (lines []string) {
 			lines = append(lines, "could not join "+shown+": "+display.EscapeDisplay(j.Failed))
 			continue
 		}
-		lines = append(lines, fmt.Sprintf("waiting to join %s, since %s; cancel: %s", shown, clock(j.Since),
-			shellLine([]string{"a2p2", "room", "leave", name})))
+		how := "waiting to join " + shown + ", since " + clock(j.Since)
+		if j.NotSent != "" {
+			how = "not joining " + shown + " yet: " + display.EscapeDisplay(j.NotSent)
+		}
+		lines = append(lines, how+"; cancel: "+shellLine([]string{"a2p2", "room", "leave", name}))
 	}
 	return lines
 }

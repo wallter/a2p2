@@ -11,7 +11,7 @@ const connectedFor = 3 * time.Minute
 func (c *Computers) why(k Known, state string) string {
 	switch state {
 	case StateNotAllowed:
-		return k.Shown() + " does not allow this computer." + c.allowThere()
+		return k.Shown() + " does not allow this computer." + allowThere
 	case StateTooOld:
 		return k.Shown() + " needs a2p2 " + since + " or newer for this: update a2p2 there"
 	case StateUnreachable:
@@ -20,9 +20,8 @@ func (c *Computers) why(k Known, state string) string {
 	return ""
 }
 
-func (c *Computers) allowThere() string {
-	return " If it is yours, allow it there, at a terminal: a2p2 allow remote --machine " + c.self
-}
+// allowThere names no id: the command there lists the computers to choose from.
+const allowThere = " If it is yours, allow it there, at a terminal: a2p2 allow remote"
 
 func (c *Computers) whyUnreachable(k Known) string {
 	c.mu.Lock()
@@ -36,22 +35,29 @@ func (c *Computers) whyUnreachable(k Known) string {
 		heard = c.Heard(k.ID)
 	}
 	name := k.Shown()
-	if !heard.IsZero() && c.now().Sub(heard) < connectedFor {
+	silent := ""
+	if c.Silent != nil {
+		silent = c.Silent(k.ID)
+	}
+	if silent == "" && !heard.IsZero() && c.now().Sub(heard) < connectedFor {
 		switch last.state {
 		case StateReady:
-			return name + " allowed this computer when it last answered, at " + clock(last.at) + ", and does not let it in now. Messages still" +
-				" pass, so it is switched on: the permission there has ended, or the connection is being opened again." + c.allowThere()
+			return name + " allowed this computer when it last answered, at " + clock(last.at) + ", and does not let it in now. Messages last" +
+				" passed at " + clock(heard) + ": it was switched off since, the connection is being opened again, or the permission there has ended." + allowThere
 		case StateTooOld:
 			return c.why(k, StateTooOld)
 		}
-		return name + " has not let this computer in. Messages pass, so it is switched on: it does not allow this computer, or its a2p2 is older than " +
-			since + "." + c.allowThere()
+		return name + " has not let this computer in. Messages passed at " + clock(heard) + ", so it was switched on then: it does not allow this computer, or its a2p2 is older than " +
+			since + "." + allowThere
 	}
-	s := name + " cannot be reached: "
-	if heard.IsZero() {
-		s += "it is switched off or not connected, or it only connects out and does not allow this computer."
-	} else {
-		s += "it is switched off or not connected. The last message from it came at " + clock(heard) + "."
+	s := name + " cannot be reached: it is switched off or not connected"
+	switch {
+	case silent != "":
+		s = silent
+	case heard.IsZero():
+		s += ", or it only connects out and does not allow this computer."
+	default:
+		s += ". The last message from it came at " + clock(heard) + "."
 	}
 	switch last.state {
 	case StateReady:

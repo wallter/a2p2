@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/wallter/a2p2/internal/daemon"
 	"github.com/wallter/a2p2/internal/harness"
@@ -119,6 +120,25 @@ func TestUninstallAllStopsTheDaemonAndNamesWhatStaysWithoutDeletingIt(t *testing
 		if _, err := os.Stat(path); err != nil {
 			t.Error(err)
 		}
+	}
+}
+
+// A daemon of another version, or one that hangs, refuses the look and has the home all the same.
+func TestUninstallAllFailsWhenADaemonThatDoesNotAnswerStays(t *testing.T) {
+	d, _, program := uninstallHome(t)
+	link := daemon.SockPath(d.home)
+	if err := os.Remove(link); err != nil {
+		t.Fatal(err)
+	}
+	old, oldRetry := stopWait, stopRetry
+	stopWait, stopRetry = 50*time.Millisecond, 10*time.Millisecond
+	t.Cleanup(func() { stopWait, stopRetry = old, oldRetry })
+	if out, err := uninstallAllRun(t, "--all", "--dry-run"); err != nil || !strings.Contains(out, "would stop the daemon") {
+		t.Errorf("dry run: %v\n%s", err, out)
+	}
+	out, err := uninstallAllRun(t, "--all")
+	if err == nil || !strings.Contains(out, "the daemon did not stop") || strings.Contains(out, "no daemon is running") || strings.Contains(out, "  "+program+"\n") {
+		t.Fatalf("%v\n%s", err, out)
 	}
 }
 

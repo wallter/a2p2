@@ -77,7 +77,7 @@ func (c *cmd) computerAnd(args []string, words int) (on, text string, err error)
 }
 
 func (c *cmd) historyCmd(args []string) error {
-	room := c.scopeFlag("room", "room label or id there (default: local)")
+	room := c.scopeFlag("room", "room label or id there (default: every room)")
 	n := c.fs.Int("n", 50, fmt.Sprintf("how many messages (max %d)", node.MaxHistory))
 	before := c.scopeFlag("before", "only messages before this message id")
 	on, text, err := c.computerAnd(args, -1)
@@ -139,8 +139,15 @@ func printFar(out io.Writer, res localapi.Entries, rooms bool) {
 		fmt.Fprintf(out, "(there are older ones: add --before %s)\n", entryID(res.Entries[0]))
 	}
 	for _, e := range res.Entries {
-		printEntry(out, e, "", rooms)
+		printFarEntry(out, e, rooms)
 	}
+}
+
+// printFarEntry prints a message as another computer gave it: what that one
+// calls its own is not of this machine.
+func printFarEntry(out io.Writer, e localapi.Entry, room bool) {
+	e.FromThisMachine = false
+	printEntry(out, e, "", room)
 }
 
 func (c *cmd) sendThere(on, text, key string, args map[string]any) error {
@@ -164,8 +171,16 @@ func (c *cmd) sendThere(on, text, key string, args map[string]any) error {
 	if err == nil {
 		return nil
 	}
+	maybe := "It may have been sent all the same: repeat the command with --client-ref " + key + ", and it is written once"
+	if c.interrupted() && brokenOff(err) {
+		return c.stopFor(maybe)
+	}
 	if code := errorCode(err); code == node.ErrorUnavailable || code == node.ErrorInternal {
-		return fmt.Errorf("%w. It may have been sent all the same: repeat the command with --client-ref %s, and it is written once", err, key)
+		end := "."
+		if strings.HasSuffix(err.Error(), ".") {
+			end = ""
+		}
+		return fmt.Errorf("%w%s %s", err, end, maybe)
 	}
 	return err
 }

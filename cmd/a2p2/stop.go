@@ -3,11 +3,23 @@ package main
 import (
 	"context"
 	"fmt"
+	"os"
 	"time"
 
 	"github.com/wallter/a2p2/internal/daemon"
 	"github.com/wallter/a2p2/internal/localapi"
 )
+
+// daemonThere says whether a daemon has the home, also one that does not answer
+// or is of another version. ended looks, when nobody answers, whether none runs.
+func daemonThere(c *cmd, ended func(home string) bool) (cl *localapi.Client, runs bool) {
+	cl, ok := daemon.Running(c.ctx, c.home)
+	if ok {
+		return cl, true
+	}
+	_, err := os.Stat(c.home)
+	return cl, err == nil && !ended(c.home)
+}
 
 func stopDaemon(c *cmd, cl *localapi.Client) error {
 

@@ -114,12 +114,19 @@ func TestReadingTheListOfPermissionsMarksThemReadOnlyForAPerson(t *testing.T) {
 		}
 		return len(as)
 	}
-	list := func(terminal bool) error {
-		_, _, err := d.run(t, terminal, "", "allow", "list")
+	list := func(terminal bool, args ...string) error {
+		_, _, err := d.run(t, terminal, "", "allow", append([]string{"list"}, args...)...)
 		return err
 	}
 	if err := list(false); err != nil || news() != 1 {
 		t.Fatalf("a script read it: %v, %d alerts", err, news())
+	}
+	if err := list(true); err != nil || news() != 1 {
+		t.Fatalf("it went to a file: %v, %d alerts", err, news())
+	}
+	d.outTerm = true
+	if err := list(true, "--json"); err != nil || news() != 1 {
+		t.Fatalf("--json is for a program: %v, %d alerts", err, news())
 	}
 	d.brokenOut = true
 	if err := list(true); exitCode(err) != 1 || news() != 1 {

@@ -197,6 +197,9 @@ func waitJoin(c *cmd, noWait bool, accept func(waitMS int64, o *localapi.AcceptR
 		var o localapi.AcceptResp
 		raw, err := accept(waitMS, &o)
 		if err != nil {
+			if c.interrupted() {
+				return c.stopFor("the daemon keeps checking for the approval, and a2p2 status shows how the join stands")
+			}
 			return err
 		}
 		switch o.State {
@@ -207,9 +210,16 @@ func waitJoin(c *cmd, noWait bool, accept func(waitMS int64, o *localapi.AcceptR
 			if joinNow().After(deadline) {
 				return refusal(node.ErrorRateLimited, "the admin's computer has put this join off for half an hour; its person can look at a2p2 doctor there")
 			}
-			retry := time.Duration(o.RetryMS) * time.Millisecond
-			fmt.Fprintf(c.stderr(), "The admin's computer takes few joins at a time: going on in %s.\n", retry.Round(time.Second))
+			retry := (time.Duration(o.RetryMS) * time.Millisecond).Round(time.Second)
+			if noWait {
+				return refusal(node.ErrorRateLimited, "the request to join was not sent yet: the admin's computer takes few joins at a time. "+
+					"Run a2p2 join again in %s, with the same invite", retry)
+			}
+			fmt.Fprintf(c.stderr(), "The admin's computer takes few joins at a time: going on in %s.\n", retry)
 			if err := joinSleep(c.ctx, retry); err != nil {
+				if c.interrupted() {
+					return c.stopFor("the request to join was not sent yet; run a2p2 join again, with the same invite")
+				}
 				return err
 			}
 			began, said = joinNow(), 0

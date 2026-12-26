@@ -8,6 +8,7 @@ import (
 	"errors"
 	"io"
 	"net"
+	"os"
 	"strings"
 	"testing"
 
@@ -79,6 +80,11 @@ func TestJSONIsNotAFlagOfTheCommandsThatPrintNoAnswer(t *testing.T) {
 	}
 }
 
+// stopsAtRead is a terminal whose person presses Ctrl-C at the question.
+type stopsAtRead func()
+
+func (stop stopsAtRead) Read([]byte) (int, error) { stop(); select {} }
+
 func TestRoomRemoveTakesTheNameAndAsksAtOnceAtATerminal(t *testing.T) {
 	d := wholeDaemon(t)
 	joined := wholeDaemonListening(t, "127.0.0.1:1", func(string) (net.Listener, error) { return nil, errors.New("outbound only") }, `"name":"laptop",`)
@@ -97,6 +103,15 @@ func TestRoomRemoveTakesTheNameAndAsksAtOnceAtATerminal(t *testing.T) {
 	if got := d.members(t, "team"); len(got) != 2 {
 		t.Fatalf("removed without a yes: %v", got)
 	}
+	if qs := d.requests(t); err.Error() != nothingChanged || len(qs) != 0 {
+		t.Fatalf("without a yes: %v, and still waits: %v", err, qs)
+	}
+	stopped, stop := context.WithCancelCause(t.Context())
+	d.ctx, d.input = stopped, stopsAtRead(func() { stop(signalled{os.Interrupt}) })
+	if _, _, err := d.run(t, true, "", "room", "remove", "team", name); err == nil || len(d.requests(t)) != 0 {
+		t.Fatalf("Ctrl-C at the question: %v, and still waits: %v", err, d.requests(t))
+	}
+	d.ctx, d.input = nil, nil
 	out, serr, err = d.run(t, true, "yes\n", "room", "remove", "team", name)
 	if err != nil || !strings.Contains(out, "approved") {
 		t.Fatalf("remove: %q %q %v", out, serr, err)

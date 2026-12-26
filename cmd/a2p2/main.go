@@ -11,7 +11,6 @@ import (
 
 	"github.com/wallter/a2p2/internal/daemon"
 	"github.com/wallter/a2p2/internal/harness"
-	"github.com/wallter/a2p2/internal/localapi"
 	"github.com/wallter/a2p2/internal/mailwait"
 	"github.com/wallter/a2p2/internal/mcpshim"
 )
@@ -52,20 +51,7 @@ func run(ctx context.Context, name string, args []string) (err error) {
 	out := &printed{w: c.stdout()}
 	c.out = out
 	defer func() {
-		if c.halted != nil {
-			err = c.halted
-		}
-		if c.help && errors.Is(err, errUsage) {
-			fmt.Fprint(c.stderr(), c.helpText.String())
-			err = nil
-		}
-		if errors.Is(err, errUsage) && c.flags.msg != "" {
-			err = flagError(flagLine(c.helpName(), c.flags.msg))
-		}
-		var apiErr *localapi.Error
-		if !*c.json && errors.As(err, &apiErr) && apiErr.User {
-			err = cliError(apiErr)
-		}
+		err = c.outcome(err)
 		if *c.json && err != nil && !out.any {
 			err = reportJSON(c.stdout(), err)
 		}
@@ -98,13 +84,10 @@ func run(ctx context.Context, name string, args []string) (err error) {
 		if err := c.fs.Parse(permute(c.fs, args)); err != nil || c.fs.NArg() > 0 {
 			return usagef("a2p2 stop: takes no arguments")
 		}
-		cl, ok := daemon.Running(ctx, c.home)
-		if !ok {
-
-			if _, err := os.Stat(c.home); err != nil || daemon.ForgetCrash(c.home) {
-				_, err := fmt.Fprintln(c.stdout(), "not running")
-				return err
-			}
+		cl, runs := daemonThere(c, daemon.ForgetCrash)
+		if !runs {
+			_, err := fmt.Fprintln(c.stdout(), "not running")
+			return err
 		}
 		if err := stopDaemon(c, cl); err != nil {
 			return err

@@ -178,8 +178,8 @@ func notApplied(n localapi.Network) error {
 	if n.Applied == "" || n.Reason == "being applied" {
 		return nil
 	}
-	return fmt.Errorf("the decision is recorded, but this machine is %s: %s. If another program uses that port, choose another: a2p2 net on HOST:PORT",
-		n.Applied, display.EscapeDisplay(n.Reason))
+	return fmt.Errorf("the decision is recorded, but this machine is %s: %s. To fix it: %s",
+		n.Applied, display.EscapeDisplay(n.Reason), networkFix(n.Reason))
 }
 
 func heldText(held []addrbook.HeldAddr) string {

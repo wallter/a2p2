@@ -180,6 +180,7 @@ func (j *Joiner) run(ctx context.Context, jn store.Join, pg *paging, wait time.D
 			if err != nil || !sameTerms(jn, p) {
 				return j.end(ctx, jn, JoinOutcome{State: wire.JoinStateRefused, Room: jn.Room, Reason: ErrTermsChanged.Msg})
 			}
+			pg.unsent.Store(true)
 			return JoinOutcome{State: wire.JoinStatePreviewed, Room: jn.Room, Reason: ReasonNotAccepted}, nil
 		case rp.Status == wire.JoinStatusAccepted:
 			// The admin machine answers and a person is deciding: ask at its pace, as
@@ -187,6 +188,7 @@ func (j *Joiner) run(ctx context.Context, jn store.Join, pg *paging, wait time.D
 			delay = JoinRetry
 			pause = min(max(time.Duration(a.RetryMS)*time.Millisecond, JoinRetry), JoinRetryMax)
 			answered = true
+			pg.unsent.Store(false)
 		case rp.Status == wire.JoinStatusOK && a.State == wire.JoinStateSigned:
 
 			if pg.from.IsZero() {

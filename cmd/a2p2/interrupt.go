@@ -40,6 +40,15 @@ type signalStop struct {
 
 func (s signalStop) Error() string { return "stopped; " + s.changed }
 
+// interrupted says whether a signal ended the context of the command.
+func (c *cmd) interrupted() bool { return errors.As(context.Cause(c.ctx), new(signalled)) }
+
+// brokenOff says whether err is only what the end of the context did to a call.
+// a2p2 wait has statuses of its own.
+func brokenOff(err error) bool {
+	return (errors.Is(err, context.Canceled) || errors.As(err, new(signalled))) && !errors.As(err, new(waitFailed))
+}
+
 const nothingChanged = "nothing changed"
 
 func (c *cmd) stopFor(changed string) error {
