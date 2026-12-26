@@ -4,6 +4,8 @@ package main
 
 import (
 	"cmp"
+	"slices"
+	"strings"
 	"time"
 
 	"github.com/wallter/a2p2/internal/display"
@@ -76,7 +78,7 @@ func networkCheck(st localapi.Status) harness.Check {
 	switch state := cmp.Or(st.Network.Applied, st.Network.State); {
 	case notListening(st.Network) != "":
 		ch.OK, ch.Info = false, "on, but "+display.EscapeDisplay(notListening(st.Network))
-		ch.Fix = networkFix
+		ch.Fix = networkFix(notListening(st.Network))
 	case len(st.Listen) > 0:
 		ch.Info = "reachable at " + escapeAll(st.Listen, ", ")
 	case state == node.NetworkOutbound:
@@ -89,4 +91,17 @@ func networkCheck(st localapi.Status) harness.Check {
 	return ch
 }
 
-const networkFix = "stop the program that has the port, and a2p2 tries again within a minute. Or choose another address with a2p2 net on ADDR, or run a2p2 net off"
+// networkFix is what to do when this machine cannot listen, by what the system
+// said of the address.
+func networkFix(reason string) string {
+	has := func(words ...string) bool {
+		return slices.ContainsFunc(words, func(w string) bool { return strings.Contains(reason, w) })
+	}
+	switch {
+	case has("address already in use", "Only one usage of each socket address"):
+		return "stop the program that has the port, and a2p2 tries again within a minute. Or choose another address with a2p2 net on ADDR, or run a2p2 net off"
+	case has("cannot assign requested address", "can't assign requested address", "requested address is not valid in its context"):
+		return "the address is not one of this computer now. Choose one that is with a2p2 net on ADDR, or listen on all of them with a2p2 net on. If it comes back, a2p2 listens within a minute"
+	}
+	return "choose another address with a2p2 net on ADDR, or run a2p2 net off. a2p2 tries the same one again within a minute"
+}

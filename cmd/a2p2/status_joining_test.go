@@ -5,6 +5,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/wallter/a2p2/internal/localapi"
+	"github.com/wallter/a2p2/internal/node"
 	"github.com/wallter/a2p2/internal/store"
 )
 
@@ -41,6 +43,14 @@ func TestStatusShowsAJoinThatWaitsForItsAdmin(t *testing.T) {
 	}
 	if out := status(); strings.Contains(out, "waiting to join") {
 		t.Fatalf("after cancel: %q", out)
+	}
+}
+
+func TestStatusSaysThatAJoinWasNotSentYet(t *testing.T) {
+	t.Parallel()
+	got := joiningLines(localapi.Status{Joining: []localapi.Joining{{Room: "r_abc", RoomLabel: "lab", NotSent: node.ReasonNotAccepted}}})
+	if len(got) != 1 || strings.Contains(got[0], "waiting to join") || !strings.Contains(got[0], "run a2p2 join again") || !strings.HasSuffix(got[0], "cancel: a2p2 room leave lab") {
+		t.Fatalf("%q", got)
 	}
 }
 

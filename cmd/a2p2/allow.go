@@ -174,8 +174,8 @@ func allowStop(c *cmd, id string) error {
 	})
 }
 
-// allowList shows every permission. What it showed a person at a terminal is
-// marked as read.
+// allowList shows every permission. What a person saw on the terminal is marked
+// as read; what went to a file or a program is not.
 func allowList(c *cmd) error {
 	var r localapi.PermissionsResp
 	if err := c.call("allow/list", localapi.Empty{}, &r, func(out io.Writer) {
@@ -183,7 +183,7 @@ func allowList(c *cmd) error {
 			fmt.Fprintln(out, "No permissions given.")
 		}
 		printPermissions(out, r.Permissions)
-	}); err != nil || c.personAtTerminal("allow list") != nil {
+	}); err != nil || *c.json || !c.outIsTerminal() || c.personAtTerminal("allow list") != nil {
 		return err
 	}
 	for _, p := range r.Permissions {

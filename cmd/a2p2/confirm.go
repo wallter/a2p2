@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -64,6 +65,9 @@ func confirm(c *cmd, args []string) error {
 	return decideShown(c, cl, q, *decline)
 }
 
+// errNotDecided is a question about a request that got no yes.
+var errNotDecided = errors.New("nothing decided")
+
 // decideShown asks for the typed yes to a request whose terms were just shown,
 // and decides it.
 func decideShown(c *cmd, cl *localapi.Client, q localapi.Request, decline bool) error {
@@ -72,7 +76,7 @@ func decideShown(c *cmd, cl *localapi.Client, q localapi.Request, decline bool) 
 		verb = "Decline"
 	}
 	if !c.askYes(verb + " request " + id + "? Type yes: ") {
-		return errors.New("nothing decided")
+		return errNotDecided
 	}
 	send := func(q localapi.ConfirmReq) (localapi.ConfirmResp, []byte, error) {
 		var r localapi.ConfirmResp
@@ -115,7 +119,7 @@ func decide(send func(localapi.ConfirmReq) (localapi.ConfirmResp, []byte, error)
 	}
 	fmt.Fprintf(warn, "\nWARNING: %s\n\n", node.NotCaughtUpWarning)
 	if !askYes("Approve anyway, accepting this risk? Type yes: ") {
-		return r, raw, errors.New("nothing decided; the request still waits")
+		return r, raw, fmt.Errorf("%w; the request still waits", errNotDecided)
 	}
 	q.NotCaughtUpOK = true
 	return send(q)
@@ -140,4 +144,23 @@ func findRequest(qs []localapi.Request, id string) (localapi.Request, error) {
 		return localapi.Request{}, refusal(node.ErrorNotFound, "no request %s is waiting; run a2p2 confirm to list them", display.EscapeDisplay(id))
 	}
 	return localapi.Request{}, refusal(node.ErrorInvalid, "%s names %d requests; give more of the ID", display.EscapeDisplay(id), len(hit))
+}
+
+// decideOrDrop asks about a request that this command just made. Without a yes
+// it declines it, so that nothing stays behind.
+func decideOrDrop(c *cmd, cl *localapi.Client, q localapi.Request) error {
+	err := decideShown(c, cl, q, false)
+	if !errors.Is(err, errNotDecided) {
+		return err
+	}
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(c.ctx), stopCallTimeout) // also after Ctrl-C
+	defer cancel()
+	if cl.Call(ctx, "confirm", localapi.ConfirmReq{ID: q.ID, Terms: q.Terms, Text: q.Text}, nil) == nil {
+		return errors.New(nothingChanged)
+	}
+	still := "the request still waits. To drop it: a2p2 confirm " + q.ID + " --decline"
+	if c.halted != nil {
+		c.halted = c.stopFor(still)
+	}
+	return errors.New("nothing decided; " + still)
 }

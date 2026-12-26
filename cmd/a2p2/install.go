@@ -126,9 +126,13 @@ func uninstallAll(c *cmd, o harness.Options) error {
 }
 
 func stopForUninstall(c *cmd, dry bool) (string, error) {
-	cl, running := daemon.Running(c.ctx, c.home)
+	ended := daemon.ForgetCrash
+	if dry {
+		ended = func(home string) bool { return daemon.WaitStopped(home, 0) }
+	}
+	cl, runs := daemonThere(c, ended)
 	switch {
-	case !running:
+	case !runs:
 		return "no daemon is running", nil
 	case dry:
 		return "would stop the daemon", nil

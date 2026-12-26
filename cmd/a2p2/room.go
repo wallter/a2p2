@@ -178,7 +178,7 @@ func roomWith(c *cmd, args []string, invite bool) error {
 			return err
 		}
 		printTerms(c.stderr(), r.Terms)
-		return decideOrLater(c, cl, r.Terms)
+		return decideOrDrop(c, cl, r.Terms)
 	case (rest[0] == "admin" || rest[0] == "remove") && len(rest) == 3:
 		var r localapi.ChangeResp
 		return c.call("room/"+rest[0], localapi.MemberReq{Room: rest[1], Node: rest[2]}, &r, func(out io.Writer) {

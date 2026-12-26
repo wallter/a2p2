@@ -150,6 +150,43 @@ func cliError(err *localapi.Error) error {
 	return err
 }
 
+// outcome is how a command that ended with err ends for the shell: a signal
+// before anything else, then its help, then the command line's words on a
+// refusal of the daemon, with what the command said around it.
+func (c *cmd) outcome(err error) error {
+	if c.halted != nil {
+		err = c.halted
+	}
+	if c.interrupted() && brokenOff(err) {
+		err = c.stopFor("the command did not finish")
+	}
+	if c.help && errors.Is(err, errUsage) {
+		fmt.Fprint(c.stderr(), c.helpText.String())
+		return nil
+	}
+	if errors.Is(err, errUsage) && c.flags.msg != "" {
+		return flagError(flagLine(c.helpName(), c.flags.msg))
+	}
+	var refused *localapi.Error
+	if *c.json || !errors.As(err, &refused) || !refused.User {
+		return err
+	}
+	said := cliError(refused)
+	if err == error(refused) {
+		return said
+	}
+	return reworded{err, strings.Replace(err.Error(), refused.Error(), said.Error(), 1)}
+}
+
+// reworded is an error in other words, and the same to a program.
+type reworded struct {
+	error
+	text string
+}
+
+func (r reworded) Error() string { return r.text }
+func (r reworded) Unwrap() error { return r.error }
+
 // unreachable is mailwait.Away for a command, whose own refusals can quote any text.
 func unreachable(err error) bool {
 	return !errors.Is(err, errUsage) && !errors.Is(err, errNoTerminal) && mailwait.Away(err)

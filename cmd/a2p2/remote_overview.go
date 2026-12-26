@@ -74,6 +74,9 @@ func (c *cmd) remoteOverview() error {
 		})
 	}
 	wg.Wait()
+	if c.interrupted() {
+		return c.stopFor(nothingChanged)
+	}
 	raw, err := json.Marshal(map[string]any{"computers": all})
 	if err != nil {
 		return err
@@ -205,7 +208,7 @@ func printPromptLines(out io.Writer, w waitsThere, shown map[string]bool) bool {
 
 func printQuestionsThere(out io.Writer, w waitsThere) bool {
 	for _, e := range w.Mail.Questions {
-		printEntry(out, e, "", true)
+		printFarEntry(out, e, true)
 		id := entryID(e)
 		switch {
 		case !slices.Contains(w.May, remote.Write):

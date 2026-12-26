@@ -3,6 +3,7 @@ package main
 import (
 	"fmt"
 	"io"
+	"slices"
 
 	"github.com/wallter/a2p2/internal/display"
 	"github.com/wallter/a2p2/internal/localapi"
@@ -81,7 +82,24 @@ func showHistory(c *cmd, req localapi.HistoryReq, searching bool) error {
 	}); err != nil {
 		return err
 	}
+	if req.Room == "" && !slices.ContainsFunc(res.Entries, func(e localapi.Entry) bool { return e.RoomLabel != localRoom }) {
+		c.olderDaemonNote()
+	}
 	return c.delivered(req.Agent, res.Completed())
+}
+
+const localRoom = "local"
+
+// olderDaemonNote says that a daemon older than this command answered: one may
+// take no room for the local one.
+func (c *cmd) olderDaemonNote() {
+	var st localapi.Status
+	if c.cl.Call(c.ctx, "status", localapi.StatusReq{}, &st) != nil {
+		return
+	}
+	if cmp, line := daemonVersionNote(st.Version, version); cmp < 0 {
+		fmt.Fprintln(c.stderr(), "This may not be every room. "+line)
+	}
 }
 
 // emptyHistory says which history holds nothing to show.
