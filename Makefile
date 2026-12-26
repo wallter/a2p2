@@ -13,10 +13,16 @@ build:            ## build bin/a2p2
 help:             ## list the targets
 	@awk -F':[^#]*## *' '/^[a-z0-9-]+:.*## / {printf "  %-16s %s\n", $$1, $$2}' Makefile
 
+# The comparisons of the code with the delivery model (internal/model). check
+# runs them in the model step, without the race detector, and leaves them out
+# of test; make test alone runs everything under race.
+MODEL_TESTS := AgreesWithThe(Delivery)?Model
+FULL ?= 1
+
 # The race tests with -count=1 -timeout 30m (scripts/gotest.sh; docs/TESTING.md).
 .PHONY: fast
 test:             ## unit, property and integration tests with the race detector
-	GO=$(GO) RACE=1 scripts/gotest.sh
+	GO=$(GO) RACE=1 SKIP='$(if $(APART),$(MODEL_TESTS))' scripts/gotest.sh
 
 fast:             ## cached tests without the race detector (only changed packages re-run; make check before a merge)
 	$(GO) test -timeout 10m ./...
@@ -41,7 +47,7 @@ lint:             ## staticcheck, and functions the program cannot reach (script
 	GO="$(GO)" scripts/deadcode.sh
 
 vuln:             ## govulncheck (needs network)
-	$(GO) run golang.org/x/vuln/cmd/govulncheck@v1.10.0 ./...
+	$(GO) run golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./...
 
 trace:            ## every requirement has a row in docs/TRACE.md, and every test it names exists
 	scripts/trace.sh
@@ -62,22 +68,29 @@ demo-test:        ## two loopback exchanges, optionally with A2P2_TEST_PREVIOUS=
 offline-test:     ## I6 on Linux: trace a session and the demo for network calls (strace; A2P2_TEST_CANDIDATE=PATH)
 	GO=$(GO) scripts/offline-test.sh
 
+.PHONY: compat
+compat:           ## two-version demo with v0.19.0 and the newest tag, both built from git (scripts/compat.sh; under a minute)
+	GO=$(GO) scripts/compat.sh
+
 .PHONY: install-test
 install-test:     ## install.sh against a fake release in a temporary directory, offline (under a minute)
 	scripts/install-test.sh
 
 .PHONY: release-test
-release-test:     ## the workflows pin every action by commit; verify-release.sh against a fake release, offline (a few seconds)
+release-test:     ## the workflows pin every action by commit; verify-release.sh against a fake release and tag.sh against a throwaway remote, offline (a few seconds)
 	scripts/release-test.sh
+	scripts/tag-test.sh
 
-public-check:     ## scan every commit's patch, paths and message in origin/main..HEAD against $A2P2_PRIVATE_PATTERNS (skips if absent unless A2P2_REQUIRE_PRIVATE_PATTERNS=1)
-	scripts/public-check.sh
+public-check:     ## scan every commit's patch, paths and message in RANGE (origin/main..HEAD; release: since the last tag) against $A2P2_PRIVATE_PATTERNS (skips if absent unless A2P2_REQUIRE_PRIVATE_PATTERNS=1)
+	scripts/public-check.sh $(RANGE)
 
 .PHONY: pipeline-test
 pipeline-test: export MAKE := $(MAKE)
-pipeline-test:    ## gate budgets and chaos verdicts without Docker
+pipeline-test: build ## the gate script, chaos verdicts without Docker, and the e2e runners against fake harnesses
 	scripts/gate-test.sh
 	python3 scripts/chaos/test_chaos.py
+	scripts/e2e/run-test.sh
+	scripts/e2e/local-test.sh
 
 .PHONY: browser-test
 browser-test: build ## test the console in Chrome with Node and playwright-core (skips, and says so, without them)
@@ -91,9 +104,9 @@ web-js:           ## the web page's script runs in Node against the real handler
 
 # The steps of check run at the same time (scripts/gate.sh): one line per
 # step with its time, then the full log of any step that failed.
-CHECK_STEPS := fmt vet windows licences trace recipes docs web-js install-test release-test demo-test test pipeline-test
+CHECK_STEPS := fmt vet windows licences trace recipes docs web-js install-test release-test demo-test test model pipeline-test
 check:            ## everything CI runs except lint/vuln (which need network), steps at the same time
-	@scripts/heavy.py scripts/gate.sh $(foreach s,$(CHECK_STEPS),$(s)='$(MAKE) --no-print-directory PKGS=./... $(s)')
+	@scripts/heavy.py scripts/gate.sh $(foreach s,$(CHECK_STEPS),$(s)='$(MAKE) --no-print-directory PKGS=./... APART=1 FULL=0 $(s)')
 
 FUZZ_TARGETS := core.FuzzParseRecord core.FuzzNewRecordRoundTrip core.FuzzParseEntry \
   core.FuzzNewEntryRoundTrip core.FuzzDecodeToken core.FuzzStrictJSON \
@@ -149,13 +162,13 @@ check-linux:      ## go vet and the race tests on Linux in a container (needs Do
 	scripts/heavy.py docker run --rm -v "$(CURDIR)":/src:ro -v a2p2-gomod:/go/pkg/mod -v a2p2-gocache:/root/.cache/go-build \
 	  -w /work $(GO_IMAGE) sh -c 'tar -C /src --exclude=./bin --exclude=./dist --exclude=./.chaos --exclude=./.prerelease --exclude=./.a2p2-dev --exclude=./.claude --exclude=./.git -cf - . | tar -C /work --no-same-owner -xf - && go vet ./... && scripts/gotest.sh'
 
-# The delivery-model tests at their full bounds (A2P2_MODEL_FULL=1), without
-# the race detector; every other run uses smaller ones (docs/TESTING.md).
+# The delivery-model tests without the race detector: at their full bounds
+# (make model, and prerelease), or at the small ones (FULL=0, as check does).
 .PHONY: model
 model:            ## the delivery-model tests at full bounds, without the race detector (under a minute alone)
-	A2P2_MODEL_FULL=1 $(GO) test -count=1 -timeout 30m -run AgreesWithTheDeliveryModel ./internal/node
+	A2P2_MODEL_FULL=$(FULL) $(GO) test -count=1 -timeout 30m -run '$(MODEL_TESTS)' ./internal/node
 
-# check, lint, vuln, check-linux, model, fuzz, browser-test and chaos at the same time, each to its
+# check, lint, vuln, check-linux, model, compat, offline-test, fuzz, browser-test and chaos at the same time, each to its
 # own log in .prerelease/; on a pass on a clean tree it writes
 # .prerelease/stamp, which make tag requires (scripts/prerelease.sh).
 prerelease:       ## the local gate before a tag, steps at the same time; writes the stamp make tag needs

@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # The local gate before a tag (make prerelease; docs/RELEASING.md): check,
-# lint, vuln, check-linux, model, fuzz (8 s a target, four at once), the page
-# in Chrome and two chaos runs (mesh and hub) at the same time, each to its own
+# lint, vuln, check-linux, model, compat (scripts/compat.sh), offline-test,
+# fuzz (8 s a target, four at once), the page in Chrome and two chaos runs
+# (mesh and hub) at the same time, each to its own
 # log in .prerelease/. When every step passed and the tree was clean
 # and on the same commit from start to end, it writes .prerelease/stamp:
 # "<commit> <UTC time> linux=host|docker", which `make tag` requires to
@@ -30,6 +31,8 @@ clean0=$(git status --porcelain)
 # A release is never made with the web page untested: without node, Chrome or
 # playwright-core those steps fail here instead of being skipped.
 export A2P2_REQUIRE_NODE=1 A2P2_REQUIRE_BROWSER=1
+# Nor with the history unscanned: without the patterns file public-check fails.
+export A2P2_REQUIRE_PRIVATE_PATTERNS=1
 
 linux=docker
 if [ "${A2P2_PRERELEASE_LINUX_DOCKER:-}" != 1 ] && [ "$(uname -s)" = Linux ] &&
@@ -45,12 +48,14 @@ check_linux=()
 # stopped and fails, so a stuck step cannot hold the release for hours.
 # The two chaos runs clean up their own containers within their budget.
 scripts/gate.sh -l "$dir" \
-  public-check/60="$MAKE --no-print-directory public-check" \
+  public-check/60="$MAKE --no-print-directory public-check RANGE=release" \
   check/1500="$MAKE --no-print-directory check" \
   lint/300="$MAKE --no-print-directory lint" \
   vuln/300="$MAKE --no-print-directory vuln" \
   ${check_linux[@]+"${check_linux[@]}"} \
   model/600="$MAKE --no-print-directory model" \
+  compat/900="$MAKE --no-print-directory compat" \
+  offline-test/300="$MAKE --no-print-directory offline-test" \
   browser/300="$MAKE --no-print-directory browser-test BIN=$dir/a2p2" \
   fuzz/600="$MAKE --no-print-directory -j4 fuzz FUZZTIME=8s FUZZFLAGS=-parallel=1" \
   chaos/900="$MAKE --no-print-directory chaos TOPOLOGY=mesh BUDGET=840" \

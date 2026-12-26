@@ -7,7 +7,8 @@
 # the working tree is clean; the stamp `make prerelease` writes names HEAD;
 # HEAD is on REMOTE/BRANCH (origin/main) after a fetch; CHANGELOG.md has a
 # section for the version (scripts/changelog.sh); and the tag exists neither
-# here nor on REMOTE. Then it makes the annotated tag and pushes it, which
+# here nor on REMOTE, and the private patterns file of public-check.sh is
+# there and finds nothing since the last tag. Then it makes the annotated tag and pushes it, which
 # starts the release workflow. A tag made by hand skips these checks.
 #
 # Environment: REMOTE (origin), BRANCH (main), STAMP (.prerelease/stamp).
@@ -28,12 +29,13 @@ read -r shead stime < "$STAMP" || true
 [ "${shead:-}" = "$head" ] || no "$STAMP is for ${shead:-nothing}, not HEAD $head: run make prerelease"
 git fetch --quiet "$REMOTE" "$BRANCH" || no "cannot fetch $REMOTE $BRANCH"
 git merge-base --is-ancestor "$head" FETCH_HEAD || no "HEAD is not on $REMOTE/$BRANCH: push it first"
-prev_tag=$(git describe --tags --abbrev=0 --match 'v*' "${head}^" 2>/dev/null || true)
-scripts/public-check.sh "${prev_tag:+${prev_tag}..}${head}" || no "private pattern hit in release history"
+A2P2_REQUIRE_PRIVATE_PATTERNS=1 scripts/public-check.sh release || no "private pattern hit in release history"
 scripts/changelog.sh "$v" > /dev/null || no "CHANGELOG.md has no section for $v"
 ! git rev-parse -q --verify "refs/tags/$v" > /dev/null || no "tag $v already exists here"
 [ -z "$(git ls-remote --tags "$REMOTE" "refs/tags/$v")" ] || no "tag $v already exists on $REMOTE"
 
 git tag -a "$v" -m "$v" "$head"
-git push "$REMOTE" "refs/tags/$v"
+# Without the local tag a second run can try again; if the push did reach the
+# remote, that run says the tag exists there.
+git push "$REMOTE" "refs/tags/$v" || { git tag -d "$v" >/dev/null; no "the push failed, so the local tag was removed: run make tag VERSION=$v again"; }
 echo "tag: $v on $head (gate passed ${stime:-?}) pushed to $REMOTE; next: make verify-release VERSION=$v"

@@ -26,7 +26,7 @@ async function main() {
     ({ chromium } = require("playwright-core"));
   } catch (error) {
     if (error.code !== "MODULE_NOT_FOUND") throw error;
-    return cannot("playwright-core is not on NODE_PATH");
+    return cannot("playwright-core is not on NODE_PATH (npm install --prefix ~/.cache/a2p2-browser playwright-core, then NODE_PATH=~/.cache/a2p2-browser/node_modules)");
   }
   let browser;
   try {

@@ -8,6 +8,8 @@ version=v0.54.0
 allow=scripts/deadcode-allow.txt
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
 
 tool=${DEADCODE:-}
 if [ -z "$tool" ]; then

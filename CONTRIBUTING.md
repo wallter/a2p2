@@ -23,6 +23,12 @@ If a user or agent would notice the change, add a line under `[Unreleased]` in
 the [changelog](CHANGELOG.md). See [releasing](docs/RELEASING.md) for version
 numbers.
 
+`make check` also needs git with the tags, bash, make, python3 and curl. Without
+node the page's script is skipped, without strace `make offline-test` is. Before a
+tag, `make prerelease` also needs Docker, Node with Google Chrome and
+`playwright-core` ([releasing](docs/RELEASING.md)) and a patterns file for
+`make public-check`; `make verify-release` needs `gh`. A skipped step says so.
+
 ## Before submitting
 
 Run `make check` and `make lint` (lint needs network access). CI runs both for

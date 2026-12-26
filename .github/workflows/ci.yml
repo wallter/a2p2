@@ -16,6 +16,9 @@ on:
       - 'go.sum'
       - 'Makefile'
       - 'scripts/**'
+      # Embedded in the binary and checked by make recipes.
+      - 'recipes/**'
+      - 'skills/**'
       - '.github/workflows/**'
       - 'internal/**/testdata/**'
       # The page's HTML, script and style are not Go files.

@@ -21,6 +21,8 @@ epoch=${SOURCE_DATE_EPOCH:-$(date +%s)}
 created=$(date -u -r "$epoch" +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || date -u -d "@$epoch" +%Y-%m-%dT%H:%M:%SZ)
 lic=$(mktemp "${TMPDIR:-/tmp}/a2p2-sbom.XXXXXX")
 trap 'rm -f "$lic"' EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
 scripts/licences.sh --list > "$lic" 2>/dev/null || : > "$lic"
 
 go version -m "$bin" | awk -F'\t' -v ver="$ver" -v sum="$sum" -v created="$created" -v licfile="$lic" '

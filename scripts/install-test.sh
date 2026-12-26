@@ -12,7 +12,7 @@ cd "$(dirname "$0")/.."
 repo=$(pwd)
 script=$repo/install.sh
 
-command -v curl >/dev/null 2>&1 || { echo "install-test: curl not found, skipped"; exit 0; }
+command -v curl >/dev/null 2>&1 || { echo "gate: skip: curl is not on PATH, so install.sh was not tested"; exit 0; }
 
 work=$(mktemp -d "${TMPDIR:-/tmp}/a2p2-install-test.XXXXXX")
 srvpid=""
@@ -21,6 +21,8 @@ cleanup() {
   rm -rf "$work"
 }
 trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
 
 fail=0
 check() { # check NAME STATUS(0 ok)
