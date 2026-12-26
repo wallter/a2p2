@@ -372,13 +372,14 @@ func TestCodexThatIsNotUnderstoodIsNotWatched(t *testing.T) {
 		t.Errorf("missing: %v", err)
 	}
 	// One that hangs holds nothing up when the caller leaves.
-	left := make(chan struct{})
+	came, left := make(chan struct{}), make(chan struct{})
 	_, stop := watching(t, &codexPrompts{codex: codexServer(t, func(c net.Conn, r *bufio.Reader) {
 		io.WriteString(c, switching)
+		close(came)
 		io.Copy(io.Discard, r)
 		close(left)
 	})})
-	time.Sleep(50 * time.Millisecond)
+	<-came
 	if err := stop(); err != context.Canceled {
 		t.Errorf("hangs: %v", err)
 	}

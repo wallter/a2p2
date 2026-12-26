@@ -50,7 +50,7 @@ detector, or `make fast` for all without it.
 - **Heavy targets** (`check`, `check-linux`, `prerelease`, `chaos`) take turns across
   worktrees: with `~/.heavy.lock` present, [`scripts/heavy.py`](../scripts/heavy.py) takes
   an exclusive `flock` on it. `HEAVY_LOCK=` skips it.
-- **Flags.** [`scripts/gotest.sh`](../scripts/gotest.sh) runs `-race -count=1 -timeout 30m`.
+- **Flags.** [`scripts/gotest.sh`](../scripts/gotest.sh) runs `-race -count=1 -timeout 10m`.
   It turns `checkptr` off for `modernc.org/...` and the race detector off for
   `modernc.org/libc` and `modernc.org/sqlite/lib` only (C translated to Go). Do not turn it
   off for Go's `crypto/internal/fips140/...`: that hides real races.

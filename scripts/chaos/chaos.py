@@ -817,6 +817,24 @@ def _send(cl, book, nm, kind, n, extra, reply_to, replaces, text):
     return rec
 
 
+def without_repeats_for_list(entries):
+    """What an inbox showed, without the repeats it owes: a message shown before
+    its file list came stays unread, until a read shows it with the list or a
+    note on it."""
+    out, seen, waits = [], set(), set()
+    for e in entries:
+        key = e["key"]
+        if key in waits:
+            if not e.get("files_pending"):
+                waits.discard(key)
+            continue
+        if e.get("files_pending") and key not in seen:
+            waits.add(key)
+        seen.add(key)
+        out.append(e)
+    return out
+
+
 def drain(cl, book, nm, me):
     """Read the agent's inbox (and confirm it, as the CLI does), then report
     handled what may be: replies to us."""
@@ -1308,7 +1326,7 @@ def evaluate(snap):
         entries = snap["drains"].get(nm, [])
         shown = collections.Counter()
         last = {}
-        for e in entries:
+        for e in without_repeats_for_list(entries):
             if e.get("late"):
                 v.append("%s: inbox entry %s is marked late" % (nm, e["key"]))
             if e.get("kind") != "message":
@@ -1321,7 +1339,7 @@ def evaluate(snap):
                     v.append("%s: inbox showed %s's message %d after %d" % (nm, a, n, last[a]))
                 last[a] = max(n, last.get(a, 0))
         # A read whose command failed is not recorded, and a kill waits for
-        # a read in progress, so nothing can be shown here twice.
+        # a read in progress, so nothing else can be shown here twice.
         dup = [k for k, x in shown.items() if x > 1]
         if dup:
             v.append("%s: inbox showed %d message(s) twice: %s" % (nm, len(dup), dup[:3]))
@@ -1701,8 +1719,8 @@ def run_hub(o, cl, log):
 
         def shown_with_file(nm):
             # An inbox can show the message before its file list arrives
-            # (files_pending), and does not show it again once the list is
-            # here: the agent then reads its thread, which marks nothing.
+            # (files_pending). It shows it again once the list is here; until
+            # that read the thread tells, which marks nothing.
             if any(lists_file(e) for e in list(book.drains.get(nm, []))):
                 return True
             if not any(e.get("id") == mid for e in list(book.drains.get(nm, []))):

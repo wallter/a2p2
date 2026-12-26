@@ -52,6 +52,20 @@ def split_episode(snap, start, end, node="n3"):
     return snap
 
 
+class Repeats(unittest.TestCase):
+    def shown(self, *entries):
+        es = [{"key": k, "files_pending": p} if p else {"key": k} for k, p in entries]
+        return [e["key"] for e in chaos.without_repeats_for_list(es)]
+
+    def test_a_message_comes_again_until_its_file_list_is_there(self):
+        self.assertEqual(self.shown(("a", True), ("b", False), ("a", True), ("a", False)), ["a", "b"])
+
+    def test_any_other_repeat_stays_for_the_check(self):
+        self.assertEqual(self.shown(("a", False), ("a", False)), ["a", "a"])
+        self.assertEqual(self.shown(("a", True), ("a", False), ("a", False)), ["a", "a"])
+        self.assertEqual(self.shown(("a", False), ("a", True)), ["a", "a"])
+
+
 class Workload(unittest.TestCase):
     def test_withdraw_passes_explicit_empty_argument(self):
         cluster = Mock(spec=chaos.Cluster)

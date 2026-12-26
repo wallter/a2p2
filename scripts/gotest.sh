@@ -21,7 +21,7 @@ cd "$(dirname "$0")/.."
 . scripts/cleanenv.sh
 GO=${GO:-go}
 PKGS=${PKGS:-./...}
-TIMEOUT=30m
+TIMEOUT=10m # of a package; below the budget of the gate, so that a test that hangs is named
 
 args=(-count=1 -timeout "$TIMEOUT")
 [ -z "${RUN:-}" ] || args+=(-run "$RUN")

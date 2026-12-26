@@ -19,7 +19,7 @@ help:             ## list the targets
 MODEL_TESTS := AgreesWithThe(Delivery)?Model
 FULL ?= 1
 
-# The race tests with -count=1 -timeout 30m (scripts/gotest.sh; docs/TESTING.md).
+# The race tests with -count=1 -timeout 10m (scripts/gotest.sh; docs/TESTING.md).
 .PHONY: fast
 test:             ## unit, property and integration tests with the race detector
 	GO=$(GO) RACE=1 SKIP='$(if $(APART),$(MODEL_TESTS))' scripts/gotest.sh

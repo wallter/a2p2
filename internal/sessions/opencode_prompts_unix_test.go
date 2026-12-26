@@ -215,12 +215,13 @@ func TestOpenCodeThatIsNotUnderstoodIsNotWatched(t *testing.T) {
 	if err := (&opencodePrompts{opencode: opencode{testPlaces(t, nil)}}).Run(t.Context(), nil); err != errNotInstalled {
 		t.Errorf("missing: %v", err)
 	}
-	left := make(chan struct{})
+	came, left := make(chan struct{}), make(chan struct{})
 	_, stop := watching(t, &opencodePrompts{opencode: opencodeServer(t, func(_ http.ResponseWriter, r *http.Request) {
+		close(came)
 		<-r.Context().Done()
 		close(left)
 	})})
-	time.Sleep(50 * time.Millisecond)
+	<-came
 	if err := stop(); err != context.Canceled && err != errNotRunning {
 		t.Errorf("hangs: %v", err)
 	}

@@ -447,7 +447,9 @@ codes.
 usually by less than 100 ms. A wait that would end on such a message on its page holds
 back for at most 1.5 seconds (`FileListHold`), once per wait and once per message
 version (up to 1,024 remembered). That is shorter than the 5 seconds before a failed
-list is asked for again. A read without a wait never holds back.
+list is asked for again. A read without a wait never holds back. A message shown without
+its list (`files_pending`) stays unread until a read shows it with the list, or with a note
+that the list will not come.
 
 **The hint in `whoami`** says whether mail wakes the session, and if not, names the
 setting when that is why, or the way that works: a background
