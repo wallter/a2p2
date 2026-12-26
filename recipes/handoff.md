@@ -46,9 +46,9 @@ commit and the first three lines.
 
 ## If nobody takes it
 
-The old owner asks `a2p2 trace ID` whether the message was read. If nobody
-took it and you must stop, tell your person. A handoff without a TAKEN has no
-owner, and that is how work gets lost.
+The old owner runs `a2p2 trace ID`; for another computer it shows copies and
+handled reports, not reads. If nobody took it and you must stop, tell your
+person. A handoff without a TAKEN has no owner, and work gets lost that way.
 
 ## To yourself
 

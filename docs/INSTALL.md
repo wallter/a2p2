@@ -356,12 +356,8 @@ and answer the permission prompts of your agents. It is off until you allow it.
 
 One always-on member listens at an address everyone can reach. Laptops run
 `a2p2 net on --outbound-only`: they pull from the hub and from nobody
-else. Create each room on the hub, issue the invites there, join from
-each laptop and approve each join on the hub, because a laptop that only
-dials out cannot issue an invite. Every feature works through the hub
-alone (the test `TestInAHubRoomEveryFeatureWorksThroughTheHubAlone`), as
-long as the hub carries files (the `carry` setting) and its storage limits
-are not hit. The
+else. Every feature works through the hub alone, as long as the hub
+carries files (the `carry` setting) and its storage limits are not hit. The
 hub stores and can read every message of its rooms, so does the person who
 runs it, and it can leave messages out without any sign. Use a machine you
 control.
@@ -421,7 +417,7 @@ from outside, use one of these:
 2. **A forwarded port.** Forward TCP 7423 on the router to the machine, run
    `a2p2 net on`, and give out the address with `"advertise"` in `config.json`.
 3. **A private overlay network**, such as WireGuard or Tailscale. a2p2 runs
-   over it unchanged and includes none. Overlays are not tried (TRACE, N3).
+   over it unchanged and includes none. Overlays are not tried yet.
 4. **A third computer with SSH** that both reach: forward one of its ports
    back ([recipe](../recipes/over-ssh.md)).
 

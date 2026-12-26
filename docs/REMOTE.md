@@ -131,7 +131,7 @@ A phone that is not used for 30 days is out. **If you lose it**, see
 
 ## Turn it off
 
-| To end | Run, on the computer that was allowed to be seen |
+| To end | Run on the computer where you turned it on |
 |---|---|
 | one computer or phone | `a2p2 allow list`, then `a2p2 allow stop ID` |
 | **everything**: every computer, phone and setup permission | `a2p2 allow stop` |
