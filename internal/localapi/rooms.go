@@ -30,6 +30,14 @@ type (
 		Made    bool   `json:"made,omitempty"`
 	}
 
+	// InviteFate is what became of an invite. State is empty while it waits for its
+	// computer, then that of the request, or "expired" or "revoked".
+	InviteFate struct {
+		Request string `json:"request,omitempty"`
+		State   string `json:"state"`
+		Reason  string `json:"reason,omitempty"`
+	}
+
 	JoinReq struct {
 		Token string `json:"token"`
 	}

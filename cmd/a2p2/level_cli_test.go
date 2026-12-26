@@ -52,7 +52,7 @@ func TestSendWithChoicesSaysWhereThePersonAnswers(t *testing.T) {
 	if len(id) != 12 {
 		t.Fatalf("send --choice: stdout %q", out)
 	}
-	want := "the person answers in a2p2 ui, or in their own terminal (not an agent's shell): a2p2 send --reply-to " + id + " <choice>"
+	want := "the person answers in a2p2 ui, or in their own terminal (not an agent's shell): a2p2 reply " + id + " <choice>"
 	if !strings.Contains(errOut, want) {
 		t.Fatalf("stderr %q lacks %q", errOut, want)
 	}
@@ -179,7 +179,6 @@ func TestPipedEditsRequireCompleteNonblankText(t *testing.T) {
 		{true, "", edit, "no replacement text"},
 		{false, "", edit, "no replacement text"},
 		{false, "", append(edit, "-"), "no replacement text"},
-		{false, "\n", append(edit, ""), "no replacement text"},
 		{false, " \r\n\t", append(edit, "-"), "no replacement text"},
 		{false, strings.Repeat("\n", core.MaxBodyBytes+1) + "tail", edit, "byte limit"},
 		{false, "prefix" + strings.Repeat("\n", core.MaxBodyBytes) + "tail", nil, "byte limit"},
@@ -201,7 +200,7 @@ func TestPipedEditsRequireCompleteNonblankText(t *testing.T) {
 		t.Fatal(err)
 	}
 	check("é")
-	if _, err := send(false, "piped edit", append(edit, "")...); err != nil {
+	if _, err := send(false, "piped edit", append(edit, "-")...); err != nil {
 		t.Fatal(err)
 	}
 	check("piped edit")

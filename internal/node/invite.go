@@ -77,6 +77,33 @@ func (r *Rooms) draftInvite(room, role string, history bool, addrs []string) (st
 		Role: role, History: history, Created: now, Expires: now.Add(JoinInviteTTL)}, text, nil
 }
 
+// InviteFate is what became of an invite made here: the request it led to, if
+// any, and its state, or else the invite's own. An empty state is an invite that
+// waits for its computer.
+type InviteFate struct{ Request, State, Reason string }
+
+func (s *Surface) InviteFate(ctx context.Context, token string) (InviteFate, error) {
+	tok, err := core.DecodeToken(token)
+	if err != nil {
+		return InviteFate{}, userErr("%v", err)
+	}
+	if _, err := s.m.st.ExpireInvites(ctx, s.m.now()); err != nil {
+		return InviteFate{}, err
+	}
+	inv, err := s.m.st.GetInvite(ctx, secretHash(tok.Secret))
+	switch {
+	case errors.Is(err, store.ErrNotFound):
+		return InviteFate{}, codedErr(ErrorNotFound, "this computer did not make that invite")
+	case err != nil:
+		return InviteFate{}, err
+	case inv.Request != "":
+		return InviteFate{Request: inv.Request, State: inv.RequestState, Reason: inv.RequestReason}, nil
+	case inv.State == store.InviteExpired, inv.State == store.InviteRevoked:
+		return InviteFate{State: inv.State}, nil
+	}
+	return InviteFate{}, nil
+}
+
 func secretHash(secret [core.TokenSecretBytes]byte) string {
 	h := sha512.Sum384(secret[:])
 	return hex.EncodeToString(h[:])

@@ -18,12 +18,12 @@ func ack(c *cmd, args []string) error {
 	}
 	ids := c.fs.Args()
 	if len(ids) == 0 {
-		return usagef("a2p2 ack ID...: the ids of messages you read in inbox; ack reports them handled and takes no note (to say something, run a2p2 send --reply-to ID TEXT)")
+		return usagef("a2p2 ack ID...: the ids of messages you read in inbox; ack reports them handled and takes no note (to say something, run a2p2 reply ID TEXT)")
 	}
 	// Of several arguments, each must look like an id, so that a note after
 	// the id is refused before anything is reported.
 	if len(ids) > 1 && slices.ContainsFunc(ids, func(id string) bool { return !looksLikeID(id) }) {
-		return usagef("a2p2 ack ID...: ack takes only message IDs and no note; to say something, run a2p2 send --reply-to ID TEXT")
+		return usagef("a2p2 ack ID...: ack takes only message IDs and no note; to say something, run a2p2 reply ID TEXT")
 	}
 	me, err := c.who("ack", true)
 	if err != nil {

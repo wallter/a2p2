@@ -11,8 +11,8 @@ sessions of yours and answers no permission prompt.
    It works once, within 30 minutes.
 2. Server, by a script: `a2p2 join --person --no-wait < invite.txt`, then delete
    the file. More: [a server without a screen](../docs/INSTALL.md#a-server-without-a-screen).
-3. Your computer: `a2p2 confirm`, if the fingerprint is the one that
-   `a2p2 status --fingerprint` shows on the server.
+3. Your computer: say yes where `invite` still waits, or run `a2p2 confirm`, if
+   the fingerprint is the one that `a2p2 status --fingerprint` shows on the server.
 
 ## Who answers
 

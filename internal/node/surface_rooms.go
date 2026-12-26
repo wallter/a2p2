@@ -218,22 +218,14 @@ func (s *Surface) member(room, node string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	if len(node) < MinMachinePrefix {
-		return "", userErr("name the machine by its node id (at least its first %d hex digits)", MinMachinePrefix)
-	}
-	var got []string
-	for _, m := range st.Members {
-		if strings.HasPrefix(m, node) {
-			got = append(got, m)
-		}
-	}
+	got := membersNamed(st.Members, s.r.memberNames(room), node)
 	switch len(got) {
 	case 0:
 		return "", codedErr(ErrorNotFound, "no member %q in the room", node)
 	case 1:
 		return got[0], nil
 	}
-	return "", userErr("%q names several members; give more of the node id", node)
+	return "", userErr("%q names several members; give the first %d or more characters of the node id", node, MinMachinePrefix)
 }
 
 func (s *Surface) Admin(ctx context.Context, room, node string) (store.Request, error) {

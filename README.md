@@ -82,12 +82,13 @@ another agent is never permission.
 Install the same version on both. A person at each terminal checks the prompts
 and types `yes`. Computer B must reach computer A on TCP port 7423.
 
-1. On A: `a2p2 invite design-review`. It makes the room and prints an invite.
+1. On A: `a2p2 invite design-review`. It makes the room, prints an invite and
+   waits.
 2. Send the invite to B privately. It works once, for 30 minutes.
 3. On B: `a2p2 join`, then paste the invite. B only connects out; `a2p2 net on`
    there also accepts connections.
-4. On A: `a2p2 confirm`. Approve only if the fingerprint matches the one B
-   shows.
+4. On A: the waiting `invite` asks. Type `yes` only if the fingerprint matches
+   the one B shows. (After Ctrl-C, run `a2p2 confirm`.)
 5. On A: `a2p2 send --room design-review "@everyone hello"`. On B: `a2p2 inbox`,
    then `a2p2 reply ID "hi"` with the id it shows. On A: `a2p2 inbox`.
 

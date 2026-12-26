@@ -255,7 +255,7 @@ func TestAnOpenMCPSessionGoesOnThroughUpgradesAndLosesNoRequest(t *testing.T) {
 		}
 		s.runs()
 	}
-	history := s.run("history", "--person", "--limit", "500")
+	history := s.run("history", "--person", "-n", "500")
 	for i := range upgrades {
 		if n := strings.Count(history+"\n", fmt.Sprintf("sent %d\n", i)); n != 1 {
 			t.Errorf("message %d was sent %d times\n%s", i, n, history)

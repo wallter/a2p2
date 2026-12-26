@@ -32,7 +32,10 @@ type restartError struct{ error }
 func exitStatus(err error) int {
 	var wf waitFailed
 	var le *localapi.Error
+	var stop signalStop
 	switch {
+	case errors.As(err, &stop):
+		return stop.status
 	case errors.Is(err, errDaemonGone) || errors.As(err, new(restartError)):
 		return exitDaemonUpgraded
 	case !errors.As(err, &wf) && errors.As(err, &le) && le.Code != "" && le.Code != node.ErrorInvalid:

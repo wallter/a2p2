@@ -4,7 +4,7 @@ import (
 	"bufio"
 	"errors"
 	"fmt"
-	"io"
+	"os"
 	"strings"
 )
 
@@ -12,41 +12,65 @@ const maxAskLineBytes = 64 << 10
 
 var terminal = isTerminal
 
+type answerLine struct {
+	text             []byte
+	ended, oversized bool
+}
+
+func readAnswer(in *bufio.Reader) (a answerLine) {
+	for {
+		frag, err := in.ReadSlice('\n')
+		if !a.oversized {
+			if len(a.text)+len(frag) > maxAskLineBytes {
+				a.oversized, a.text = true, nil
+			} else {
+				a.text = append(a.text, frag...)
+			}
+		}
+		switch {
+		case err == nil:
+			return a
+		case !errors.Is(err, bufio.ErrBufferFull):
+			a.ended = true
+			return a
+		}
+	}
+}
+
+// dropTypedAhead forgets what was typed before a question is shown: a yes
+// given ahead is not a yes to it.
+func (c *cmd) dropTypedAhead() {
+	if c.in != nil {
+		_, _ = c.in.Discard(c.in.Buffered())
+	}
+	if c.rawIn == nil && isTerminal() {
+		flushInput(os.Stdin)
+	}
+}
+
+// ask puts a question and gives the line typed, or "" when there is none. A
+// signal ends it: stopped then says so.
 func (c *cmd) ask(prompt string) string {
-	if c.inEnded {
+	if c.ctx.Err() != nil {
+		c.halted = c.stopFor(nothingChanged)
+	}
+	if c.inEnded || c.halted != nil {
 		return ""
 	}
 	errOut := c.stderr()
 	in := c.reader()
 	fmt.Fprint(errOut, prompt)
-	var out []byte
-	oversized := false
-	for {
-		frag, err := in.ReadSlice('\n')
-		if !oversized {
-			if len(out)+len(frag) > maxAskLineBytes {
-				oversized = true
-				out = nil
-			} else {
-				out = append(out, frag...)
-			}
-		}
-		if err == nil {
-			break
-		}
-		if errors.Is(err, bufio.ErrBufferFull) {
-			continue
-		}
-		if errors.Is(err, io.EOF) || err != nil {
-			c.inEnded = true
-			break
-		}
+	a, err := interruptible(c, nothingChanged, func() (answerLine, error) { return readAnswer(in), nil })
+	if err != nil {
+		c.halted = err
+		return ""
 	}
-	if oversized {
+	c.inEnded = a.ended
+	if a.oversized {
 		fmt.Fprintf(errOut, "input line exceeds %d bytes\n", maxAskLineBytes)
 		return ""
 	}
-	return strings.TrimSpace(string(out))
+	return strings.TrimSpace(string(a.text))
 }
 
 func (c *cmd) personAtTerminal(command string) error {

@@ -36,6 +36,10 @@ func roomRoutes(calls CallTable, s *node.Surface) {
 		inv, made, err := invite(ctx, r.Room, r.Role, r.History)
 		return InviteResp{Token: inv.Token, Expires: Time(inv.Expires), Room: inv.Room, Made: made}, err
 	})
+	handle(calls, "room/invite/state", func(ctx context.Context, r JoinReq) (InviteFate, error) {
+		f, err := s.InviteFate(ctx, r.Token)
+		return InviteFate{Request: f.Request, State: f.State, Reason: f.Reason}, err
+	})
 	handle(calls, "room/join", func(ctx context.Context, r JoinReq) (PreviewResp, error) {
 		p, err := s.JoinPreview(ctx, r.Token)
 		var ref *node.JoinRefused

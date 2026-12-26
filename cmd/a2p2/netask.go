@@ -4,7 +4,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net"
 	"os"
+	"strconv"
 	"time"
 
 	"github.com/wallter/a2p2/internal/daemon"
@@ -35,6 +37,33 @@ func netTerms(c *cmd, listen string) error {
 	return nil
 }
 
+// canListen says whether this computer could listen at addr now.
+var canListen = func(addr string) bool {
+	l, err := net.Listen("tcp", addr)
+	if err != nil {
+		return false
+	}
+	return l.Close() == nil
+}
+
+// freeListen is addr, or when another program has its port, the same address
+// with the next free port. Without a free one near, addr: the daemon says why.
+func freeListen(addr string) string {
+	host, port, err := net.SplitHostPort(addr)
+	n, perr := strconv.Atoi(port)
+	if err != nil || perr != nil || canListen(addr) {
+		return addr
+	}
+	for next := n + 1; next <= n+portsTried; next++ {
+		if a := net.JoinHostPort(host, strconv.Itoa(next)); canListen(a) {
+			return a
+		}
+	}
+	return addr
+}
+
+const portsTried = 20
+
 func needNet(c *cmd, cl *localapi.Client) error {
 	var st localapi.Status
 	if err := cl.Call(c.ctx, "status", localapi.StatusReq{}, &st); err != nil {
@@ -47,7 +76,12 @@ func needNet(c *cmd, cl *localapi.Client) error {
 		return err
 	}
 	fmt.Fprintln(c.stderr(), "Networking is off, and this needs it.")
-	if err := netTerms(c, daemon.DefaultListen); err != nil {
+	listen := freeListen(daemon.DefaultListen)
+	if listen != daemon.DefaultListen {
+		_, taken, _ := net.SplitHostPort(daemon.DefaultListen)
+		fmt.Fprintf(c.stderr(), "Another program has port %s, so this machine would listen on %s. A firewall must let that port in.\n", taken, listen)
+	}
+	if err := netTerms(c, listen); err != nil {
 		return err
 	}
 	fmt.Fprintln(c.stderr(), "Other choice: stop here and run a2p2 net on HOST:PORT to choose the address. To undo: a2p2 net off.")
@@ -55,7 +89,7 @@ func needNet(c *cmd, cl *localapi.Client) error {
 		return errors.New("nothing changed")
 	}
 	var res localapi.NetResp
-	if err := cl.Call(c.ctx, "net", localapi.NetReq{State: node.NetworkOn, Listen: daemon.DefaultListen}, &res); err != nil {
+	if err := cl.Call(c.ctx, "net", localapi.NetReq{State: node.NetworkOn, Listen: listen}, &res); err != nil {
 		return err
 	}
 	st, err := netWait(c, cl, res)

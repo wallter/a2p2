@@ -40,7 +40,8 @@ room members can fetch messages.
 
 ## Connect
 
-Then as usual: `a2p2 invite ROOM` on A, `a2p2 join` on B, `a2p2 confirm` on A.
+Then as usual: `a2p2 invite ROOM` on A, `a2p2 join` on B, then yes on A, where
+`invite` waits.
 `a2p2 net check` on B says whether A answers.
 
 ## Limits

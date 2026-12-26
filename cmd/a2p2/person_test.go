@@ -30,6 +30,9 @@ import (
 
 func TestMain(m *testing.M) {
 	if os.Getenv("A2P2_TEST_EXEC_MAIN") == "1" {
+		if after, err := time.ParseDuration(os.Getenv("A2P2_TEST_STDIN_NOTICE")); err == nil {
+			stdinNoticeAfter = after
+		}
 		main()
 		return
 	}
@@ -49,6 +52,8 @@ func TestMain(m *testing.M) {
 		_ = os.Unsetenv(v) // a hook reads these itself
 	}
 	getenv = func(string) string { return "" }
+	canListen = func(string) bool { return true } // whatever runs on this computer
+	invitePoll = 5 * time.Millisecond
 	stderrTerminal = func() bool { return false }
 	homeWarnings = func(string) []string { return nil }
 	openURL = func(string) error { return errors.New("no browser is opened in tests") }

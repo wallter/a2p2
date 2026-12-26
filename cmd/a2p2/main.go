@@ -7,9 +7,7 @@ import (
 	"fmt"
 	"log/slog"
 	"os"
-	"os/signal"
 	"strings"
-	"syscall"
 
 	"github.com/wallter/a2p2/internal/daemon"
 	"github.com/wallter/a2p2/internal/harness"
@@ -28,7 +26,7 @@ func main() {
 		}
 		return
 	}
-	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	ctx, cancel := signalContext(context.Background())
 	defer cancel()
 	err := run(ctx, os.Args[1], os.Args[2:])
 	var ce childExit
@@ -59,6 +57,9 @@ func run(ctx context.Context, name string, args []string) (err error) {
 	out := &printed{w: c.stdout()}
 	c.out = out
 	defer func() {
+		if c.halted != nil {
+			err = c.halted
+		}
 		if c.help && errors.Is(err, errUsage) {
 			fmt.Fprint(c.stderr(), c.helpText.String())
 			err = nil

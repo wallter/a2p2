@@ -40,7 +40,8 @@ func netCheck(c *cmd, args []string) error {
 		} else if c.isTerminal() {
 			token = c.ask("Paste the full invite starting with a2p2: ")
 		} else {
-			b, err := io.ReadAll(io.LimitReader(c.stdin(), 4096))
+			in := c.stdin()
+			b, err := interruptible(c, nothingChanged, func() ([]byte, error) { return io.ReadAll(io.LimitReader(in, 4096)) })
 			if err != nil {
 				return err
 			}

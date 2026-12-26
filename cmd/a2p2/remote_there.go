@@ -117,7 +117,7 @@ func printFar(out io.Writer, res localapi.Entries, rooms bool) {
 }
 
 func (c *cmd) sendThere(on, text, key string, args map[string]any) error {
-	text, _, err := c.readSendText(text, nil, false)
+	text, err := c.readSendText(text, nil)
 	if err != nil {
 		return err
 	}

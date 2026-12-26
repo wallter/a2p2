@@ -6,7 +6,12 @@ import (
 	"os"
 	"os/exec"
 	"syscall"
+
+	"golang.org/x/sys/windows"
 )
+
+// flushInput drops what the console holds that nothing has read yet.
+func flushInput(f *os.File) { _ = windows.FlushConsoleInputBuffer(windows.Handle(f.Fd())) }
 
 func isTerminal() bool { return isTerminalFile(os.Stdin) }
 

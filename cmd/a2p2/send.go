@@ -52,20 +52,24 @@ func send(c *cmd, args []string) error {
 		return err
 	}
 	rawText := strings.Join(c.fs.Args(), " ")
-	explicitBlank := c.fs.NArg() == 1 && strings.TrimSpace(rawText) == ""
-	text, explicitBlank, err := c.readSendText(rawText, choices, explicitBlank)
-	if err != nil {
-		return err
+	// An empty argument withdraws, and standard input has no say in it.
+	withdraw := *replaces != "" && c.fs.NArg() == 1 && strings.TrimSpace(rawText) == ""
+	var text string
+	if !withdraw {
+		var err error
+		if text, err = c.readSendText(rawText, choices); err != nil {
+			return err
+		}
 	}
 	if strings.TrimSpace(text) == "" {
 		if len(files) > 0 {
 			return usagef("a file goes with a message's text: a2p2 send --file PATH \"what it is\"")
 		}
 		if *replaces == "" {
-			return usagef("a2p2 send [flags] TEXT (or text on stdin): the message needs text; --to AGENT names who it is for and --reply-to ID answers a message")
+			return usagef("a2p2 send [flags] TEXT (or text on stdin): the message needs text; --to AGENT names who it is for, and a2p2 reply ID TEXT answers a message")
 		}
-		if !explicitBlank {
-			return flagError(`no replacement text. To withdraw, use a2p2 send --replaces ID "" without piped input`)
+		if !withdraw {
+			return flagError(`no replacement text. To withdraw: a2p2 send --replaces ID ""`)
 		}
 	}
 	if *roomName == "" && *replyTo == "" && *replaces == "" {
@@ -134,26 +138,27 @@ func (i *idleReader) Read(p []byte) (int, error) {
 	return n, err
 }
 
-func (c *cmd) readSendText(text string, choices []string, explicitBlank bool) (string, bool, error) {
+// readSendText is the text of the arguments, or of standard input.
+func (c *cmd) readSendText(text string, choices []string) (string, error) {
 	if text == "-" || (text == "" && !c.isTerminal()) {
-		b, err := io.ReadAll(io.LimitReader(noticeIfIdle(c.stdin(), c.stderr()), core.MaxBodyBytes+1))
+		in := noticeIfIdle(c.stdin(), c.stderr())
+		b, err := interruptible(c, "nothing was sent", func() ([]byte, error) { return io.ReadAll(io.LimitReader(in, core.MaxBodyBytes+1)) })
 		if err != nil {
-			return "", false, err
+			return "", err
 		}
 		if len(b) > core.MaxBodyBytes {
-			return "", false, &tooLongError{size: len(b), atLeast: true}
+			return "", &tooLongError{size: len(b), atLeast: true}
 		}
-		explicitBlank = explicitBlank && len(b) == 0
 		text = strings.TrimRight(string(b), "\n")
 	}
 	if !utf8.ValidString(text) || slices.ContainsFunc(choices, func(s string) bool { return !utf8.ValidString(s) }) {
 		if len(choices) > 0 {
-			return "", false, flagError("message text and choices must be valid UTF-8")
+			return "", flagError("message text and choices must be valid UTF-8")
 		}
-		return "", false, flagError("message text must be valid UTF-8")
+		return "", flagError("message text must be valid UTF-8")
 	}
 	if size := core.EncodedBodySize(text, choices); size > core.MaxBodyBytes {
-		return "", false, &tooLongError{size: size, text: len(text)}
+		return "", &tooLongError{size: size, text: len(text)}
 	}
-	return text, explicitBlank, nil
+	return text, nil
 }
