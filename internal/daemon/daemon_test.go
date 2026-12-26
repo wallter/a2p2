@@ -195,7 +195,7 @@ func (m *machine) decide(req localapi.NetReq) localapi.Status {
 		m.t.Fatalf("net %s = %+v", req.State, res)
 	}
 	var st localapi.Status
-	eventually(m.t, "the daemon to apply net "+req.State, func() bool {
+	surfacetest.Eventually(m.t, 60*time.Second, "the daemon to apply net "+req.State, func() bool {
 		st = localapi.Status{}
 		err := m.c.Call(context.Background(), "status", localapi.Empty{}, &st)
 		return err == nil && st.Network.Request == res.Request && st.Network.Reason != "being applied"
@@ -310,16 +310,6 @@ func (m *machine) agent(label string) string {
 	return call[store.Agent](m, "register", localapi.RegisterReq{Harness: "test", Label: label, Cwd: "/w/" + label}).ID
 }
 
-func eventually(t *testing.T, what string, cond func() bool) {
-	t.Helper()
-	for deadline := time.Now().Add(60 * time.Second); !cond(); {
-		if time.Now().After(deadline) {
-			t.Fatalf("timed out waiting for %s", what)
-		}
-		time.Sleep(100 * time.Millisecond)
-	}
-}
-
 func join(t *testing.T, a, j *machine, room string, inv localapi.InviteReq, restart bool) {
 	t.Helper()
 	inv.Room = room
@@ -346,8 +336,11 @@ func join(t *testing.T, a, j *machine, room string, inv localapi.InviteReq, rest
 	}
 	if restart {
 		j.start()
+	} else {
+		// The daemon would see the answer only at its next scan, seconds later.
+		call[localapi.AcceptResp](j, "room/join/accept", localapi.AcceptReq{Token: tok.Token, Preview: pv.Preview})
 	}
-	eventually(t, "the joiner to hold the room", func() bool {
+	surfacetest.Eventually(t, 60*time.Second, "the joiner to hold the room", func() bool {
 		var rl localapi.RoomsResp
 		err := j.c.Call(context.Background(), "room/list", localapi.RoomListReq{Room: room}, &rl)
 		return err == nil && len(rl.Rooms) == 1 && slices.ContainsFunc(rl.Rooms[0].Members, func(m localapi.Member) bool { return m.Node == j.node })
@@ -407,7 +400,7 @@ func TestTwoDaemonsOnLoopbackPairSendReplyAckAndTrace(t *testing.T) {
 	if len(th.Entries) != 2 {
 		t.Fatalf("thread = %+v", th)
 	}
-	eventually(t, "a copy report and the handled report on the author's machine", func() bool {
+	surfacetest.Eventually(t, 60*time.Second, "a copy report and the handled report on the author's machine", func() bool {
 		tr := call[localapi.TraceResp](a, "trace", localapi.IDReq{ID: m.ID})
 		return len(tr.Copies) == 1 && tr.Copies[0].Node == b.node && tr.Copies[0].Member && len(tr.Handled) == 1 && tr.Handled[0].Agent == bea
 	})

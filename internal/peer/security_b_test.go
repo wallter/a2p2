@@ -12,6 +12,7 @@ import (
 	"github.com/wallter/a2p2/internal/addrbook"
 	"github.com/wallter/a2p2/internal/node"
 	"github.com/wallter/a2p2/internal/store"
+	"github.com/wallter/a2p2/internal/surfacetest"
 	"github.com/wallter/a2p2/internal/wire"
 )
 
@@ -97,7 +98,7 @@ func (c *counter) none(t *testing.T) bool {
 	}
 	mine := conn.LocalAddr().String()
 	conn.Close()
-	within(t, "the control connection", func() bool {
+	surfacetest.Eventually(t, 10*time.Second, "the control connection", func() bool {
 		c.mu.Lock()
 		defer c.mu.Unlock()
 		return slices.Contains(c.from, mine)
@@ -202,7 +203,7 @@ func TestOverTLSTwoMachinesOnOneComputerWorkThroughTheInvitesAddress(t *testing.
 	room := group(t, a, b)
 	runSched(t, a, b)
 	fromB, fromA := b.send(room, "from b", false), a.send(room, "from a", false)
-	within(t, "both messages on both machines", func() bool {
+	surfacetest.Eventually(t, 10*time.Second, "both messages on both machines", func() bool {
 		return a.holds(room, fromB) && b.holds(room, fromA)
 	})
 	if given, why := a.book.Rule(b.node(), b.addr); given || why == "" {
@@ -219,7 +220,7 @@ func TestOverTLSThreeMachinesOnOneComputerReachEachOtherThroughTheInviter(t *tes
 	room := group(t, a, b, c)
 	runSched(t, a, b, c)
 	fromB, fromC := b.send(room, "from b", false), c.send(room, "from c", false)
-	within(t, "each message on the other machines", func() bool {
+	surfacetest.Eventually(t, 10*time.Second, "each message on the other machines", func() bool {
 		return a.holds(room, fromB) && c.holds(room, fromB) && a.holds(room, fromC) && b.holds(room, fromC)
 	})
 	if got := b.book.Addrs(c.node()); len(got) != 0 {

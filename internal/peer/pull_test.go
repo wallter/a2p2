@@ -19,6 +19,7 @@ import (
 	"github.com/wallter/a2p2/internal/core"
 	"github.com/wallter/a2p2/internal/node"
 	"github.com/wallter/a2p2/internal/store"
+	"github.com/wallter/a2p2/internal/surfacetest"
 	"github.com/wallter/a2p2/internal/wire"
 )
 
@@ -210,18 +211,6 @@ func group(t *testing.T, admin *pm, others ...*pm) string {
 	return room
 }
 
-func within(t *testing.T, what string, cond func() bool) time.Duration {
-	t.Helper()
-	start := time.Now()
-	for !cond() {
-		if time.Since(start) > 10*time.Second {
-			t.Fatalf("timed out: %s", what)
-		}
-		time.Sleep(2 * time.Millisecond)
-	}
-	return time.Since(start)
-}
-
 func runSched(t *testing.T, ps ...*pm) {
 	t.Helper()
 	ctx, cancel := context.WithCancel(bg)
@@ -247,7 +236,7 @@ func TestOverTLSAMessageReachesThreeMachinesAndItsHandledReportReturns(t *testin
 	}
 	runSched(t, a, b, c)
 	warm := a.send(room, "warm up", false)
-	within(t, "the first message everywhere", func() bool { return b.holds(room, warm) && c.holds(room, warm) })
+	surfacetest.Eventually(t, 10*time.Second, "the first message everywhere", func() bool { return b.holds(room, warm) && c.holds(room, warm) })
 
 	bHeld, cHeld := a.x.NextHold(room, b.node()), a.x.NextHold(room, c.node())
 	_ = a.send(room, "warm up again", false)
@@ -255,7 +244,7 @@ func TestOverTLSAMessageReachesThreeMachinesAndItsHandledReportReturns(t *testin
 	<-cHeld
 	start := time.Now()
 	id := a.send(room, "please look", true)
-	within(t, "the message everywhere", func() bool { return b.holds(room, id) && c.holds(room, id) })
+	surfacetest.Eventually(t, 10*time.Second, "the message everywhere", func() bool { return b.holds(room, id) && c.holds(room, id) })
 	t.Logf("a message reached the other two machines in %v", time.Since(start))
 	for _, p := range []*pm{b, c} {
 		if got := p.inboxText(room); !strings.Contains(strings.Join(got, "|"), "please look") {
@@ -281,7 +270,7 @@ func TestOverTLSAMessageReachesThreeMachinesAndItsHandledReportReturns(t *testin
 	if err != nil {
 		t.Fatal(err)
 	}
-	within(t, "the handled report back at the author", func() bool { return a.holds(room, h.ID) })
+	surfacetest.Eventually(t, 10*time.Second, "the handled report back at the author", func() bool { return a.holds(room, h.ID) })
 	t.Logf("the handled report came back in %v", time.Since(start))
 }
 
@@ -514,7 +503,7 @@ func TestOverTLSAMachineWithNoListenerConvergesThroughItsOwnRequests(t *testing.
 	fromN := n.send(room, "from the road", false)
 	fromA := a.send(room, "from the office", false)
 	fromC := c.send(room, "from home", false)
-	within(t, "convergence", func() bool {
+	surfacetest.Eventually(t, 10*time.Second, "convergence", func() bool {
 		for _, p := range []*pm{a, c, n} {
 			for _, id := range []string{fromN, fromA, fromC} {
 				if !p.holds(room, id) {

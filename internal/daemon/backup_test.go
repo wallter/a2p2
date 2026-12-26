@@ -12,6 +12,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/wallter/a2p2/internal/localapi"
 	"github.com/wallter/a2p2/internal/store"
@@ -118,7 +119,7 @@ func TestARestoredHomeHasTheSameRoomsAndMessagesAndWritesOnWithoutAFork(t *testi
 	if es := inboxWait(b, bea); len(es) != 1 || es[0].ID != fresh {
 		t.Fatalf("beta got %+v", es)
 	}
-	eventually(t, "what was written after the backup to come back", func() bool { return slices.Contains(historyIDs(r, ann, room), after) })
+	surfacetest.Eventually(t, 60*time.Second, "what was written after the backup to come back", func() bool { return slices.Contains(historyIDs(r, ann, room), after) })
 	for _, m := range []*machine{r, b} {
 		for _, room := range call[localapi.Status](m, "status", localapi.StatusReq{}).Rooms {
 			if room.RecordForks != 0 {
@@ -154,7 +155,7 @@ func TestABackupUnderConcurrentSendsHoldsWholeTransactions(t *testing.T) {
 			}
 		}
 	}()
-	eventually(t, "some messages", func() bool { return len(historyIDs(a, ann, "team")) > 5 })
+	surfacetest.Eventually(t, 60*time.Second, "some messages", func() bool { return len(historyIDs(a, ann, "team")) > 5 })
 	var files []string
 	for range 3 {
 		files = append(files, backupOf(t, a.home))

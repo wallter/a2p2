@@ -12,6 +12,7 @@ import (
 	"github.com/wallter/a2p2/internal/localapi"
 	"github.com/wallter/a2p2/internal/node"
 	"github.com/wallter/a2p2/internal/store"
+	"github.com/wallter/a2p2/internal/surfacetest"
 )
 
 type netDaemon struct {
@@ -41,7 +42,7 @@ func newNetDaemon(t *testing.T, name string) *netDaemon {
 
 	var res localapi.NetResp
 	d.call("net", localapi.NetReq{State: node.NetworkOn, Listen: addr}, &res)
-	until(t, "the daemon to apply networking on", func() bool {
+	surfacetest.Eventually(t, 60*time.Second, "the daemon to apply networking on", func() bool {
 		var st localapi.Status
 		err := d.c.Call(context.Background(), "status", localapi.Empty{}, &st)
 		return err == nil && st.Network.Request == res.Request && st.Network.Reason != "being applied" &&
@@ -80,22 +81,14 @@ func pairDaemonsWith(t *testing.T, room string, history bool, before func(a *net
 	if cf.State != store.RequestApproved {
 		t.Fatalf("confirm = %+v", cf)
 	}
-	until(t, "the joiner to hold the room", func() bool {
+	// The daemon would see the answer only at its next scan, seconds later.
+	b.call("room/join/accept", localapi.AcceptReq{Token: tok.Token, Preview: pv.Preview}, &acc)
+	surfacetest.Eventually(t, 60*time.Second, "the joiner to hold the room", func() bool {
 		var rl localapi.RoomsResp
 		err := b.c.Call(context.Background(), "room/list", localapi.RoomListReq{Room: room}, &rl)
 		return err == nil && len(rl.Rooms) == 1 && len(rl.Rooms[0].Members) == 2
 	})
 	return a, b
-}
-
-func until(t *testing.T, what string, cond func() bool) {
-	t.Helper()
-	for deadline := time.Now().Add(60 * time.Second); !cond(); {
-		if time.Now().After(deadline) {
-			t.Fatalf("timed out waiting for %s", what)
-		}
-		time.Sleep(100 * time.Millisecond)
-	}
 }
 
 func waitFor(t *testing.T, cs *mcp.ClientSession, text string) localapi.Entry {

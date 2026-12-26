@@ -94,7 +94,7 @@ func TestKeepLogRotatesWhileRunning(t *testing.T) {
 	if err := os.WriteFile(path, []byte(strings.Repeat("z", 11)), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	eventually(t, "a rotation", func() bool { _, err := os.Stat(path + ".1"); return err == nil })
+	surfacetest.Eventually(t, 60*time.Second, "a rotation", func() bool { _, err := os.Stat(path + ".1"); return err == nil })
 	cancel()
 	<-done
 }

@@ -10,6 +10,7 @@ import (
 
 	"github.com/wallter/a2p2/internal/localapi"
 	"github.com/wallter/a2p2/internal/store"
+	"github.com/wallter/a2p2/internal/surfacetest"
 )
 
 // lastUsedWeeksAgo moves the labels like old- back three weeks, and what they
@@ -78,7 +79,7 @@ func TestPeersLeavesOutAgentsThatAreNotActiveAndSaysSo(t *testing.T) {
 	ok(t, a, "send", map[string]any{"text": "still there?", "to": []string{"old-1"}})
 	old1.send(localapi.SendReq{Text: "back"})
 	// A call is recorded as activity just after it answers.
-	until(t, "old-1 to be listed again", func() bool {
+	surfacetest.Eventually(t, 60*time.Second, "old-1 to be listed again", func() bool {
 		p, s = read()
 		return p.Omitted == 1
 	})
