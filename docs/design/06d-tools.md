@@ -207,8 +207,10 @@ room.
 
 ### Status and doctor
 
-- **Of each other machine** status says when it was last heard from, and after an hour
-  "not answering since TIME; a2p2 net check tries it now". A machine whose join this
+- **Of each other machine** `status` and `doctor` say by one rule (`cmd/a2p2/machines.go`)
+  when it was last heard from, and after an hour "not answering since TIME; a2p2 net
+  check tries it now", a warning in `doctor`. A machine never heard from is silent since
+  the daemon started. A machine whose join this
   person confirmed in the last 10 minutes says "joined TIME, not heard from yet". Only
   that local confirmation counts, never a signed entry's time (D109). Addresses that
   showed another certificate have [a line](11a-net-check.md).
@@ -230,6 +232,8 @@ room.
   `not_checked`. One line per harness says whether mail wakes its idle agent
   (`wakecheck.go`). Lines with a `status` (`no`, `not_checked`) do not make the command
   fail. Failed lines are printed last and named by the final error.
+- **A listener that could not start** fails `doctor`, which names the error. Networking
+  that is still being changed does not.
 - **What waits** is one line each: the room's label, who asks, the first line cut to 80
   characters, a short id and the command to answer. The checks show the newest 5 and
   count the rest; `doctor --wait 0` lists all. `--json` has every id and all text.

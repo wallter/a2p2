@@ -480,10 +480,12 @@ default.
 - `status` (also with `--json`, `other_version`), `doctor` and `peers` say of
   a machine that speaks another wire version that no messages pass, that
   they wait, and that the older a2p2 needs an update.
-- `status` says of each other machine when it last heard from it, and of
-  one whose last attempt failed or that it has not heard from for an
-  hour: "not answering since <time>; a2p2 net check tries
-  it now"; of one whose join waits for this machine's person, "waits for
+- `status` and `doctor` say of each other machine when this one last heard
+  from it, and of one not heard from for an hour (or since the daemon
+  started, an hour ago or more): "not answering since <time>; a2p2 net
+  check tries it now", which `doctor` marks `warn`. With networking off
+  nobody is asked, and both say so; what cannot be told yet is `skip` in
+  `doctor`. They say of one whose join waits for this machine's person, "waits for
   your a2p2 confirm"; of one whose join this machine's person confirmed
   in the last 10 minutes and that it has not heard from yet, "joined
   <time>, not heard from yet", leaving out the transport lines that say

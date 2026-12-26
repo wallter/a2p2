@@ -194,12 +194,16 @@ func StatusOf(st node.StatusView, listen []string, info Info) Status {
 	return out
 }
 
+// BeingApplied is the reason of a network state that is still changing. Any
+// other reason is why this machine cannot listen.
+const BeingApplied = "being applied"
+
 func statusNetwork(st node.StatusView) Network {
 	n := NetworkOf(st.Network)
 	switch {
 	case st.Decided.State != "" && st.Decided.Request != st.Network.Request:
 		n = NetworkOf(st.Decided)
-		n.Applied, n.Reason = st.Network.State, "being applied"
+		n.Applied, n.Reason = st.Network.State, BeingApplied
 	case st.Fault != "" && st.Network.State == node.NetworkOn:
 		n.Applied, n.Reason = node.NetworkOutbound, st.Fault
 	}

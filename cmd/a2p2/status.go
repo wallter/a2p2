@@ -178,22 +178,7 @@ func status(c *cmd, all bool) error {
 		if len(st.Peers) > 0 {
 			fmt.Fprintln(out, "other machines")
 			for _, p := range st.Peers {
-				heard := "not heard from in this run"
-				if p.LastHeard != "" {
-					heard = "last heard " + clock(p.LastHeard)
-				}
-
-				if p.LastHeard == "" && p.Joined != "" {
-					heard = "joined " + clock(p.Joined) + ", not heard from yet"
-				}
-				if quietSince(p.LastHeard) {
-
-					heard = "not answering since " + clock(p.LastHeard) + "; a2p2 net check tries it now"
-				}
-				if p.WaitsConfirm {
-
-					heard = "waits for your a2p2 confirm"
-				}
+				_, heard := presenceOf(p, st)
 				fmt.Fprintf(out, "  %-16s %s  %s  %s\n", display.EscapeDisplay(p.Name), machineShown(p.Node, p.IDShared), escapeAll(p.Addrs, ","), heard)
 				if h := heldText(p.Held); h != "" {
 					fmt.Fprintln(out, "    "+h)
@@ -208,11 +193,6 @@ func status(c *cmd, all bool) error {
 			}
 		}
 	})
-}
-
-func quietSince(lastHeard string) bool {
-	at, err := time.Parse(time.RFC3339, lastHeard)
-	return err == nil && time.Since(at) > node.QuietAfter
 }
 
 func plural(n int, word string) string {

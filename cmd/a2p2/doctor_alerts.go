@@ -32,6 +32,9 @@ func alertChecks(c *cmd, waitMS int64, st *localapi.Status) ([]harness.Check, in
 	if err := cl.Call(c.ctx, "alerts", localapi.WaitReq{WaitMS: waitMS}, &res); err != nil {
 		return nil, 0, err
 	}
+	if st != nil { // the check of the network says it
+		res.Alerts = slices.DeleteFunc(res.Alerts, listenerAlert)
+	}
 	n, more := len(res.Alerts), 0
 	var rooms map[string]string
 	if !*c.json && n > 0 {
@@ -54,6 +57,10 @@ func alertChecks(c *cmd, waitMS int64, st *localapi.Status) ([]harness.Check, in
 			Info: fmt.Sprintf("warning: %d more; list all with %s", more, listWaiting)})
 	}
 	return out, n, nil
+}
+
+func listenerAlert(a localapi.Alert) bool {
+	return a.Kind == node.AlertNetwork && a.ID == "" && a.Node == ""
 }
 
 // newerFirst puts what has no time first: it is the state of things now.
@@ -117,7 +124,7 @@ func alertCheck(a localapi.Alert, room string, full bool) harness.Check {
 		case a.ID != "":
 			ch.Fix = "if you did not take this decision, run a2p2 net on --outbound-only (or a2p2 net off) at a terminal"
 		default:
-			ch.Fix = "choose another address with a2p2 net on ADDR, or run a2p2 net off"
+			ch.Fix = networkFix
 		}
 	case node.AlertPermission:
 		ch.Fix = "mark it as read with a2p2 allow dismiss " + a.ID

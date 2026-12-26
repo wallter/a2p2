@@ -25,7 +25,7 @@ func addressText(addr string) string {
 
 func printNetwork(w io.Writer, st localapi.Status) {
 	switch {
-	case st.Network.Reason == "being applied":
+	case st.Network.Reason == localapi.BeingApplied:
 		fmt.Fprintf(w, "network  %s decided, being applied (still %s)\n", st.Network.State, st.Network.Applied)
 	case st.Network.Applied != "":
 		fmt.Fprintf(w, "network  %s, %s\n", st.Network.State, st.Network.Reason)
