@@ -76,7 +76,8 @@ explicit `max_bytes` with `fetch`.
   (D201).
 - `name` gives the session a valid non-`human` label for its tools, shell commands and
   hooks, at any time, unless the launcher pinned `--name` or `A2P2_NAME` (D208). A
-  sub-agent has the session of its parent, so a name renames both.
+  sub-agent has the session of its parent, so a name renames both. A further session
+  open in the folder has a longer automatic name (D246), shown in `agent`.
 - `wake` says how mail reaches the session: by itself, by a background wait or by inbox
   checks (D99, D118).
 

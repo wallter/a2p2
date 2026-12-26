@@ -88,6 +88,8 @@ for one MCP server). Else it is the name of the session, kept in the table `sess
 - The MCP server gives the session the automatic name `<harness>-<folder>` when it
   registers, so that `peers` lists an agent that has said nothing yet (D205). The tools
   of Claude Code and Codex ask for the session's name before each call.
+- [A further session](#a-further-session-of-a-folder) that is open in the folder gets a
+  longer automatic name.
 - Only `whoami {"name"}` and `a2p2 whoami --name` choose another name. The last one
   wins. `--as X` acts as X for that command only, since a sub-agent has the session ID
   of its parent. `wait --as X` and a marking `inbox --as X` say once how to give X to
@@ -107,6 +109,27 @@ for one MCP server). Else it is the name of the session, kept in the table `sess
 - In a shell with the variables of two harnesses every command that acts for an agent
   asks for `--as`, unless `A2P2_NAME` is set: nothing says which agent it belongs to.
 - A name unused for 30 days is swept.
+
+<a id="a-further-session-of-a-folder"></a>
+**A further session of a folder (D246).** Claude Code and Codex, whose MCP servers learn
+the session, have one inbox for each open session. If a session has no name and another
+open session goes by the plain one, it gets `<harness>-<folder>-` and the last 4
+characters of its ID, more if another one has that name (`claude-proj-9ab3`). The first
+or only session keeps the plain name, so its address, level and unread mail stay.
+
+- The MCP server, a shell command or a naming by hand can be the first to name it. It
+  keeps the name when it resumes. A session that already has a name keeps it, also if
+  another open one has the same.
+- "Open" is the list of [open sessions](06e-sessions.md), asked for at most 2 seconds.
+  A session named in the last 10 seconds counts too, since two may start together and
+  the list may be older. Without the list, only that is known: both take the plain name,
+  as before.
+- A hook of a session without a name says nothing and waits for nothing if the agent of
+  the folder is that of another open session. A hook never names a session.
+- `whoami` shows the name, and the server's instructions give it where it is not the one
+  of the folder.
+- Antigravity, OpenCode, Hermes and Pi do not tell their MCP servers the session: there
+  the sessions of a folder share its name.
 
 **Which agent a folder belongs to (D200).** Where the session has no name, the folder
 decides, by one rule for shells and hooks: the agent of the same harness registered in

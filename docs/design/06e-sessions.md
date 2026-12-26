@@ -28,7 +28,9 @@ the usual installers put it, since the daemon can be a service with a short `PAT
 two need no program. The configuration folders are the usual one, that of `CLAUDE_CONFIG_DIR`
 or `CODEX_HOME`, and those in a2p2's install records.
 
-**Which agent a session is.** Its row in the `sessions` table (D208). OpenCode does not tell
+**Which agent a session is.** Its row in the `sessions` table (D208). Two open sessions of
+Claude Code or Codex in one folder have [two names](06a-inbox.md#a-further-session-of-a-folder),
+so each can be written to. OpenCode does not tell
 its MCP server the session, so there the one agent in use of its folder counts. A session
 cannot be written to if it has not used a2p2, if several open sessions share its name, or if
 several agents use its folder. The reason says what to tell the session, where that helps:
