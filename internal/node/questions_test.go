@@ -25,6 +25,9 @@ func (e *surfEnv) openIDs() []string {
 		if Asks(q) {
 			out = append(out, q.ID)
 		}
+		if q.Late {
+			e.t.Errorf("%s is listed as late", q.ID)
+		}
 	}
 	as, err := e.s.Alerts(ctx, 0)
 	if err != nil {
