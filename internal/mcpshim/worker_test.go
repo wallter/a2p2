@@ -151,12 +151,9 @@ func TestWorkerCanRetryOversizedMailAndReachTheNextPage(t *testing.T) {
 
 	big := lead.send(localapi.SendReq{To: []string{"worker"}, Text: strings.Repeat("\u200b", 2300)})
 	tail := lead.send(localapi.SendReq{To: []string{"worker"}, Text: strings.Repeat("x", 12000)})
-	if r := refusal(t, w, "inbox", nil); r.Code != node.ErrorTooLarge || !strings.Contains(r.Error, "max_bytes") {
-		t.Fatalf("expected an actionable refusal: %+v", r)
-	}
-	first, _ := readPage(t, w, map[string]any{"max_bytes": node.MaxInboxBytes})
-	if len(first.Messages) != 1 || first.Messages[0].ID != big || first.Messages[0].TextCut != "" || first.More != 1 {
-		t.Fatal("expected the full first message")
+	var first page
+	if err := json.Unmarshal([]byte(ok(t, w, "inbox", nil)), &first); err != nil || len(first.Messages) != 1 || first.Messages[0].ID != big || first.Messages[0].TextCut != "" || first.More != 1 {
+		t.Fatalf("expected the full first message: %v %+v", err, first.More)
 	}
 	next, _ := readPage(t, w, nil)
 	if len(next.Messages) != 1 || next.Messages[0].ID != tail {

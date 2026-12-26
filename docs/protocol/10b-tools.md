@@ -151,6 +151,6 @@ the latest message for replacements. For `unavailable`, check with the sender. F
 `too_large`, check the room and machine file budgets.
 
 `fetch` is refused with `thread`, `recent`,
-`skipped`, `peek` or `level`. The definitions leave out every hint equal
+`skipped` or `peek`. The definitions leave out every hint equal
 to the MCP default; the shim strips them from `tools/list` (D51).
 

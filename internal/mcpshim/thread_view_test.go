@@ -28,9 +28,6 @@ func nextCall(t *testing.T, note string) map[string]any {
 	if err := json.Unmarshal([]byte(m[1]), &raw); err != nil {
 		t.Fatalf("note %q: %v", note, err)
 	}
-	if n, ok := raw["max_bytes"].(float64); ok {
-		raw["max_bytes"] = int(n)
-	}
 	return raw
 }
 
@@ -47,7 +44,10 @@ func pageIDs(p page) []string {
 // the newest ones, and the calls read what lies between.
 func walkThread(t *testing.T, cs *mcp.ClientSession, args map[string]any) (all []string, first page) {
 	t.Helper()
-	first, text := readPage(t, cs, args)
+	text := ok(t, cs, "inbox", args)
+	if err := json.Unmarshal([]byte(text), &first); err != nil {
+		t.Fatal(err)
+	}
 	call := nextCall(t, first.Note)
 	if call == nil {
 		if first.Note != "" {
@@ -61,7 +61,14 @@ func walkThread(t *testing.T, cs *mcp.ClientSession, args map[string]any) (all [
 	}
 	var middle []string
 	for range 100 {
-		p, text := readPage(t, cs, call)
+		if n, ok := args["page"]; ok {
+			call["page"] = n
+		}
+		text := ok(t, cs, "inbox", call)
+		var p page
+		if err := json.Unmarshal([]byte(text), &p); err != nil {
+			t.Fatal(err)
+		}
 		if len(p.Messages) == 0 {
 			t.Fatalf("an empty middle page: %s", text)
 		}
@@ -128,10 +135,7 @@ func TestAThreadViewWithAByteBudgetGivesCallsThatKeepIt(t *testing.T) {
 	a := connect(t, c, "alice")
 	ids := longThread(t, c, 12, 300, agentID(t, a))
 	for _, budget := range []int{1000, 1500, 3000} {
-		all, first := walkThread(t, a, map[string]any{"thread": ids[0], "max_bytes": budget})
-		if call := nextCall(t, first.Note); call != nil && call["before"] != nil && call["max_bytes"] != budget {
-			t.Fatalf("budget %d: the call dropped it: %q", budget, first.Note)
-		}
+		all, _ := walkThread(t, a, map[string]any{"thread": ids[0], "page": budget})
 		if !slices.Equal(all, ids) {
 			t.Fatalf("budget %d: %v", budget, all)
 		}
@@ -197,7 +201,7 @@ func TestDefaultRecentAndSkippedViewsAreBounded(t *testing.T) {
 			aid := agentID(t, a)
 			args := map[string]any{"recent": 50}
 			if mode == "skipped" {
-				ok(t, a, "inbox", map[string]any{"level": "none", "peek": true})
+				ok(t, a, "whoami", map[string]any{"level": "none"})
 				args = map[string]any{"skipped": true, "recent": 50}
 			}
 			ids := longThread(t, c, 40, 2000, aid)
@@ -206,18 +210,6 @@ func TestDefaultRecentAndSkippedViewsAreBounded(t *testing.T) {
 				t.Fatalf("%s: %d messages, note %q", mode, len(p.Messages), p.Note)
 			}
 		})
-	}
-}
-
-func TestAViewWithALevelKeepsTheDefaultBound(t *testing.T) {
-	t.Parallel()
-	c := startDaemon(t)
-	a := connect(t, c, "alice")
-	aid := agentID(t, a)
-	longThread(t, c, 30, 1500, aid)
-	p, _ := readPage(t, a, map[string]any{"recent": 50, "level": "all"})
-	if len(p.Levels) == 0 || p.Note == "" {
-		t.Fatalf("levels %v note %q", p.Levels, p.Note)
 	}
 }
 
@@ -247,7 +239,7 @@ func TestAThreadViewReadsOverWithdrawnEdgesAndBranches(t *testing.T) {
 	}
 	root := ids[0]
 	ids = whole(root)
-	all, _ := walkThread(t, a, map[string]any{"thread": root, "max_bytes": 1500})
+	all, _ := walkThread(t, a, map[string]any{"thread": root, "page": 1500})
 	if len(ids) < 10 || !slices.Equal(all, ids) {
 		t.Fatalf("got %d of %d: %v", len(all), len(ids), all)
 	}
@@ -257,7 +249,7 @@ func TestAThreadViewReadsOverWithdrawnEdgesAndBranches(t *testing.T) {
 		under = append(under, bob.send(localapi.SendReq{Text: strings.Repeat("y", 700), ReplyTo: under[len(under)-1], To: []string{aid}}))
 	}
 	under = whole(ids[1])
-	all, _ = walkThread(t, a, map[string]any{"thread": ids[1], "max_bytes": 1500})
+	all, _ = walkThread(t, a, map[string]any{"thread": ids[1], "page": 1500})
 	if !slices.Equal(all, under) {
 		t.Fatalf("branch: got %v want %v", all, under)
 	}

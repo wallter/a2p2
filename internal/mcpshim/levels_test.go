@@ -18,10 +18,6 @@ type levelsResult struct {
 		ID   string `json:"id"`
 		Line string `json:"line"`
 	} `json:"first_lines"`
-	Levels []struct {
-		Room  string `json:"room_label"`
-		Level string `json:"level"`
-	} `json:"levels"`
 	Messages []struct {
 		Text string `json:"text"`
 	} `json:"messages"`
@@ -42,8 +38,8 @@ func TestAnAgentControlsItsLevelAndReadsCheaplyThroughTheTools(t *testing.T) {
 	a, b := connect(t, c, "alice"), connect(t, c, "bob")
 	agentID(t, a)
 	bob := agentID(t, b)
-	r := parseLevels(t, ok(t, b, "inbox", map[string]any{"level": "addressed"}))
-	if len(r.Levels) != 1 || r.Levels[0].Level != "addressed" || r.Levels[0].Room != "local" {
+	r := parseLevels(t, ok(t, b, "whoami", map[string]any{"level": "addressed"}))
+	if len(r.Rooms) != 1 || r.Rooms[0].Level != "addressed" || r.Rooms[0].Room != "local" {
 		t.Fatalf("set level: %+v", r)
 	}
 	ok(t, a, "send", map[string]any{"text": "room-wide"})
@@ -69,7 +65,7 @@ func TestAnAgentControlsItsLevelAndReadsCheaplyThroughTheTools(t *testing.T) {
 	if s := parseLevels(t, ok(t, b, "inbox", map[string]any{"skipped": true})); len(s.Messages) != 1 {
 		t.Fatalf("skipped after reading the inbox: %+v", s)
 	}
-	if out, isErr := call(t, b, "inbox", map[string]any{"level": "some"}); !isErr {
+	if out, isErr := call(t, b, "whoami", map[string]any{"level": "some"}); !isErr {
 		t.Fatalf("a level that is not one was accepted: %s", out)
 	}
 }
@@ -94,7 +90,7 @@ func TestNewMCPAgentDefaultsToAddressedAndWhoamiExplainsIt(t *testing.T) {
 	if len(who.Rooms) != 1 || who.Rooms[0].Level != "addressed" {
 		t.Fatalf("new agent default level: %s", raw)
 	}
-	if !strings.Contains(who.Note, `inbox {"level":"all"}`) || !strings.Contains(who.Note, "a2p2 level --as bob --all-rooms all") {
+	if !strings.Contains(who.Note, "At addressed") || strings.Contains(who.Note, "a2p2 ") {
 		t.Fatalf("whoami note missing level hint: %s", raw)
 	}
 	ok(t, a, "send", map[string]any{"text": "room chatter"})
@@ -105,9 +101,9 @@ func TestNewMCPAgentDefaultsToAddressedAndWhoamiExplainsIt(t *testing.T) {
 	if sk := parseLevels(t, ok(t, b, "inbox", map[string]any{"skipped": true})); len(sk.Messages) != 1 || sk.Messages[0].Text != "room chatter" {
 		t.Fatalf("skipped room chatter: %+v", sk)
 	}
-	ok(t, b, "inbox", map[string]any{"level": "all"})
+	ok(t, b, "whoami", map[string]any{"level": "all"})
 	afterAll := ok(t, b, "whoami", nil)
-	if strings.Contains(afterAll, "Rooms at addressed") {
+	if strings.Contains(afterAll, "At addressed") {
 		t.Fatalf("whoami kept addressed hint after switching to all: %s", afterAll)
 	}
 
@@ -129,7 +125,7 @@ func TestNewMCPAgentDefaultsToAddressedAndWhoamiExplainsIt(t *testing.T) {
 	if second := ok(t, carol, "inbox", nil); second != `{"messages":[]}` {
 		t.Fatalf("repeated quiet empty inbox should stay compact, got: %s", second)
 	}
-	ok(t, carol, "inbox", map[string]any{"level": "all"})
+	ok(t, carol, "whoami", map[string]any{"level": "all"})
 	ok(t, sender, "send", map[string]any{"text": "now visible to carol"})
 	if got := parseLevels(t, ok(t, carol, "inbox", nil)); len(got.Messages) != 1 || got.Messages[0].Text != "now visible to carol" {
 		t.Fatalf("after switching to all: %+v", got)
@@ -163,7 +159,7 @@ func TestARoomPostWithoutEveryoneSaysWhoDoesNotGetIt(t *testing.T) {
 	const hint = "Agents at the default level do not see it: start it with @everyone, or address them by name."
 	for args, want := range map[*map[string]any]bool{
 		{"text": "room-wide"}: true,
-		{"text": "room-wide, named", "to": []string{"everyone"}}: true,
+		{"text": "room-wide, named", "to": []string{"everyone"}}: false, // goes out with the mark
 		{"text": "@everyone all of you"}:                         false,
 		{"text": "for you", "to": []string{bob}}:                 false,
 	} {

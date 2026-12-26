@@ -119,7 +119,7 @@ func TestAnEntryAtItsLargestBesidesItsTextFitsTheCeiling(t *testing.T) {
 		e.Files = append(e.Files, EntryFile{SHA384: fr.SHA384, Name: fr.Name, Size: fr.Size, State: node.FileStateNotFetched})
 	}
 
-	size := ToolInboxSize([]Entry{e}, 1<<30, 1<<30, nil, "")
+	size := ToolInboxSize([]Entry{e}, 1<<30, 1<<30)
 	if size > node.MaxInboxBytes-1000 {
 		t.Fatalf("a message without its text takes %d bytes, within 1,000 of the ceiling %d", size, node.MaxInboxBytes)
 	}
@@ -130,7 +130,7 @@ func TestThreadEntryFloorNeverExceedsRenderedBytes(t *testing.T) {
 	t.Parallel()
 	for _, text := range []string{"", strings.Repeat("\r\n", 1000), strings.Repeat("🟠", 1000), "<a> & \"\u200b\t", strings.Repeat("x", 16384)} {
 		e := node.Entry{Text: text}
-		out := ToolView(EntriesOf([]node.Entry{e}), "")
+		out := ToolView(EntriesOf([]node.Entry{e}))
 		b, err := ToolJSON(out.Messages[0])
 		if err != nil || len(b) < toolEntryFloor(e) {
 			t.Fatalf("text %d: got %d bytes, floor %d: %v", len(text), len(b), toolEntryFloor(e), err)
@@ -146,9 +146,9 @@ func TestToolPageSizeMatchesRenderedJSON(t *testing.T) {
 		{Room: "b", RoomLabel: "two", Text: "\u202e\u2028\u2029", TextCut: 42, Choices: []string{"x", "y"}},
 	}
 	for n := 0; n <= len(entries); n++ {
-		out := ToolInboxOf(entries[:n], 1, len(entries)-n, []RoomLevel{{Room: "a", RoomLabel: "one", Level: "all"}}, "a")
+		out := ToolInboxOf(entries[:n], 1, len(entries)-n)
 		out.Waited = n == 0
-		size := ToolInboxSize(entries[:n], 1, len(entries)-n, []RoomLevel{{Room: "a", RoomLabel: "one", Level: "all"}}, "a")
+		size := ToolInboxSize(entries[:n], 1, len(entries)-n)
 		for _, compact := range []bool{false, true} {
 			if compact {
 				out.CompactPreviews()
@@ -166,7 +166,7 @@ func TestToolPageSizeMatchesRenderedJSON(t *testing.T) {
 func TestFitInboxMatchesEveryPrefix(t *testing.T) {
 	t.Parallel()
 	v := node.InboxView{More: 1000, Waiting: []node.Wait{{Room: "first"}, {Room: "first"}, {Room: "second"}}}
-	if n, need := fitInbox(v, 512, "first", false); n != 0 || need != 0 {
+	if n, need := fitInbox(v, 512, false); n != 0 || need != 0 {
 		t.Fatal(n, need)
 	}
 	for i := 0; i < 35; i++ {
@@ -182,25 +182,23 @@ func TestFitInboxMatchesEveryPrefix(t *testing.T) {
 		v.Entries = append(v.Entries, e)
 	}
 	for _, v := range []node.InboxView{v, {Entries: v.Entries}} {
-		for _, local := range []string{"", "a", "aaa"} {
-			for n := 1; n <= len(v.Entries); n++ {
-				for _, compact := range []bool{false, true} {
-					page := budgetInbox(EntriesOf(v.Entries[:n]), node.Streams(v.Waiting), v.More, nil, local)
-					if compact {
-						page.CompactPreviews()
+		for n := 1; n <= len(v.Entries); n++ {
+			for _, compact := range []bool{false, true} {
+				page := budgetInbox(EntriesOf(v.Entries[:n]), node.Streams(v.Waiting), v.More)
+				if compact {
+					page.CompactPreviews()
+				}
+				size := toolPageSize(page)
+				for _, budget := range []int{size - 1, size, size + 1} {
+					want, need := n, 0
+					if budget < size {
+						want--
+						if want == 0 {
+							need = size
+						}
 					}
-					size := toolPageSize(page)
-					for _, budget := range []int{size - 1, size, size + 1} {
-						want, need := n, 0
-						if budget < size {
-							want--
-							if want == 0 {
-								need = size
-							}
-						}
-						if got, required := fitInbox(v, budget, local, compact); got != want || required != need {
-							t.Fatalf("local %q budget %d: got (%d,%d), want (%d,%d)", local, budget, got, required, want, need)
-						}
+					if got, required := fitInbox(v, budget, compact); got != want || required != need {
+						t.Fatalf("n %d budget %d: got (%d,%d), want (%d,%d)", n, budget, got, required, want, need)
 					}
 				}
 			}
@@ -209,6 +207,6 @@ func TestFitInboxMatchesEveryPrefix(t *testing.T) {
 }
 
 // ToolInboxSize is what a page of the inbox costs as a tool result.
-func ToolInboxSize(page []Entry, waiting, more int, levels []RoomLevel, local string) int {
-	return toolPageSize(budgetInbox(page, waiting, more, levels, local))
+func ToolInboxSize(page []Entry, waiting, more int) int {
+	return toolPageSize(budgetInbox(page, waiting, more))
 }

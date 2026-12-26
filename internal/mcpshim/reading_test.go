@@ -56,7 +56,7 @@ func TestAgentAtNoneReadsWhatItSkippedPageByPageThroughTheTool(t *testing.T) {
 	a, b := pairDaemons(t, "team")
 	lead, worker := connect(t, a.c, "lead"), connect(t, b.c, "worker")
 	workerID := agentID(t, worker)
-	ok(t, worker, "inbox", map[string]any{"room": "team", "level": "none"})
+	ok(t, worker, "whoami", map[string]any{"room": "team", "level": "none"})
 	var sent []string
 	for i := 0; i < 5; i++ {
 		sent = append(sent, idOf(t, ok(t, lead, "send", map[string]any{"text": fmt.Sprint("task ", i), "room": "team", "to": []string{workerID}})))

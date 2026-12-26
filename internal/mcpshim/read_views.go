@@ -8,16 +8,12 @@ import (
 )
 
 type peekOut struct {
-	Notice       string     `json:"notice,omitempty"`
-	MarkedSeen   bool       `json:"marked_seen"`
-	Unread       int        `json:"unread"`
-	ToYou        int        `json:"to_you,omitempty"`
-	Rooms        []peekRoom `json:"rooms"`
-	First        []peekLine `json:"first_lines"`
-	FirstOmitted int        `json:"first_lines_omitted,omitempty"`
-	Levels       []levelOut `json:"levels,omitempty"`
-
-	LevelsUnlisted int `json:"levels_unlisted,omitempty"`
+	Notice     string     `json:"notice,omitempty"`
+	MarkedSeen bool       `json:"marked_seen"`
+	Unread     int        `json:"unread"`
+	ToYou      int        `json:"to_you,omitempty"`
+	Rooms      []peekRoom `json:"rooms"`
+	First      []peekLine `json:"first_lines"`
 }
 
 type peekRoom struct {
@@ -40,78 +36,30 @@ type peekLine struct {
 	Line            string `json:"line"`
 }
 
+// view reads all of a thread that follows one message.
 func (sh *shim) view(ctx context.Context, in inboxIn) (string, error) {
-	if in.Fetch != "" {
-		return sh.fetch(ctx, in.Room, in.Fetch, in.WaitSeconds)
-	}
-
-	var levels []localapi.RoomLevel
-	if in.Level != "" {
-		var err error
-		if levels, err = sh.setLevel(ctx, in.Room, in.Level); err != nil {
-			return "", err
-		}
-	}
-	if in.Peek {
-		return sh.peek(ctx, in.Room, levels, in.MaxBytes)
-	}
 	var es localapi.Entries
 	var agent string
 	err := sh.call(ctx, func(a string) error {
 		agent = a
-		switch {
-		case in.Thread != "":
-			return sh.c.Call(ctx, "thread", localapi.ThreadReq{Agent: a, ID: in.Thread, After: in.After}, &es)
-		case in.Skipped:
-			return sh.c.Call(ctx, "history", localapi.HistoryReq{Agent: a, Room: in.Room, Limit: in.Recent, Before: in.Before, Skipped: true}, &es)
-		}
-		return sh.c.Call(ctx, "history", localapi.HistoryReq{Agent: a, Room: in.Room, Limit: in.Recent, Before: in.Before}, &es)
+		return sh.c.Call(ctx, "thread", localapi.ThreadReq{Agent: a, ID: in.Thread, After: in.After}, &es)
 	})
 	if err != nil {
 		return "", err
 	}
-	text, err := pageJSON(sh.renderPage(ctx, es.Entries, levels, 0, 0))
+	text, err := pageJSON(renderPage(es.Entries, 0, 0))
 	if err == nil {
 		sh.delivered(ctx, localapi.SeenReq{Agent: agent, Entries: es.Completed()})
 	}
 	return text, err
 }
 
-// boundedView is a view read without max_bytes: it sets the level, if one is
-// given, and pages within the budget the unread inbox has by default.
-func (sh *shim) boundedView(ctx context.Context, in inboxIn) (string, error) {
-	var levels []localapi.RoomLevel
-	if in.Level != "" {
-		var err error
-		if levels, err = sh.setLevel(ctx, in.Room, in.Level); err != nil {
-			return "", err
-		}
-	}
-	in.MaxBytes = node.DefaultInboxBytes
+// viewPage reads one page of a thread or of the history, within the budget the
+// unread inbox has by default. An entry larger than that comes whole.
+func (sh *shim) viewPage(ctx context.Context, in inboxIn) (string, error) {
+	budget := sh.page
 	if sh.inline > 0 {
-		in.MaxBytes = min(in.MaxBytes, sh.inline)
-	}
-	return sh.viewPage(ctx, in, true, levels)
-}
-
-// viewPage reads one budgeted view. soft marks the budget as a default, and
-// levels, set before it, are listed within it.
-func (sh *shim) viewPage(ctx context.Context, in inboxIn, soft bool, levels []localapi.RoomLevel) (string, error) {
-	var head inboxOut
-	if len(levels) > 0 {
-		head.Levels, head.LevelsUnlisted = localapi.ToolLevels(levels, sh.localRoom(ctx))
-	}
-	budget := in.MaxBytes
-	if soft && len(levels) > 0 {
-		with, err := jsonOut(head)
-		if err != nil {
-			return "", err
-		}
-		empty, err := jsonOut(inboxOut{})
-		if err != nil {
-			return "", err
-		}
-		budget = max(node.MinInboxBytes, budget-(len(with)-len(empty)))
+		budget = min(budget, sh.inline)
 	}
 	var out inboxOut
 	var agent string
@@ -120,14 +68,14 @@ func (sh *shim) viewPage(ctx context.Context, in inboxIn, soft bool, levels []lo
 		return sh.c.Call(ctx, "view_page", localapi.ViewReq{
 			Agent: agent, Room: in.Room, Before: in.Before, Limit: in.Recent,
 			Skipped: in.Skipped, Thread: in.Thread, After: in.After, MaxBytes: budget,
-			Soft: soft, Ends: in.Thread != "",
+			Soft: true, Ends: in.Thread != "",
 		}, &out)
 	})
 	if err != nil {
 		return "", err
 	}
 	seen := localapi.SeenReq{Agent: agent, Entries: out.Completed}
-	out.Levels, out.LevelsUnlisted, out.Completed = head.Levels, head.LevelsUnlisted, nil
+	out.Completed = nil
 	if len(out.Messages) > 0 {
 		out.CompactPreviews()
 	}
@@ -138,7 +86,7 @@ func (sh *shim) viewPage(ctx context.Context, in inboxIn, soft bool, levels []lo
 	return text, err
 }
 
-func (sh *shim) peek(ctx context.Context, room string, levels []localapi.RoomLevel, budget int) (string, error) {
+func (sh *shim) peek(ctx context.Context, room string) (string, error) {
 	var u localapi.Unread
 	err := sh.call(ctx, func(a string) error {
 		return sh.c.Call(ctx, "unread", localapi.UnreadReq{Agent: a, Room: room, Lines: true}, &u)
@@ -148,48 +96,19 @@ func (sh *shim) peek(ctx context.Context, room string, levels []localapi.RoomLev
 	}
 
 	out := peekOut{Rooms: []peekRoom{}}
-
-	var local string
-	if len(u.Rooms) > 0 || len(u.First) > 0 || len(levels) > 0 {
+	if len(u.Rooms) > 0 || len(u.First) > 0 {
 		out.Notice = notice
-		local = sh.localRoom(ctx)
 	}
-	out.Levels, out.LevelsUnlisted = localapi.ToolLevels(levels, local)
 	labels := map[string]string{}
 	for _, c := range u.Rooms {
-		r := ref(c.Room, c.Label, local)
+		r := ref(c.Label)
 		labels[c.Room] = r.Label
 		out.Unread += c.Count
 		out.ToYou += c.ToYou
 		out.Rooms = append(out.Rooms, peekRoom{r, c.Count, c.ToYou})
 	}
 	out.First = peekLines(u.First, labels)
-	return out.encode(budget)
-}
-
-func (out peekOut) encode(budget int) (string, error) {
-	text, err := jsonOut(out)
-	if err != nil || budget == 0 || len(text) <= budget {
-		return text, err
-	}
-	lines := out.First
-	var best string
-	for lo, hi, n := 0, len(lines), len(lines)-1; lo < hi; n = (lo + hi) / 2 {
-		out.First, out.FirstOmitted = lines[:n], len(lines)-n
-		text, err = jsonOut(out)
-		if err != nil {
-			return "", err
-		}
-		if len(text) > budget {
-			hi = n
-		} else {
-			best, lo = text, n+1
-		}
-	}
-	if best == "" {
-		return "", &localapi.Error{User: true, Code: node.ErrorTooLarge, Msg: "room counts exceed max_bytes. Name one room or omit max_bytes"}
-	}
-	return best, nil
+	return jsonOut(out)
 }
 
 func peekLines(first []localapi.FirstLine, labels map[string]string) []peekLine {

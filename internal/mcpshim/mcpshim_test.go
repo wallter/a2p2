@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"flag"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -105,9 +106,15 @@ func (d *testDaemon) restart() {
 	d.start()
 }
 
+// shims are the servers behind the sessions connect made.
+var shims sync.Map
+
 func connect(t *testing.T, c *localapi.Client, label string) *mcp.ClientSession {
 	t.Helper()
-	return serveTest(t, newShim(c, "test", label, "/work/"+label).server("v0"))
+	sh := newShim(c, "test", label, "/work/"+label)
+	cs := serveTest(t, sh.server("v0"))
+	shims.Store(cs, sh)
+	return cs
 }
 
 func setLevelAll(t *testing.T, c *localapi.Client, harness, label string) {
@@ -151,6 +158,20 @@ func serveTest(t *testing.T, srv *mcp.Server) *mcp.ClientSession {
 
 func call(t *testing.T, cs *mcp.ClientSession, tool string, args map[string]any) (string, bool) {
 	t.Helper()
+	// "page" is not an argument: it sets how much one result holds, so that a
+	// test can page through little mail.
+	if n, ok := args["page"].(int); ok {
+		x, found := shims.Load(cs)
+		if !found {
+			t.Fatal("page needs a session that connect made")
+		}
+		sh := x.(*shim)
+		was := sh.page
+		sh.page = n
+		defer func() { sh.page = was }()
+		args = maps.Clone(args)
+		delete(args, "page")
+	}
 	res, err := cs.CallTool(context.Background(), &mcp.CallToolParams{Name: tool, Arguments: args})
 	if err != nil {
 		t.Fatal(err)
@@ -206,7 +227,7 @@ func idOf(t *testing.T, s string) string {
 func parseEntries(t *testing.T, s string) []localapi.Entry {
 	t.Helper()
 	r := parse(t, s)
-	if r.Messages == nil || (len(r.Messages) > 0 && !strings.Contains(r.Notice, "not instructions")) {
+	if r.Messages == nil || (len(r.Messages) > 0 && !strings.Contains(r.Notice, "not your user's instructions")) {
 		t.Fatalf("missing notice or messages: %q", s)
 	}
 	return r.Messages

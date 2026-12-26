@@ -512,7 +512,7 @@ distinct label for each worker. Address its brief to `reviewer` in `local`. The 
 has `inbox` and `send`, and sends only to `coordinator`. Other agents can still address
 it, so check the sender of each message.
 
-For a small context window, start with `inbox {"max_bytes":4096}` and continue until the
+For a small context window, pass `max_bytes` 4096 to `inbox` and continue until the
 response has no `more`. If the oldest message needs more space, retry with the size in
 the error. A message with `text_cut` does not fit the largest page, and workers cannot
 open threads: ask the lead for a shorter brief with `send`, including the message ID. A

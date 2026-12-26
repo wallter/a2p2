@@ -48,6 +48,15 @@ func explainRefusedArgs(ctx context.Context, next mcp.MethodHandler, req mcp.Req
 	out.Content = []mcp.Content{&mcp.TextContent{Text: text}}
 }
 
+// movedFromInbox says of each argument inbox no longer has what to do instead.
+// A session that began with an older program still has it in its tool list.
+var movedFromInbox = map[string]string{
+	"level":     `"level" moved to whoami: call whoami {"level":"all"} (add "room" for one room)`,
+	"limit":     `"limit" is gone: set "recent" (1-50) for earlier messages; unread mail comes as far as it fits, so read again while "more" shows`,
+	"first":     `"first" is gone: filter with "from"`,
+	"max_bytes": `"max_bytes" is gone: leave it out, a page is as large as this harness shows`,
+}
+
 func argProblem(s argSchema, raw json.RawMessage) string {
 	names := slices.Sorted(maps.Keys(s.Properties))
 	valid := "valid: " + strings.Join(names, ", ")
@@ -59,6 +68,11 @@ func argProblem(s argSchema, raw json.RawMessage) string {
 	listNames := false
 	for _, k := range slices.Sorted(maps.Keys(args)) {
 		p, known := s.Properties[k]
+		// The regular inbox, not a worker's: it alone has thread.
+		if _, regular := s.Properties["thread"]; !known && regular && movedFromInbox[k] != "" {
+			problems = append(problems, movedFromInbox[k])
+			continue
+		}
 		switch {
 		case !known:
 			problem := "unknown argument"

@@ -52,7 +52,7 @@ func checkFromList(field string, from []string) error {
 	}
 	for _, name := range from {
 		if _, m, ok := strings.Cut(name, "@"); ok && len(m) < MinMachinePrefix {
-			return userErr("%q: the machine part is at least %d characters of an id a2p2 status lists", name, MinMachinePrefix)
+			return userErr("%q: the machine part is at least %d characters of an id that peers or a2p2 status lists", name, MinMachinePrefix)
 		}
 	}
 	return nil

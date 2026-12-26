@@ -45,11 +45,11 @@ func TestViewFitMatchesRenderedBoundaries(t *testing.T) {
 					es[i].Files = []node.EntryFile{{Name: "quote\".txt", Size: 124}}
 				}
 			}
-			if n, need := kind.fit(es, 32000, "r"); n != count || need != 0 {
+			if n, need := kind.fit(es, 32000); n != count || need != 0 {
 				t.Fatalf("kind %d count %d: %d, %d", kind, count, n, need)
 			}
 			for n := 1; n <= count; n++ {
-				page := kind.render(viewPrefix(es, n, kind == threadPage), "r", n < count)
+				page := kind.render(viewPrefix(es, n, kind == threadPage), n < count)
 				raw, err := ToolJSON(page)
 				if err != nil {
 					t.Fatal(err)
@@ -62,7 +62,7 @@ func TestViewFitMatchesRenderedBoundaries(t *testing.T) {
 							need = len(raw)
 						}
 					}
-					if got, required := kind.fit(es, budget, "r"); got != want || required != need {
+					if got, required := kind.fit(es, budget); got != want || required != need {
 						t.Fatalf("kind %d count %d budget %d: got (%d,%d) want (%d,%d)", kind, count, budget, got, required, want, need)
 					}
 				}
@@ -77,23 +77,23 @@ func TestAThreadThatFitsWholeLeavesNothingOut(t *testing.T) {
 	es[1].Text = "ok"
 	es[1].ParentLine = ""
 	r := ViewReq{Thread: es[0].ID}
-	budget := toolPageSize(renderView(es, "r", ""))
+	budget := toolPageSize(renderView(es, ""))
 	shown, gap := ends(es, 1)
-	if noted := toolPageSize(renderView(shown, "r", r.gapNote(gap))); noted <= budget {
+	if noted := toolPageSize(renderView(shown, r.gapNote(gap))); noted <= budget {
 		t.Fatalf("the fixture needs the note to cost more than the middle message: %d <= %d", noted, budget)
 	}
-	if tail, need := r.fitEnds(es, budget, "r"); tail != 2 || need > budget {
+	if tail, need := r.fitEnds(es, budget); tail != 2 || need > budget {
 		t.Fatalf("tail %d, need %d, budget %d", tail, need, budget)
 	}
 }
 
-func (kind pageKind) render(es []node.Entry, local string, partial bool) ToolInbox {
+func (kind pageKind) render(es []node.Entry, partial bool) ToolInbox {
 	if partial {
-		return renderView(es, local, kind.note())
+		return renderView(es, kind.note())
 	}
-	return renderView(es, local, "")
+	return renderView(es, "")
 }
 
-func (kind pageKind) fit(es []node.Entry, budget int, local string) (int, int) {
-	return kind.fitNoted(es, budget, local, kind.note())
+func (kind pageKind) fit(es []node.Entry, budget int) (int, int) {
+	return kind.fitNoted(es, budget, kind.note())
 }

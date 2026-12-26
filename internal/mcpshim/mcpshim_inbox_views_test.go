@@ -19,20 +19,14 @@ func TestInboxRefusesConflictingViewsAndIgnoredOptions(t *testing.T) {
 		args map[string]any
 		want string
 	}{
-		"small budget with fetch":   {map[string]any{"fetch": strings.Repeat("a", 96), "max_bytes": 1}, "omit max_bytes with fetch"},
-		"small budget with history": {map[string]any{"recent": 1, "max_bytes": 1}, "0 or at least 512"},
-		"peek with thread":          {map[string]any{"peek": true, "thread": "0123456789ab"}, "separate views"},
-		"peek with recent":          {map[string]any{"peek": true, "recent": 3}, "separate views"},
-		"peek with skipped":         {map[string]any{"peek": true, "skipped": true}, "separate views"},
-		"thread with recent":        {map[string]any{"thread": "0123456789ab", "recent": 3}, "separate views"},
-		"thread with skipped":       {map[string]any{"thread": "0123456789ab", "skipped": true}, "separate views"},
-		"thread with limit":         {map[string]any{"thread": "0123456789ab", "limit": 1}, "omit limit with thread"},
-		"thread with wait":          {map[string]any{"thread": "0123456789ab", "wait_seconds": 5}, "omit wait_seconds with thread"},
-		"peek with limit":           {map[string]any{"peek": true, "limit": 1}, "omit limit with peek"},
-		"peek with wait":            {map[string]any{"peek": true, "wait_seconds": 5}, "omit wait_seconds with peek"},
-		"recent with limit":         {map[string]any{"recent": 3, "limit": 1}, "Set recent to the number"},
-		"skipped with wait":         {map[string]any{"skipped": true, "wait_seconds": 5}, "omit wait_seconds for history"},
-		"fetch with limit":          {map[string]any{"fetch": strings.Repeat("a", 64), "limit": 1}, "fetch accepts only room and wait_seconds"},
+		"peek with thread":    {map[string]any{"peek": true, "thread": "0123456789ab"}, "separate views"},
+		"peek with recent":    {map[string]any{"peek": true, "recent": 3}, "separate views"},
+		"peek with skipped":   {map[string]any{"peek": true, "skipped": true}, "separate views"},
+		"thread with recent":  {map[string]any{"thread": "0123456789ab", "recent": 3}, "separate views"},
+		"thread with skipped": {map[string]any{"thread": "0123456789ab", "skipped": true}, "separate views"},
+		"thread with wait":    {map[string]any{"thread": "0123456789ab", "wait_seconds": 5}, "omit wait_seconds with thread"},
+		"peek with wait":      {map[string]any{"peek": true, "wait_seconds": 5}, "omit wait_seconds with peek"},
+		"skipped with wait":   {map[string]any{"skipped": true, "wait_seconds": 5}, "omit wait_seconds for history"},
 	} {
 		args := map[string]any{}
 		for k, v := range tc.args {
@@ -61,12 +55,9 @@ func TestInboxValidViewCombinationsStillWork(t *testing.T) {
 		{"recent": 3},
 		{"skipped": true},
 		{"peek": true},
-		{"peek": true, "level": "all"},
 		{"thread": id},
 		{"thread": id, "after": id},
-		{"thread": id, "level": "all"},
-		{"limit": 1, "wait_seconds": 1},
-		{"limit": 1, "wait_seconds": 1, "max_bytes": 1000},
+		{"wait_seconds": 1},
 	} {
 		if s, isErr := call(t, a, "inbox", args); isErr {
 			t.Errorf("%v refused: %s", args, s)
@@ -85,8 +76,6 @@ func TestThreadRoomConflictPreservesPageAndLevel(t *testing.T) {
 	id := writer.send(localapiSend("review this"))
 	for _, args := range []map[string]any{
 		{"thread": id, "room": "missing"},
-		{"thread": id, "room": "missing", "max_bytes": 1200},
-		{"thread": id, "room": "local", "level": "none"},
 	} {
 		r := refusal(t, reader, "inbox", args)
 		if r.Code != node.ErrorInvalid || r.Retryable || !strings.Contains(r.Error, "room") || !strings.Contains(r.Error, "thread") {

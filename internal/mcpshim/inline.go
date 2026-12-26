@@ -14,8 +14,6 @@ import (
 	"github.com/wallter/a2p2/internal/node"
 )
 
-var ceilingNote = fmt.Sprintf("max_bytes above %d was read as %d, the most one result holds.", node.MaxInboxBytes, node.MaxInboxBytes)
-
 const (
 	harnessClaude     = "claude"
 	harnessAgy        = "agy"
@@ -59,14 +57,9 @@ func claudeLimitOf(v string) int {
 	return int(limit)
 }
 
-func capNote(cap int) string {
-	return fmt.Sprintf("max_bytes above %d was read as %d, the most this harness shows inline.", cap, cap)
-}
-
 const (
-	floorNote     = "MAX_MCP_OUTPUT_TOKENS is below one page: read at 512 bytes, the least."
-	overNote      = "This result is larger than this harness shows inline: one entry's fields besides its text pass it, so it came alone without its text. If it was saved to a file, read the file."
-	levelsNotNote = "The level was set; the rooms set are not listed, to fit."
+	floorNote = "MAX_MCP_OUTPUT_TOKENS is below one page: read at 512 bytes, the least."
+	overNote  = "This result is larger than this harness shows inline: one entry's fields besides its text pass it, so it came alone without its text. If it was saved to a file, read the file."
 )
 
 func noteBytes(note string) int {

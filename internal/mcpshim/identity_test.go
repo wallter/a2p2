@@ -22,13 +22,12 @@ func TestAHumanOnAnotherMachineIsMarkedAsAnotherMachinesPerson(t *testing.T) {
 		{ID: "4", Room: local, RoomLabel: "local", From: "claude-x@1a2b3c4d", FromThisMachine: true},
 		{ID: "5", Room: "r_b", RoomLabel: "team", From: "bot@9f9f9f9f"},
 	}
-	out, err := jsonOut(localapi.ToolView(es, local))
+	out, err := jsonOut(localapi.ToolView(es))
 	if err != nil {
 		t.Fatal(err)
 	}
 	var got struct {
 		Messages []map[string]any `json:"messages"`
-		Rooms    []map[string]any `json:"rooms"`
 	}
 	if err := json.Unmarshal([]byte(out), &got); err != nil || len(got.Messages) != 5 {
 		t.Fatalf("%v %s", err, out)
@@ -43,11 +42,6 @@ func TestAHumanOnAnotherMachineIsMarkedAsAnotherMachinesPerson(t *testing.T) {
 		}
 		if m["person"] != w[1] {
 			t.Errorf("message %v: person %v, want %v", m["id"], m["person"], w[1])
-		}
-	}
-	for _, r := range got.Rooms {
-		if (r["room"] == local) != (r["local"] == true) {
-			t.Errorf("room %v: local %v", r["room"], r["local"])
 		}
 	}
 	if localapi.ToolPerson("human@1a2b3c4d", false) == personYours || localapi.ToolPerson("HUMAN@1a2b3c4d", true) == personYours {
@@ -69,11 +63,6 @@ func TestMessagesOnThisMachineAreMarkedAndAskHumanNamesTheExactAnswerID(t *testi
 	type res struct {
 		Messages []msg `json:"messages"`
 		First    []msg `json:"first_lines"`
-		Rooms    []struct {
-			Local bool `json:"local"`
-		} `json:"rooms"`
-		Local      bool   `json:"local"`
-		AnswerFrom string `json:"answer_from"`
 	}
 	decode := func(s string) res {
 		t.Helper()
@@ -91,20 +80,19 @@ func TestMessagesOnThisMachineAreMarkedAndAskHumanNamesTheExactAnswerID(t *testi
 	} {
 		r := decode(s)
 		ms := append(r.Messages, r.First...)
-		if len(ms) != 1 || ms[0].Here == nil || !*ms[0].Here || len(r.Rooms) != 1 || !r.Rooms[0].Local {
+		if len(ms) != 1 || ms[0].Here == nil || !*ms[0].Here {
 			t.Errorf("%s: %s", what, s)
 		}
 	}
 
 	out := ok(t, a, "ask_human", map[string]any{"question": "deploy?"})
-	r := decode(out)
 	var st localapi.Status
 	ctx := context.Background()
 	if err := c.Call(ctx, "status", nil, &st); err != nil {
 		t.Fatal(err)
 	}
 
-	if r.AnswerFrom != "human@"+st.Node || !r.Local || !strings.Contains(out, "reply to "+idOf(t, out)) {
+	if !strings.Contains(out, "reply to "+idOf(t, out)+", from human@"+st.Node[:8]+" ") {
 		t.Fatalf("ask_human = %s, human %s", out, st.Human)
 	}
 	var in localapi.InboxResp
@@ -192,7 +180,7 @@ func TestWhoamiAndPeersShowOnlyTheLocalRoomAsLocal(t *testing.T) {
 	if got[local] != "local" || got[shared] != "local#bbbbbbbb" {
 		t.Fatalf("labels %v", got)
 	}
-	if r := ref(shared, got[shared], local); r.Local || r.Label == node.LocalLabel {
+	if r := ref(got[shared]); r.Label == node.LocalLabel {
 		t.Fatalf("shared room ref %+v", r)
 	}
 }
@@ -200,7 +188,7 @@ func TestWhoamiAndPeersShowOnlyTheLocalRoomAsLocal(t *testing.T) {
 func TestAnAuthorSharingAShortIDIsMarkedInWhatAModelReads(t *testing.T) {
 	t.Parallel()
 	twin := "5341807a" + strings.Repeat("0", 56)
-	out, err := jsonOut(localapi.ToolView([]localapi.Entry{{ID: "1", Room: "r_b", RoomLabel: "team", From: "human@" + twin, FromNode: twin, IDShared: true}}, ""))
+	out, err := jsonOut(localapi.ToolView([]localapi.Entry{{ID: "1", Room: "r_b", RoomLabel: "team", From: "human@" + twin, FromNode: twin, IDShared: true}}))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -280,7 +268,7 @@ func TestTheAskHumanNoteNamesTheFromThatTheAnswerReallyShows(t *testing.T) {
 	if err := json.Unmarshal([]byte(out), &in); err != nil || len(in.Messages) != 1 {
 		t.Fatalf("%v %s", err, out)
 	}
-	if !strings.Contains(asked.Note, "from="+in.Messages[0].From+",") {
+	if !strings.Contains(asked.Note, "from "+in.Messages[0].From+" ") {
 		t.Fatalf("the answer shows from=%s; note: %s", in.Messages[0].From, asked.Note)
 	}
 }

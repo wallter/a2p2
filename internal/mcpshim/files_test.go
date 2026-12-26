@@ -97,7 +97,7 @@ func TestASendWithFilesWaitsForThePersonAndFetchReturnsAPathNotBytes(t *testing.
 	}
 
 	counts := ok(t, b, "whoami", nil)
-	peek := ok(t, b, "inbox", map[string]any{"peek": true, "max_bytes": 1000})
+	peek := ok(t, b, "inbox", map[string]any{"peek": true, "page": 1000})
 	rooms := parseLevels(t, counts).Rooms
 	if len(rooms) != 1 || rooms[0].Room != "local" || rooms[0].Unread != 1 ||
 		strings.Contains(counts, "the log") || !strings.Contains(peek, "the log") || strings.Contains(peek, "second line") ||

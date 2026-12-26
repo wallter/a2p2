@@ -85,6 +85,7 @@ func (s *Surface) Identity(ctx context.Context, agent string) (AgentIdentity, er
 		return AgentIdentity{}, err
 	}
 	ids, rs := s.r.displayIDs(rs, nil)
+	shown := s.shownLabels(rs)
 
 	if len(rs) == 0 {
 		err := s.m.st.View(ctx, func(rd *store.Reader) error { return requireRegistered(rd, label) })
@@ -121,7 +122,7 @@ func (s *Surface) Identity(ctx context.Context, agent string) (AgentIdentity, er
 				return AgentIdentity{}, s.notRegistered(label, err)
 			}
 		}
-		room := IdentityRoom{ID: r.ID, Label: r.Label, Level: level, Unread: n.unread, ToYou: n.toYou, Quiet: quiet[r.ID] && n.unread == 0}
+		room := IdentityRoom{ID: r.ID, Label: shown[r.ID], Level: level, Unread: n.unread, ToYou: n.toYou, Quiet: quiet[r.ID] && n.unread == 0}
 		if n.unread > 0 && !oldest.IsZero() {
 			room.OldestUnread = oldest.UTC().Format(timeFormat)
 		}

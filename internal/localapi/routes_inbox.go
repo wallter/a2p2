@@ -28,12 +28,11 @@ func inboxRoutes(calls CallTable, s *node.Surface) {
 		case r.AsSent:
 			o.Size = func(v node.InboxView) int { return sentSize(respOf(v)) }
 		default:
-			local := s.LocalRoom()
 			o.Fit = func(v node.InboxView, budget int) (int, int) {
-				return fitInbox(v, budget, local, r.CompactPreviews)
+				return fitInbox(v, budget, r.CompactPreviews)
 			}
 			o.Size = func(v node.InboxView) int {
-				return toolPageSize(inboxForSizing(v, local, r.CompactPreviews))
+				return toolPageSize(inboxForSizing(v, r.CompactPreviews))
 			}
 		}
 		return o, err
@@ -76,7 +75,7 @@ func inboxRoutes(calls CallTable, s *node.Surface) {
 		}
 		if r.MaxBytes != 0 {
 			es, _, gap, partial, err := viewEntries(ctx, s, ViewReq{Agent: r.Agent, Thread: r.ID, After: r.After, Before: r.Before,
-				MaxBytes: r.MaxBytes, Soft: r.Soft, Ends: r.Ends}, s.LocalRoom())
+				MaxBytes: r.MaxBytes, Soft: r.Soft, Ends: r.Ends})
 			return Entries{Entries: EntriesOf(es), More: partial, Gap: gap}, err
 		}
 		if r.Before != "" {

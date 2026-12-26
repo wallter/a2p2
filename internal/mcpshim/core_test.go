@@ -142,7 +142,7 @@ func TestToolAnnotationsSayWhatEachToolChanges(t *testing.T) {
 	}
 	type hint struct{ readOnly, destructive, idempotent bool }
 	want := map[string]hint{
-		"whoami": {true, false, true}, "peers": {true, false, true},
+		"whoami": {false, false, true}, "peers": {true, false, true},
 		"inbox": {false, false, false}, "send": {false, true, false}, "reply": {false, false, false},
 		"ask_human": {false, false, false}, "ack": {false, false, true},
 	}

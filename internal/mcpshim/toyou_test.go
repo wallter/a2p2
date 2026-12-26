@@ -29,12 +29,12 @@ func TestWhoamiPeekAndAPageSplitTheCountOnlyWhenMailNamesTheAgent(t *testing.T) 
 			t.Fatal(s)
 		}
 	}
-	if s := ok(t, a, "inbox", map[string]any{"limit": 2}); !strings.Contains(s, `"more":2,"more_to_you":2`) {
+	if s := ok(t, a, "inbox", map[string]any{"page": 1400}); !strings.Contains(s, `"more":2,"more_to_you":2`) {
 		t.Fatal(s)
 	}
 	// The added count keeps a page within its budget.
 	for budget := node.MinInboxBytes * 2; budget < 2400; budget += 7 {
-		if s := ok(t, a, "inbox", map[string]any{"max_bytes": budget}); len(s) > budget {
+		if s := ok(t, a, "inbox", map[string]any{"page": budget}); len(s) > budget {
 			t.Fatalf("%d bytes over a budget of %d", len(s), budget)
 		}
 	}
@@ -46,7 +46,7 @@ func TestWhoamiShowsNoUnreadCountForARoomAtLevelNone(t *testing.T) {
 	bob := newWriter(t, c, "bob")
 	a := connect(t, c, "alice")
 	me := agentID(t, a)
-	ok(t, a, "inbox", map[string]any{"level": "none", "peek": true})
+	ok(t, a, "whoami", map[string]any{"level": "none"})
 	bob.send(localapi.SendReq{Text: "for you", To: []string{me}})
 	if s := ok(t, a, "whoami", nil); !strings.Contains(s, `"level":"none"}`) || strings.Contains(s, `"unread"`) {
 		t.Fatal(s)

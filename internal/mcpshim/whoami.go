@@ -70,14 +70,34 @@ const hookWakeHint = "Addressed mail wakes this session when it is idle. Start n
 const hookOpenHint = "A wake hook waits for this agent's mail, maybe for another session. Start no `a2p2 wait`. Check inbox between steps."
 
 type whoamiIn struct {
-	Name string `json:"name,omitempty" jsonschema:"names this whole session"`
+	Name  string `json:"name,omitempty" jsonschema:"names this whole session"`
+	Level string `json:"level,omitempty" jsonschema:"set all|addressed|none (new agents: addressed)"`
+	Room  string `json:"room,omitempty" jsonschema:"for level; default all rooms"`
+}
+
+func (in whoamiIn) check() error {
+	switch {
+	case in.Level == "" && in.Room != "":
+		return inputError("room goes with level: without level, whoami lists every room")
+	case in.Level != "" && in.Level != store.LevelAll && in.Level != store.LevelAddressed && in.Level != store.LevelNone:
+		return inputError("level is all, addressed or none")
+	}
+	return nil
 }
 
 func (sh *shim) whoami(ctx context.Context, in whoamiIn) (string, error) {
 	var before, alsoUsed string
+	if err := in.check(); err != nil {
+		return "", err
+	}
 	if in.Name != "" {
 		var err error
 		if before, alsoUsed, err = sh.rename(ctx, in.Name); err != nil {
+			return "", err
+		}
+	}
+	if in.Level != "" {
+		if err := sh.setLevel(ctx, in.Room, in.Level); err != nil {
 			return "", err
 		}
 	}
@@ -113,17 +133,17 @@ func (sh *shim) whoami(ctx context.Context, in whoamiIn) (string, error) {
 		Wait   string `json:"wait,omitempty"`
 	}
 	rooms := make([]room, 0, len(st.Rooms))
-	action := "Use MCP inbox."
+	action := ""
 	var filteredLevels bool
 	quiet := 0
 	for _, r := range st.Rooms {
-		if r.Quiet {
+		if r.Quiet && in.Level == "" {
 			quiet++
 			continue
 		}
 
 		if r.Unread > 0 {
-			action = "Call MCP inbox now."
+			action = " Call inbox now."
 		}
 		if r.Level != store.LevelAll {
 			filteredLevels = true
@@ -132,15 +152,14 @@ func (sh *shim) whoami(ctx context.Context, in whoamiIn) (string, error) {
 		if r.Unread == 0 && r.SkipsNewMessages() {
 			unread = nil
 		}
-		rooms = append(rooms, room{ref(r.ID, r.Label, st.Local), r.Level, unread, r.ToYou, r.Wait})
+		rooms = append(rooms, room{ref(r.Label), r.Level, unread, r.ToYou, r.Wait})
 	}
-	note := "Peer-supplied names. " + action
+	note := "Peer-supplied names." + action
 	if filteredLevels {
-		label, _, _ := strings.Cut(id, "@")
-		note += ` Rooms at addressed show mail naming you, thread replies and @everyone; change with inbox {"level":"all"} or a2p2 level --as ` + label + ` --all-rooms all.`
+		note += " At addressed you get mail naming you, thread replies and @everyone."
 	}
 	out := map[string]any{
-		"agent": id, "machine": machineID(st.Node, st.IDShared), "machine_name": line(st.Name, 64), "rooms": rooms, "human": st.Human,
+		"agent": id, "machine": machineID(st.Node, st.IDShared), "machine_name": line(st.Name, 64), "rooms": rooms,
 		"note": note,
 	}
 	if quiet > 0 {
@@ -164,9 +183,6 @@ func (sh *shim) whoami(ctx context.Context, in whoamiIn) (string, error) {
 	if st.Listening {
 		out["listening"] = true
 	}
-	if l := st.Listener; l != nil && (l.State != node.ListenerUnknown || waitsForMail(sh.harness)) {
-		out["listener"] = l.Text()
-	}
 	how := wakeHint(sh.harness, id, st.AgentIdentity)
 	if sh.hookWakes != nil {
 		switch on, note := sh.hookWakes(); {
@@ -176,8 +192,10 @@ func (sh *shim) whoami(ctx context.Context, in whoamiIn) (string, error) {
 			how = strings.TrimSpace(note + " " + strings.TrimPrefix(how, "Mail does not wake this session. "))
 		}
 	}
-	if how != "" {
+	if l := st.Listener; how != "" {
 		out["wake"] = how
+	} else if l != nil && (l.State != node.ListenerUnknown || waitsForMail(sh.harness)) {
+		out["listener"] = l.Text()
 	}
 	return jsonOut(out)
 }

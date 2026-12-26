@@ -31,13 +31,14 @@ other senders can also arrive. The startup instructions name the lead.
 A page counts as read once it is returned, a cut message in it too.
 Results have the same shape as the regular tools.
 
-Annotations: `whoami` and `peers` are read-only (and idempotent). The
-others write and say so with an explicit `destructiveHint`: `send` is
-destructive, since `replaces` rewrites or withdraws an earlier message;
-`inbox` (it marks what it returns seen), `reply`, `ask_human` and `ack` only
-add records; `ack` is idempotent, since a repeat changes nothing. A hint
-equal to the MCP default (`readOnlyHint` or `idempotentHint` false) is
-left out of the list (section 10.7).
+Annotations: `peers` is read-only (and idempotent). The others write and say
+so with an explicit `destructiveHint`: `send` is destructive, since
+`replaces` rewrites or withdraws an earlier message; `whoami` (it sets a name
+or a level, and a repeat changes nothing: idempotent, closed world), `inbox`
+(it marks what it returns seen), `reply`, `ask_human` and `ack` only add
+records; `ack` is idempotent too. A hint equal to the MCP default
+(`readOnlyHint` or `idempotentHint` false) is left out of the list
+(section 10.7).
 
 ```json
 [
@@ -112,16 +113,6 @@ left out of the list (section 10.7).
           "description": "file SHA384",
           "type": "string"
         },
-        "first": {
-          "description": "unread: first words (case-sensitive)",
-          "items": {
-            "type": "string"
-          },
-          "type": [
-            "null",
-            "array"
-          ]
-        },
         "from": {
           "description": "unread: labels or label@machine",
           "items": {
@@ -131,17 +122,6 @@ left out of the list (section 10.7).
             "null",
             "array"
           ]
-        },
-        "level": {
-          "description": "set all|addressed|none (omit to keep; new agents start addressed)",
-          "type": "string"
-        },
-        "limit": {
-          "type": "integer"
-        },
-        "max_bytes": {
-          "description": "512-32000 (default 18000). Omit with fetch or view+level.",
-          "type": "integer"
         },
         "peek": {
           "description": "counts + first lines",
@@ -257,7 +237,7 @@ left out of the list (section 10.7).
           "type": "string"
         },
         "to": {
-          "description": "Names, name@machine, human, or [\"everyone\"]. Omit: room (or parent author).",
+          "description": "Names, name@machine, human, or [\"everyone\"] (= @everyone). Omit: room (or parent author).",
           "items": {
             "type": "string"
           },
@@ -276,15 +256,24 @@ left out of the list (section 10.7).
   },
   {
     "annotations": {
+      "destructiveHint": false,
       "idempotentHint": true,
-      "readOnlyHint": true
+      "openWorldHint": false
     },
-    "description": "Your ID, machine, rooms, levels, unread counts, and wake command. A sub-agent acts as its parent here: give no name, use a2p2 commands with --as NAME.",
+    "description": "Your ID, rooms, levels, unread counts, and how mail wakes you; sets name or level. A sub-agent acts as its parent here: give no name, use a2p2 commands with --as NAME.",
     "inputSchema": {
       "additionalProperties": false,
       "properties": {
+        "level": {
+          "description": "set all|addressed|none (new agents: addressed)",
+          "type": "string"
+        },
         "name": {
           "description": "names this whole session",
+          "type": "string"
+        },
+        "room": {
+          "description": "for level; default all rooms",
           "type": "string"
         }
       },

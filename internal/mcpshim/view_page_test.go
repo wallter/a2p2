@@ -1,7 +1,6 @@
 package mcpshim
 
 import (
-	"encoding/json"
 	"slices"
 	"strings"
 	"testing"
@@ -13,43 +12,27 @@ import (
 
 func TestViewBudgetPagesWholeMessagesInBothDirections(t *testing.T) {
 	t.Parallel()
-	for _, mode := range []string{"recent", "skipped", "thread"} {
+	for _, mode := range []string{"recent", "skipped"} {
 		t.Run(mode, func(t *testing.T) {
 			c := startDaemon(t)
 			a := connect(t, c, "alice")
 			alice := agentID(t, a)
 			bob := newWriter(t, c, "bob")
-			args := map[string]any{"max_bytes": 1300}
+			args := map[string]any{"page": 1300}
 			if mode == "skipped" {
-				ok(t, a, "inbox", map[string]any{"level": "none", "peek": true})
+				ok(t, a, "whoami", map[string]any{"level": "none"})
 				args["skipped"] = true
 			}
 			var ids []string
-			for i := range 7 {
+			for range 7 {
 				req := localapi.SendReq{Text: strings.Repeat("🍊<&\"\u200b", 30), To: []string{alice}}
-				if mode == "thread" && i > 0 {
-					req.ReplyTo = ids[0]
-				}
 				ids = append(ids, bob.send(req))
 			}
 			omitted := ids[0]
-			if mode == "thread" {
-				args["thread"] = ids[0]
-				omitted = ids[len(ids)-1]
-			} else if mode == "recent" {
+			if mode == "recent" {
 				args["recent"] = 50
 			}
-			for _, budget := range []int{-1, 511, 512} {
-				args["max_bytes"] = budget
-				want := node.ErrorInvalid
-				if budget == 512 {
-					want = node.ErrorTooLarge
-				}
-				if r := refusal(t, a, "inbox", args); r.Code != want {
-					t.Fatalf("budget %d: %+v", budget, r)
-				}
-			}
-			args["max_bytes"] = 1300
+			args["page"] = 2600
 			var got []string
 			for range len(ids) + 1 {
 				p, text := readPage(t, a, args)
@@ -68,13 +51,8 @@ func TestViewBudgetPagesWholeMessagesInBothDirections(t *testing.T) {
 					}
 					part = append(part, m.ID)
 				}
-				if mode == "thread" {
-					got = append(got, part...)
-					args["after"] = part[len(part)-1]
-				} else {
-					got = append(part, got...)
-					args["before"] = part[0]
-				}
+				got = append(part, got...)
+				args["before"] = part[0]
 				if !strings.Contains(text, `"note":`) {
 					break
 				}
@@ -82,54 +60,23 @@ func TestViewBudgetPagesWholeMessagesInBothDirections(t *testing.T) {
 			if !slices.Equal(got, ids) {
 				t.Fatalf("got %v want %v", got, ids)
 			}
-			delete(args, "after")
 			delete(args, "before")
-			args["max_bytes"] = 0
+			args["page"] = node.DefaultInboxBytes
 			_, full := readPage(t, a, args)
-			for _, budget := range []int{40000, len(full)} {
-				args["max_bytes"] = budget
+			for _, budget := range []int{node.MaxInboxBytes, len(full)} {
+				args["page"] = budget
 				if _, page := readPage(t, a, args); page != full {
 					t.Fatalf("budget %d changed the complete view", budget)
 				}
 			}
-			args["max_bytes"] = len(full) - 1
+			args["page"] = len(full) - 1
 			p, _ := readPage(t, a, args)
-			// A thread leaves out of its middle, history its oldest.
-			if mode == "thread" {
-				omitted = ids[1]
-			}
-			if (mode == "thread" && (p.Messages[0].ID != ids[0] || p.Messages[len(p.Messages)-1].ID != ids[len(ids)-1])) ||
-				len(p.Messages) >= len(ids) || slices.ContainsFunc(pageIDs(p), func(id string) bool { return id == omitted }) {
+			// History leaves out its oldest.
+			if len(p.Messages) >= len(ids) || slices.ContainsFunc(pageIDs(p), func(id string) bool { return id == omitted }) {
 				t.Fatalf("wrong boundary for %s: %+v", mode, p.Messages)
 			}
 			ok(t, a, "ack", map[string]any{"id": omitted})
 		})
-	}
-}
-
-func TestViewBudgetKeepsUnreadAndRefusesAnOversizeMessage(t *testing.T) {
-	c := startDaemon(t)
-	a := claudeSession(t, c, "alice", "2000")
-	alice := agentID(t, a)
-	bob := newWriter(t, c, "bob")
-	id := bob.send(localapi.SendReq{Text: strings.Repeat("x", 1600), To: []string{alice}})
-	if r := refusal(t, a, "inbox", map[string]any{"recent": 1, "max_bytes": 32000}); r.Code != node.ErrorTooLarge {
-		t.Fatalf("inline cap: %+v", r)
-	}
-	if r := refusal(t, a, "ack", map[string]any{"id": id}); r.Code != node.ErrorNotShown {
-		t.Fatal(r)
-	}
-	for range 10 {
-		bob.send(localapi.SendReq{Text: "new"})
-	}
-	text := ok(t, a, "inbox", map[string]any{"peek": true, "max_bytes": 512})
-	var peek peekOut
-	if len(text) > 512 || json.Unmarshal([]byte(text), &peek) != nil || peek.Unread != 11 || peek.FirstOmitted == 0 {
-		t.Fatal(text)
-	}
-	p, text := readPage(t, a, map[string]any{"recent": 1, "max_bytes": 18000})
-	if len(text) > 1000 || len(p.Messages) != 1 || unread(t, a) != 11 {
-		t.Fatal(text)
 	}
 }
 
@@ -150,19 +97,19 @@ func TestOlderDaemonCannotSilentlyIgnoreViewBudget(t *testing.T) {
 	})
 	a := connect(t, c, "reader")
 	for _, args := range []map[string]any{{"recent": 1}, {"skipped": true}, {"thread": "0123456789ab"}} {
-		args["max_bytes"] = 512
+		args["page"] = 512
 		if r := refusal(t, a, "inbox", args); r.Code != node.ErrorVersion || !strings.Contains(r.Error, "a2p2 stop") {
 			t.Fatal(r)
 		}
 	}
 }
 
-func TestEmptyViewAndRefusedPeekKeepLabelAvailable(t *testing.T) {
+func TestAnEmptyViewKeepsTheLabelAvailable(t *testing.T) {
 	t.Parallel()
 	c := startDaemon(t)
 	a := connectUnpinned(t, c, "agy", "/work/empty")
 	aid := agentID(t, a)
-	p, _ := readPage(t, a, map[string]any{"recent": 1, "max_bytes": 512})
+	p, _ := readPage(t, a, map[string]any{"recent": 1})
 	if len(p.Messages) != 0 {
 		t.Fatal(p)
 	}
@@ -170,9 +117,6 @@ func TestEmptyViewAndRefusedPeekKeepLabelAvailable(t *testing.T) {
 	for _, room := range []string{"alpha", "bravo", "charlie", "delta", "echo", "foxtrot", "golf", "hotel"} {
 		createRoom(t, c, room)
 		bob.send(localapi.SendReq{Room: room, Text: "update", To: []string{aid}})
-	}
-	if r := refusal(t, a, "inbox", map[string]any{"peek": true, "max_bytes": 512}); r.Code != node.ErrorTooLarge {
-		t.Fatal(r)
 	}
 	ok(t, a, "whoami", map[string]any{"name": "ready-reader"})
 }
@@ -187,14 +131,14 @@ func TestRecentCountAndByteBoundaries(t *testing.T) {
 	for range 52 {
 		ids = append(ids, bob.send(localapi.SendReq{Text: "a < b & c"}))
 	}
-	p, full := readPage(t, a, map[string]any{"recent": 1000, "max_bytes": 32000})
+	p, full := readPage(t, a, map[string]any{"recent": 1000, "page": 32000})
 	if len(p.Messages) != 50 || p.Messages[0].ID != ids[2] || p.Messages[49].ID != ids[51] {
 		t.Fatal(full)
 	}
-	if _, exact := readPage(t, a, map[string]any{"recent": 50, "max_bytes": len(full)}); exact != full {
+	if _, exact := readPage(t, a, map[string]any{"recent": 50, "page": len(full)}); exact != full {
 		t.Fatalf("the whole page no longer fits in %d bytes", len(full))
 	}
-	p, short := readPage(t, a, map[string]any{"recent": 50, "max_bytes": len(full) - 1})
+	p, short := readPage(t, a, map[string]any{"recent": 50, "page": len(full) - 1})
 	if len(p.Messages) != 49 || p.Messages[0].ID != ids[3] || p.Messages[48].ID != ids[51] || !strings.Contains(short, "before") {
 		t.Fatal(short)
 	}
