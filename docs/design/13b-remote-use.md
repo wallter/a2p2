@@ -23,8 +23,19 @@ asker (`may`).
 - The refusal of a `status` leaves no line in the log of the computer that was asked. All
   others do.
 
-`not_reachable` can also mean an old a2p2, or one that allows nothing, when that computer
-only connects out: nothing can tell these apart from here, and the text says so.
+`not_reachable` has several causes. The text says what is known here and guesses only at the
+rest (`TestAComputerThatDoesNotAnswerIsDescribedByWhatIsKnownOfIt`):
+
+- Whether messages still pass, from `observed`. If the last one came less than 3 minutes ago, that
+  computer is on, so it does not let this one in; else it is off or not connected.
+- What it said when it last answered, and when: allowed, not allowed, too old. This is in memory, so a restart of
+  the daemon forgets it.
+
+An answer that began and did not end in time is no sign of a computer that is off. The Link says so
+(`ErrSlow`), the state stays, and the text is "answers too slowly"
+(`TestASlowAnswerIsNotAComputerThatIsOff`). What a phone asks of another computer has the time that
+the door gives it, not the 10 seconds for work done here
+(`TestADeviceWaitsLongerForAnotherComputerThanForThisOne`).
 
 **The page.** The address `/?computer=ID` names the computer. One loaded page belongs to one
 computer for good, and choosing another loads the page anew. So no draft, reply or call

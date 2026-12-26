@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/wallter/a2p2/internal/core"
+	"github.com/wallter/a2p2/internal/members"
 	"github.com/wallter/a2p2/internal/store"
 	"github.com/wallter/a2p2/internal/wire"
 )
@@ -59,9 +60,13 @@ func (s *JoinServer) accept(ctx context.Context, h string, key *core.PublicKey, 
 	}
 	var req store.Request
 	if terms.Member {
-
-		req, err = r.prepared(ctx, rl, store.Request{Kind: string(core.EntryAdd), Action: ActionRejoin, Room: rl.id,
-			Node: from, Name: q.Name, Role: terms.Role, History: terms.History, Created: now, State: store.RequestPending}, terms.History)
+		// The key was let in before and stays what it is, so there is nothing to decide. It gets the log, which a
+		// pull would give it too, and the joiner learns the addresses of this machine from the invite.
+		if !slices.Contains(rl.st.Admins, r.m.ID) {
+			return revoke(members.ReasonNotAdmin)
+		}
+		req = store.Request{ID: r.newID(), Kind: string(core.EntryAdd), Action: ActionRejoin, Room: rl.id, Node: from, Name: q.Name,
+			Role: terms.Role, History: terms.History, Created: now, State: store.RequestApproved, DecidedAt: now}
 	} else {
 		c := Change{Kind: core.EntryAdd, Target: from, Name: q.Name, History: inv.History}
 		if inv.Role == RoleAdmin {
@@ -101,6 +106,9 @@ func (s *JoinServer) accept(ctx context.Context, h string, key *core.PublicKey, 
 		return s.phaseLocked(inv, from), nil
 	case err != nil:
 		return wire.JoinReply{}, err
+	}
+	if terms.Member {
+		return s.signedLocked(inv, from, 0), nil
 	}
 	if inv.Allowance != "" {
 

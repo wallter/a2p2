@@ -22,8 +22,16 @@ daemon revalidates, then stores the approval and the signed grant in one
 transaction; the joiner polls. An invite is previewed, accepted, signed,
 refused or expired (PROTOCOL 5.3). Once signed, `poll` returns the log,
 expired invite or not, until the joiner is removed, which `poll` then says.
-A machine that left locally but is still listed needs a fresh invite,
-preview and confirmation. No choice means no history.
+A machine that left locally but is still listed needs a fresh invite and
+its person's yes to the preview. No choice means no history.
+
+**A member that joins again** is not asked about on the admin's side: its key was
+let in before, its role and history stay as they are, and nothing is signed. The
+request is stored as approved, for the record. This is how a computer that connects
+out only learns the new address of the one it dials: `a2p2 invite ROOM` there,
+`a2p2 join` here. Why that sends nobody to a wrong machine is in
+[Protocol 5.3](../protocol/05-join.md#53-states). `join --person` in a script
+works the same.
 
 **Background joins.** The daemon checks for pending joins at startup
 and every five seconds. An empty scan stays valid until the store’s

@@ -206,12 +206,12 @@ func (b *Book) remember(node string, addrs []string, source string, seen time.Ti
 			e.addrs = append(e.addrs, pa)
 			continue
 		}
-		if source != store.AddrSelf {
+		if source != store.AddrSelf && !given {
 			continue
 		}
 
 		for i := len(e.addrs) - 1; i >= 0; i-- {
-			if e.addrs[i].Source != store.AddrSelf {
+			if e.addrs[i].Source != store.AddrSelf || given && e.addrs[i].Fails > 0 {
 				e.addrs[i] = pa
 				break
 			}

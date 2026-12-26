@@ -306,9 +306,6 @@ func TestRequestTextNamesTheFullFingerprintAndEachTerm(t *testing.T) {
 			"make machine " + fp + " (" + display.Isolate("box") + "), a member of room " + display.Isolate("team") + " (r_1), an admin"},
 		{store.Request{Kind: "remove", Action: ActionRemove, Room: "r_1", Node: node},
 			"remove machine " + fp + " from room " + display.Isolate("team") + " (r_1)"},
-		{store.Request{Kind: "add", Action: ActionRejoin, Room: "r_1", Node: node, Name: "box", Role: "member", History: true},
-			"let machine " + fp + " (" + display.Isolate("box") + "), already a member of room " + display.Isolate("team") + " (r_1) as a member, with earlier history, " +
-				"fetch the room's log again; approving changes nothing"},
 	} {
 		if got := requestText(tc.q, "team", nil); got != tc.want {
 			t.Errorf("%s/%s:\n got %q\nwant %q", tc.q.Kind, tc.q.Action, got, tc.want)

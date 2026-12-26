@@ -41,6 +41,8 @@ type RoomInfo struct {
 	MayBeRemoved bool
 	// Quiet marks a room a short status leaves out (quiet_rooms.go).
 	Quiet bool
+	// AloneSince is the last contact with another computer about the room, if that is long ago.
+	AloneSince time.Time
 
 	Note     string
 	ID       string

@@ -158,6 +158,8 @@ func status(c *cmd, all bool) error {
 			fmt.Fprintf(out, "  %-20s machines: %d%s\n", name, len(r.Members), files)
 			if r.MayBeRemoved {
 				fmt.Fprintln(out, "    "+node.MaybeRemovedText)
+			} else if at, err := time.Parse(time.RFC3339, r.AloneSince); err == nil {
+				fmt.Fprintln(out, "    "+node.AloneText(at))
 			}
 			if r.RecordForks > 0 {
 				fmt.Fprintln(out, "    "+node.RecordForkText(r.RecordForks))
@@ -183,7 +185,7 @@ func status(c *cmd, all bool) error {
 				if p.LastHeard == "" && p.Joined != "" {
 					heard = "joined " + clock(p.Joined) + ", not heard from yet"
 				}
-				if quietSince(p.LastHeard) {
+				if quietSince(p.LastHeard) && p.NoAnswer == nil {
 
 					heard = "not answering since " + clock(p.LastHeard) + "; a2p2 net check tries it now"
 				}
@@ -196,6 +198,9 @@ func status(c *cmd, all bool) error {
 					fmt.Fprintln(out, "    "+h)
 				}
 				who := cmp.Or(p.Name, machineShown(p.Node, p.IDShared))
+				if p.NoAnswer != nil {
+					fmt.Fprintln(out, "    "+p.NoAnswer.Text)
+				}
 				if p.OtherVersion {
 					fmt.Fprintln(out, "    "+node.OtherVersionText(who))
 				}

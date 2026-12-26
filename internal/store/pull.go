@@ -85,19 +85,32 @@ func (rd *Reader) LastHeard(peers ...string) (map[string]time.Time, error) {
 			args[i] = p
 		}
 	}
-	rows, err := rd.tx.Query(q+` GROUP BY peer`, args...)
+	return times(rd.tx.Query(q+` GROUP BY peer`, args...))
+}
+
+// RoomContact is when another machine was last in contact about each room, or
+// about the one given.
+func (rd *Reader) RoomContact(room ...string) (map[string]time.Time, error) {
+	q, args := `SELECT room, MAX(at) FROM observed`, []any{}
+	if len(room) > 0 {
+		q, args = q+` WHERE room = ?`, append(args, room[0])
+	}
+	return times(rd.tx.Query(q+` GROUP BY 1`, args...))
+}
+
+func times(rows *sql.Rows, err error) (map[string]time.Time, error) {
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
 	out := map[string]time.Time{}
 	for rows.Next() {
-		var peer string
+		var key string
 		var at int64
-		if err := rows.Scan(&peer, &at); err != nil {
+		if err := rows.Scan(&key, &at); err != nil {
 			return nil, err
 		}
-		out[peer] = fromMS(at)
+		out[key] = fromMS(at)
 	}
 	return out, rows.Err()
 }

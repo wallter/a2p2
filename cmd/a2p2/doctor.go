@@ -152,6 +152,9 @@ func runDoctor(c *cmd, w io.Writer, o harness.Options) error {
 				if h := heldText(p.Held); h != "" {
 					info += "; " + h
 				}
+				if p.NoAnswer != nil {
+					info = "warning: " + p.NoAnswer.Text
+				}
 				if p.OtherVersion {
 					info = "warning: " + node.OtherVersionText(cmp.Or(p.Name, machineShown(p.Node, p.IDShared)))
 				}

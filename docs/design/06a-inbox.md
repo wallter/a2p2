@@ -338,6 +338,11 @@ There are none when all is well:
   for 10 minutes (`PresentFor`). On another: no contact with the machine or nothing from
   the agent for an hour (`QuietAfter`), or never a message from that name in the room. A
   person is never named;
+- that the computers it goes to do not answer at their addresses, since when, and what
+  to do ([11](11a-net-check.md)): for a message to somebody, each such computer; for a
+  post, only if none of the room answers. If they are not known to be silent, that no
+  other computer was in contact about the room for 10 minutes (`AloneAfter`; never
+  within 10 minutes of the start of the daemon);
 - for a post without `@everyone`, that agents at the default level do not see it, where
   that is true for somebody. For one to `local` with no room given, that it stays on
   this machine;

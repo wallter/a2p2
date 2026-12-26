@@ -112,13 +112,6 @@ func machineNames(q store.Request, members []MemberInfo) string {
 	return " (" + strings.Join(parts, "; ") + ")"
 }
 
-func an(role string) string {
-	if role == "admin" {
-		return "an admin"
-	}
-	return "a " + role
-}
-
 func Fingerprint(node string) string {
 	var b strings.Builder
 	for i := 0; i < len(node); i += 4 {

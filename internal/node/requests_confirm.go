@@ -34,9 +34,7 @@ const (
 	ReasonTooMany     = "too many requests are waiting in this room"
 	errNotPendingText = "request is not pending"
 	ReasonNeedsInvite = "a machine joins only through an invite it previewed and accepted; make an invite"
-	ReasonTermsMoved  = "the machine's role or history permission changed since it was shown; make a new invite"
 	ReasonQuorumMoved = "the number of admins changed since the request was made, so the entries it needs differ; make a new request"
-	ReasonNoGrant     = "the machine is still a member: approving lets it fetch the room's log and signs nothing"
 	ReasonNotAdmitted = "the room's admins changed since the invite was accepted, so the joiner would not be admitted now; make a new invite"
 )
 
@@ -127,25 +125,11 @@ func (r *Rooms) Confirm(ctx context.Context, id string, approve bool, o ConfirmO
 	}
 
 	override := false
-	if q.Action != ActionRejoin && !r.maySign(rl) {
+	if !r.maySign(rl) {
 		if !o.NotCaughtUpOK {
 			return Confirmation{}, ErrNotCaughtUp
 		}
 		override = true
-	}
-	if q.Action == ActionRejoin {
-
-		_, err := r.m.st.ApplyLog(ctx, store.LogBatch{Room: rl.id, Gen: rl.gen, Complete: id, Now: r.m.now(), Clock: r.m.now})
-		if errors.Is(err, store.ErrInviteExpired) {
-			if _, err := r.m.st.ExpireInvites(ctx, r.m.now()); err != nil {
-				return Confirmation{}, err
-			}
-			return Confirmation{ID: id, State: store.RequestFailed, Reason: store.ReasonInviteExpired}, nil
-		}
-		if err != nil {
-			return Confirmation{}, err
-		}
-		return Confirmation{ID: id, State: store.RequestApproved, Effect: EffectApplied, Reason: ReasonNoGrant}, nil
 	}
 	c, reason, err := r.signApproved(ctx, rl, q, invited, completion{notCaughtUp: override})
 	switch {
@@ -235,12 +219,6 @@ func (r *Rooms) check(rl *roomLog, q store.Request) string {
 	switch {
 	case !slices.Contains(st.Admins, self):
 		return members.ReasonNotAdmin
-	case q.Action == ActionRejoin && !member:
-		return members.ReasonNotMember
-	case q.Action == ActionRejoin && effectiveTerms(st, "", false, q.Node) != store.Terms{Member: true, Role: q.Role, History: q.History}:
-		return ReasonTermsMoved
-	case q.Action == ActionRejoin:
-		return ""
 	case q.Admins != 0 && q.Seconds == "" && len(st.Admins) != q.Admins:
 		return ReasonQuorumMoved
 	case q.Node == self && q.Kind == string(core.EntryRemove):

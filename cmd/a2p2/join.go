@@ -77,7 +77,7 @@ func join(c *cmd, args []string) error {
 	}
 	fmt.Fprintln(c.stderr(), previewText(pv))
 	if pv.Member {
-		fmt.Fprintln(c.stderr(), "This machine is a member already: approving fetches the room's log and changes nothing.")
+		fmt.Fprintln(c.stderr(), "This computer is a member already, and that stays as it is. Joining again takes the address of the admin's computer from the invite.")
 	}
 	if agent {
 		return refusal(node.ErrorNotAllowed, "only a person can do this, at a terminal; ask yours to run: a2p2 join, and paste the invite "+
@@ -95,7 +95,7 @@ func join(c *cmd, args []string) error {
 		return err
 	}
 	approved = true
-	if !*noWait {
+	if !*noWait && !pv.Member {
 		fmt.Fprintln(c.stderr(), "Waiting for approval. Run a2p2 confirm on the admin machine; it shows a fingerprint that must be this one:")
 		st, err := cl.BriefStatus(c.ctx)
 		if err != nil {
@@ -104,6 +104,10 @@ func join(c *cmd, args []string) error {
 		fmt.Fprintln(c.stderr(), "  "+node.Fingerprint(st.Node))
 	}
 	err = acceptAndWait(c, cl, localapi.AcceptReq{Token: token, Preview: pv.Preview}, *noWait, func(o localapi.AcceptResp) string {
+		if pv.Member && o.State == wire.JoinStateSigned {
+			return approvalText(fmt.Sprintf("still a member of room %s. The address of the admin's computer is up to date; to try it: a2p2 net check",
+				roomText(pv.Room.Label, o.Room)), "  ")
+		}
 		return joinText(o, pv.Room.Label)
 	})
 	if err == nil && started {
@@ -199,6 +203,18 @@ func waitJoin(c *cmd, noWait bool, accept func(waitMS int64, o *localapi.AcceptR
 		case wire.JoinStateRefused, wire.JoinStateExpired, wire.JoinStateRemoved:
 			return refusal(node.ErrorNotAllowed, "%s", display.EscapeDisplay(node.JoinRefusedText(o.Reason)))
 		}
+		if o.State == node.JoinLimited {
+			if joinNow().After(deadline) {
+				return refusal(node.ErrorRateLimited, "the admin's computer has put this join off for half an hour; its person can look at a2p2 doctor there")
+			}
+			retry := time.Duration(o.RetryMS) * time.Millisecond
+			fmt.Fprintf(c.stderr(), "The admin's computer takes few joins at a time: going on in %s.\n", retry.Round(time.Second))
+			if err := joinSleep(c.ctx, retry); err != nil {
+				return err
+			}
+			began, said = joinNow(), 0
+			continue
+		}
 		if o.State != wire.JoinStateAccepted || noWait || joinNow().After(deadline) {
 			return c.writeReply(raw, func(out io.Writer) { fmt.Fprintln(out, text(o)) })
 		}
@@ -215,6 +231,15 @@ func previewText(pv localapi.PreviewResp) string {
 }
 
 var joinNow = time.Now
+
+var joinSleep = func(ctx context.Context, d time.Duration) error {
+	select {
+	case <-time.After(d):
+		return nil
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+}
 
 // heldRoomLabel is the label of a room held here, or empty.
 func heldRoomLabel(ctx context.Context, cl *localapi.Client, id string) string {

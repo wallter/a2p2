@@ -124,7 +124,7 @@ func (r *run) serve(parent context.Context, ready func()) (again bool, err error
 	surf, err := node.OpenSurface(parent, m, rooms, node.SurfaceOpts{Name: r.cfg.Name, Joiner: joiner, Book: book,
 		Live:  sessions.New(parent, r.home, func() map[string]error { return board.Trouble() }).List,
 		Addrs: adv.addrsFn, Network: netw, NetworkFault: r.getFault, NotMember: x.NotMemberSince,
-		Probe: prober, Reach: reach, NotAdvertised: adv.notAdvertisedFn, AgentStatus: r.board, OnReached: sched.PeerContact,
+		Probe: prober, Reach: reach, NotAdvertised: adv.notAdvertisedFn, AgentStatus: r.board, OnReached: sched.PeerReached,
 		OnGrants: func() {
 			signal(grants)
 			if board != nil {
@@ -171,6 +171,7 @@ func (r *run) serve(parent context.Context, ready func()) (again bool, err error
 	}
 	ctl, keepLinks := newControl(r.id, book, rooms, g, usable, side)
 	others := remote.NewComputers(ctx, m.ID, ctl, surf.OtherComputers)
+	others.Heard = surf.HeardFrom
 	entry = r.newDoor(ctx, surf, board, others, g)
 	if netw.State == node.NetworkOff {
 		ctl.Close()

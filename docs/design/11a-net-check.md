@@ -13,6 +13,22 @@ observes and decides nothing; with networking off it dials nothing.
 exists, from the CLI process under a throwaway key (PROTOCOL 4.7).
 `--invite` reads the invite from stdin; at a terminal it asks for it and takes one line.
 
+**A computer that no longer answers.** A computer that connects out only is cut off
+when the one it dials gets another address, since only it could tell the new one.
+After two failed dials of each address (`addrbook.Book.Silent`), and if the computer
+did not come in by itself since, `status` and `doctor` say who does not answer, where and
+since when, a send says it to its sender, and `net check` says it after one try of its
+own. Sleeping, switched off and moved look the same from here, so the text claims none
+of them. It gives the two commands that repair a new address: `a2p2 invite ROOM` there
+and `a2p2 join` here ([07](07-trust-changes.md)), or, for a computer that is no admin of a
+shared room, that it tells its new address itself when it next reaches a member. No
+alert is raised for the page: a computer that sleeps every night is no event.
+
+**A room nobody takes from.** When no other computer was in contact about a room for
+10 minutes, status and a send say "No other computer has taken messages of this room
+since TIME" and give no reason, because this computer cannot know it. A computer that was
+removed sees this line too.
+
 **Everything a2p2 contacts.** Members' addresses (pulls, files, dial-back,
 and an invite's addresses at a join), only while networking is on or
 outbound only; the address a

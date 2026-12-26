@@ -153,12 +153,8 @@ func TestAllowLeavesOtherJoinsToThePerson(t *testing.T) {
 		t.Fatal(err)
 	}
 	a.r.rooms[room].pulled = true
-	join(b.lnode)
-	if q := a.onlyRequest(room); q.Action != ActionRejoin {
-		t.Fatalf("the rejoin: %+v", q)
+	if o := join(b.lnode); o.State != wire.JoinStateSigned || len(a.requests(room)) != 0 {
+		t.Fatalf("a member joins again: %+v", o)
 	}
 	wantUsed(t, a, pa.ID, 1, "")
-	if x := a.record(pa.ID); x.Refusal != whyAction {
-		t.Fatalf("refusal: %q", x.Refusal)
-	}
 }

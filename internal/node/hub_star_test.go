@@ -480,22 +480,10 @@ func TestInAHubRoomEveryFeatureWorksThroughTheHubAlone(t *testing.T) {
 		if _, err := client.JoinPreview(ctx, inv.Token); err != nil {
 			t.Fatal(err)
 		}
-		if o, err := client.JoinAccept(ctx, inv.Token, previewOf(j, inv.Token), 0); err != nil || o.State != wire.JoinStateAccepted {
+		if o, err := client.JoinAccept(ctx, inv.Token, previewOf(j, inv.Token), 0); err != nil || o.State != wire.JoinStateSigned {
 			t.Fatalf("accept: %+v %v", o, err)
 		}
-
 		l3.x.keepBook()
-		qs, err := hub.r.Requests(ctx)
-		if err != nil || len(qs) != 1 || qs[0].Node != l3.id {
-			t.Fatalf("hub requests: %+v %v", qs, err)
-		}
-		if _, err := hub.r.Confirm(ctx, qs[0].ID, true, ConfirmOpts{}); err != nil {
-			t.Fatal(err)
-		}
-		os, err := client.ResumeJoins(ctx, time.Minute)
-		if err != nil || len(os) != 1 || os[0].State != wire.JoinStateSigned {
-			t.Fatalf("resume: %+v %v", os, err)
-		}
 		id := l3.send(s.room, "back again")
 		s.everyoneHolds("a message of the machine that rejoined", id, 30*time.Second, hub, l1, l2)
 		back := l1.send(s.room, "welcome back")

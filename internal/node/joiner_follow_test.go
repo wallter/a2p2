@@ -182,11 +182,9 @@ func TestAPendingJoinCanBeCancelledByLabelOrID(t *testing.T) {
 
 		tok := a.invite(room, RoleMember, false)
 		b.preview(j, tok)
-		if o := b.accept(j, tok, 0); o.State != wire.JoinStateAccepted {
+		if o := b.accept(j, tok, 0); o.State != wire.JoinStateSigned {
 			t.Fatalf("a new invite after cancelling: %+v", o)
 		}
-		a.confirm(a.onlyRequest(room).ID)
-		wantOutcome(t, b.resume(j, 0), wire.JoinStateSigned, "")
 	}
 }
 

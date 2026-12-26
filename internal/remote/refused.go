@@ -26,6 +26,11 @@ func (c *Computers) refused(k Known, q Request, r Reply, err error) *Refused {
 	switch {
 	case errors.Is(err, ErrBusy):
 		return &Refused{CodeBusy, k.Shown() + " is busy with other requests. Try again."}
+	case errors.Is(err, ErrSlow):
+		if op.Acts {
+			return &Refused{CodeBusy, k.Shown() + " answers too slowly. It may have done this: look before you try again."}
+		}
+		return &Refused{CodeBusy, k.Shown() + " answers too slowly. Try again."}
 	case errors.Is(err, ErrTooOld):
 		state = StateTooOld
 	case err != nil:
@@ -52,20 +57,6 @@ func (k Known) Shown() string {
 		return k.ID[:min(8, len(k.ID))]
 	}
 	return display.EscapeDisplay(k.Name)
-}
-
-// why says in words what a state other than ready means, and what to do.
-func (c *Computers) why(k Known, state string) string {
-	switch state {
-	case StateNotAllowed:
-		return k.Shown() + " does not allow this computer. If it is yours, allow it there, at a terminal: a2p2 allow remote --computer " + c.self
-	case StateTooOld:
-		return k.Shown() + " needs a2p2 " + since + " or newer for this: update a2p2 there"
-	case StateUnreachable:
-		return k.Shown() + " cannot be reached: it is switched off or not connected, its a2p2 is older than " + since +
-			", or it only connects out and does not allow this computer"
-	}
-	return ""
 }
 
 // WriteKey makes the key of a write from one that the page or a command chose,

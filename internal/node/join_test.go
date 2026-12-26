@@ -133,6 +133,10 @@ func (n *lnode) accept(j *Joiner, token string, wait time.Duration) JoinOutcome 
 	if err != nil {
 		n.t.Fatalf("%s accept: %v", n.name, err)
 	}
+	if o.State == JoinLimited { // go on after the pause, as the command does
+		_ = j.o.Sleep(context.Background(), o.Retry)
+		return n.accept(j, token, wait)
+	}
 	return o
 }
 

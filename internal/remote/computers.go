@@ -59,6 +59,9 @@ type Computers struct {
 	self  string          // the full id of this computer
 	link  Link
 	known func() []Known
+	// Heard says when messages last passed between this computer and another, however they did; zero if it does not
+	// know. Nil knows none. Set it before the first use.
+	Heard func(id string) time.Time
 	now   func() time.Time
 	slots chan struct{}
 
@@ -71,7 +74,14 @@ type sighting struct {
 	may   []Right
 	since time.Time
 	asked time.Time     // the last answer or failure
+	last  answer        // the last answer, which a failure leaves
 	busy  chan struct{} // closed when the question under way is over
+}
+
+// answer is what a computer said of itself, by its state, and when.
+type answer struct {
+	state string
+	at    time.Time
 }
 
 // NewComputers calls others over link for the computer self. A nil link reaches
@@ -99,8 +109,6 @@ func (c *Computers) List(ctx context.Context, again bool) []Computer {
 		}
 		break
 	}
-	c.mu.Lock()
-	defer c.mu.Unlock()
 	out := make([]Computer, 0, len(known))
 	for _, k := range known {
 		out = append(out, c.computer(k))
@@ -115,13 +123,18 @@ func order(state string) int {
 	return slices.Index([]string{StateReady, StateAsking, StateUnreachable, StateTooOld, StateNotAllowed}, state)
 }
 
-// computer is what is known of k. c.mu is held.
+// computer is what is known of k.
 func (c *Computers) computer(k Known) Computer {
+	c.mu.Lock()
 	s := c.seen[k.ID]
 	if s == nil {
+		c.mu.Unlock()
 		return Computer{Known: k, State: StateAsking}
 	}
-	return Computer{Known: k, State: s.state, Why: c.why(k, s.state), May: slices.Clone(s.may), Since: s.since}
+	out := Computer{Known: k, State: s.state, May: slices.Clone(s.may), Since: s.since}
+	c.mu.Unlock()
+	out.Why = c.why(k, out.State)
+	return out
 }
 
 // look begins the questions that are due and gives the ends of all under way.
@@ -179,7 +192,7 @@ func (c *Computers) call(ctx context.Context, id string, q Request) (Reply, erro
 	r, err := c.link.Call(ctx, id, q)
 	op, _ := Find(q.Op)
 	switch {
-	case errors.Is(err, ErrBusy), err != nil && ctx.Err() == context.Canceled:
+	case errors.Is(err, ErrBusy), errors.Is(err, ErrSlow), err != nil && ctx.Err() == context.Canceled:
 	case errors.Is(err, ErrTooOld):
 		c.learn(id, StateTooOld, nil)
 	case err != nil:
@@ -216,6 +229,9 @@ func (c *Computers) keep(id, state string, may []Right) {
 		s.since = c.now()
 	}
 	s.state, s.may, s.asked = state, may, c.now()
+	if state != StateUnreachable {
+		s.last = answer{state, s.asked}
+	}
 }
 
 // lose takes one right away from what is known of a computer that can be read. Of

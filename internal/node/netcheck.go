@@ -30,6 +30,9 @@ type MemberCheck struct {
 	Addrs     []wire.AddrCheck `json:"addrs"`
 
 	ConnectsIn *ConnectIn `json:"connects_in,omitempty"`
+
+	// NoAnswer: none of its addresses answered this check; the text says what to do.
+	NoAnswer *NoAnswer `json:"no_answer,omitempty"`
 }
 
 type NetCheck struct {
@@ -171,6 +174,18 @@ func (s *Surface) NetCheck(ctx context.Context) (NetCheck, error) {
 			if ci.Node == nc.Members[i].Node {
 				c := ci
 				nc.Members[i].ConnectsIn = &c
+			}
+		}
+		if m := &nc.Members[i]; !m.Reached && m.ConnectsIn == nil {
+			var tried []string
+			for _, a := range m.Addrs {
+				if a.Result != wire.ProbeNotTried {
+					tried = append(tried, a.Addr)
+				}
+			}
+			if len(tried) > 0 {
+				_, since := s.book.Silent(m.Node)
+				m.NoAnswer = s.noAnswerAt(m.Node, m.Name, st.Rooms, tried, since)
 			}
 		}
 	}

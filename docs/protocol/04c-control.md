@@ -72,6 +72,6 @@ link gives the one that opens it no right.
 | To work out an answer | 10 s, cut off after 20 s in any case; a whole call 45 s. The page and the phone give a call 30 s, and a `status` 10 s |
 | Data on its way on one connection | 128 KiB, so that a big reply stands in front of nothing for long |
 | Ping of an idle link | every 30 s from the caller, closed without an answer in 5 s; the other side pings after 40 s of silence |
-| Opening a link again | after 1 s, doubling to 1 min while the other does not answer and to 10 min while it answers but takes no link; at once after a change of the network or of the permissions |
+| Opening a link again | after 1 s, doubling to 15 s while the other does not answer, and to 1 min once it has not for an hour; to 10 min while it answers but takes no link; at once after a change of the network or of the permissions |
 
 These limits are apart from those of pulls, joins and files.

@@ -297,3 +297,33 @@ func TestABigReplyDoesNotHoldUpASmallOne(t *testing.T) {
 		t.Fatalf("a small reply took %s of the %s", worst, all)
 	}
 }
+
+// Only a computer that began to answer is slow. One that never does is not reached, though the same limit ends the call.
+func TestASlowAnswerIsNotAComputerThatIsOff(t *testing.T) {
+	a, b := newCComp(t, false, nil), newCComp(t, true, nil)
+	a.knows(b.node(), b.addr)
+	ask(t, a, b, `{}`)
+	b.answerWith(func(ctx context.Context, _ string, _ remote.Request) remote.Reply {
+		<-ctx.Done()
+		return remote.Reply{}
+	})
+	call := func(to string) error {
+		ctx, cancel := context.WithTimeout(bg, 500*time.Millisecond)
+		defer cancel()
+		_, err := a.ctl.Call(ctx, to, remote.Request{Op: "say"})
+		return err
+	}
+	if err := call(b.node()); !errors.Is(err, remote.ErrSlow) {
+		t.Errorf("a slow answer: %v", err)
+	}
+	mute, err := net.Listen("tcp", "127.0.0.1:0") // it takes connections and says nothing
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer mute.Close()
+	off := newID(t).NodeID()
+	a.knows(off, mute.Addr().String())
+	if err := call(off); !errors.Is(err, remote.ErrUnreachable) || errors.Is(err, remote.ErrSlow) {
+		t.Errorf("no answer: %v", err)
+	}
+}

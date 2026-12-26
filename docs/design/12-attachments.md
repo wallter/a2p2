@@ -64,6 +64,10 @@ against; formats are in
    a second waits for the first (D97,
    `TestADownloadOutlivesTheWaitOfTheFetchThatStartedItAndTheNextFetchJoinsIt`,
    `TestASecondFileOfTheSameMachineWaitsForTheFirst`).
+   Files that nobody waits for (a room set to `keep`, a want whose author can be
+   dialled now) come at most two at a time, one from each author, beside the
+   background loop: a slow computer holds up no list, want or clean-up of
+   another room (`TestASlowDownloadHoldsUpNoOtherRoom`).
    A holder's 429 or 503 delays requests to that holder by at most
    one hour (`HolderDelayMax`). Both `peer.retryAfter` and the download loop
    clamp remote `Retry-After` values to `HolderDelayMax`, and when a download

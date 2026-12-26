@@ -58,7 +58,7 @@ func roomRoutes(calls CallTable, s *node.Surface) {
 		if errors.As(err, &ref) {
 			return AcceptResp{State: wire.JoinStateRefused, Reason: ref.Code}, nil
 		}
-		return AcceptResp{State: o.State, Room: o.Room, Reason: o.Reason, Role: o.Role, Note: o.Note}, err
+		return acceptOf(o), err
 	})
 	change := func(fn func(context.Context, string, string) (store.Request, error)) func(context.Context, MemberReq) (ChangeResp, error) {
 		return func(ctx context.Context, r MemberReq) (ChangeResp, error) {

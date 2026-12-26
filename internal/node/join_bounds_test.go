@@ -185,11 +185,9 @@ func TestJoinThatPagesOneEntryAtATimeFromANonMemberDoesNotCheckEverythingKeptEac
 			j := v.linkJoiner(link)
 			tok := x.invite(room, RoleMember, false)
 			v.preview(j, tok)
-			v.accept(j, tok, 0)
-			x.confirm(x.onlyRequest(room).ID)
 			rows := v.logRows(room)
 			tries := countHook(t, v.m, "join:receive")
-			got := v.resume(j, time.Minute)
+			got := []JoinOutcome{v.accept(j, tok, time.Minute)}
 			want := map[string]string{"new": ReasonJoinServerNotMember, "held": ReasonJoinTooLong}[mode]
 			wantOutcome(t, got, wire.JoinStateRefused, want)
 			if n := tries(); n > len(chain)/joinTryAgain+3 {
@@ -225,9 +223,7 @@ func TestJoinWhoseHeadsAreOlderEntriesDoesNotCountAsCaughtUp(t *testing.T) {
 	j := b.linkJoiner(stale)
 	tok := a.invite(room, RoleMember, false)
 	b.preview(j, tok)
-	b.accept(j, tok, 0)
-	a.confirm(a.onlyRequest(room).ID)
-	wantOutcome(t, b.resume(j, time.Minute), wire.JoinStateSigned, "")
+	wantOutcome(t, []JoinOutcome{b.accept(j, tok, time.Minute)}, wire.JoinStateSigned, "")
 	if b.pulled(room) {
 		t.Fatal("an answer whose heads are older entries opened the not_caught_up gate")
 	}
@@ -235,9 +231,7 @@ func TestJoinWhoseHeadsAreOlderEntriesDoesNotCountAsCaughtUp(t *testing.T) {
 	j = b.joiner(jn)
 	tok = a.invite(room, RoleMember, false)
 	b.preview(j, tok)
-	b.accept(j, tok, 0)
-	a.confirm(a.onlyRequest(room).ID)
-	wantOutcome(t, b.resume(j, time.Minute), wire.JoinStateSigned, "")
+	wantOutcome(t, []JoinOutcome{b.accept(j, tok, time.Minute)}, wire.JoinStateSigned, "")
 	if !b.pulled(room) {
 		t.Fatal("a join through a member with its heads did not catch up")
 	}

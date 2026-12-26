@@ -132,6 +132,6 @@ func allowRoutes(calls CallTable, s *node.Surface) {
 		if errors.As(err, &ref) {
 			return AcceptResp{State: wire.JoinStateRefused, Reason: ref.Code}, nil
 		}
-		return AcceptResp{State: o.State, Room: o.Room, Reason: o.Reason, Role: o.Role, Note: o.Note}, err
+		return acceptOf(o), err
 	})
 }

@@ -26,7 +26,7 @@ type Reply struct {
 // Serve answers a request of another computer. from is its full id, proved by the connection, never read from the request.
 type Serve func(ctx context.Context, from string, q Request) Reply
 
-// Link calls another computer. The error is one of ErrUnreachable, ErrTooOld, ErrBusy; "not allowed" is a Reply.
+// Link calls another computer. The error is one of ErrUnreachable, ErrSlow, ErrTooOld, ErrBusy; "not allowed" is a Reply.
 type Link interface {
 	Call(ctx context.Context, computer string, q Request) (Reply, error)
 }
@@ -34,6 +34,7 @@ type Link interface {
 // The errors of a Link.
 var (
 	ErrUnreachable = errors.New("the other computer cannot be reached")
+	ErrSlow        = errors.New("the other computer answers too slowly") // it began to answer: it is there
 	ErrTooOld      = errors.New("the other computer needs a newer a2p2")
 	ErrBusy        = errors.New("the other computer is busy")
 )

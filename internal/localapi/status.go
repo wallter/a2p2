@@ -55,6 +55,9 @@ type (
 		WaitsConfirm bool `json:"waits_confirm,omitempty"`
 
 		OtherVersion bool `json:"other_version,omitempty"`
+
+		// NoAnswer: it answers at none of its addresses; the text says what to do.
+		NoAnswer *node.NoAnswer `json:"no_answer,omitempty"`
 	}
 
 	BriefStatus struct {
@@ -187,7 +190,7 @@ func StatusOf(st node.StatusView, listen []string, info Info) Status {
 	}
 	for _, p := range st.Peers {
 		out.Peers = append(out.Peers, Peer{Node: p.Node, Name: p.Name, IDShared: st.Shared[p.Node], Addrs: p.Addrs, Held: p.Held, Mismatches: p.Mismatches, LastHeard: Time(p.LastHeard), Joined: Time(p.Joined),
-			WaitsConfirm: p.WaitsConfirm, OtherVersion: p.OtherVersion})
+			WaitsConfirm: p.WaitsConfirm, OtherVersion: p.OtherVersion, NoAnswer: p.NoAnswer})
 	}
 	return out
 }
