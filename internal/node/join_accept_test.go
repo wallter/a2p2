@@ -2,7 +2,6 @@ package node
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -108,18 +107,6 @@ func TestJoinExpiryAtWriteTimeAndConcurrentAccepts(t *testing.T) {
 	if rp := learnHandle(s, ctx, b, "s9", []byte(poll)); rp.Status != http.StatusForbidden || !jsonHas(rp.Body, wire.CodeExpired) {
 		t.Fatalf("poll after expiry: %d", rp.Status)
 	}
-}
-
-func openForAccept(t *testing.T, s *JoinServer, n *lnode, tok core.Token) string {
-	t.Helper()
-	rp := learnHandle(s, context.Background(), n, "s0", []byte(fmt.Sprintf(`{"v":3,"op":"open",%s,"name":%q}`,
-		cred(tok, n.id), n.name)))
-	var p wire.JoinAnswer
-	if err := json.Unmarshal(rp.Body, &p); err != nil || rp.Status != http.StatusOK {
-		t.Fatalf("open: %d", rp.Status)
-	}
-	return fmt.Sprintf(`{"v":3,"op":"accept",%s,"name":%q,"terms":%q}`, cred(tok, n.id), n.name,
-		previewID(answerToPreview(t, p)))
 }
 
 func TestJoinAcceptNeedsTheApprovedPreviewIdentifier(t *testing.T) {

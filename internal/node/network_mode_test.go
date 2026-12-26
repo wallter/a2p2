@@ -1,19 +1,13 @@
 package node
 
 import (
-	"bytes"
 	"context"
-	"database/sql"
 	"errors"
-	"os"
 	"path/filepath"
-	"slices"
 	"strings"
 	"sync"
 	"testing"
-	"time"
 
-	"github.com/wallter/a2p2/internal/core"
 	"github.com/wallter/a2p2/internal/store"
 	"github.com/wallter/a2p2/internal/wire"
 	_ "modernc.org/sqlite"
@@ -148,171 +142,6 @@ func TestNetworkingOffDialsNothingAndOutboundDials(t *testing.T) {
 	}
 	if _, err := o.s.Invite(ctx, "mine", "member", false); !isUser(err) || !strings.Contains(err.Error(), "only dials out") {
 		t.Fatalf("invite without a listener: %v", err)
-	}
-}
-
-func loadV02(t *testing.T) string {
-	t.Helper()
-
-	b := []byte(`CREATE TABLE meta (key TEXT PRIMARY KEY, value INTEGER NOT NULL);
-CREATE TABLE messages (n INTEGER PRIMARY KEY AUTOINCREMENT, id TEXT NOT NULL);
-PRAGMA user_version = 1;`)
-	path := filepath.Join(t.TempDir(), "a2p2.db")
-	db, err := sql.Open("sqlite", store.FileURI(path))
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer db.Close()
-	if _, err := db.Exec(string(b)); err != nil {
-		t.Fatal(err)
-	}
-	return path
-}
-
-func TestADatabaseOfV02IsRefusedAtOpen(t *testing.T) {
-	t.Parallel()
-
-	path := loadV02(t)
-	before, err := os.ReadFile(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if st, err := store.Open(path); err == nil {
-		st.Close()
-		t.Fatal("a database of 0.2 was opened")
-	} else if !errors.Is(err, store.ErrOldDatabase) {
-		t.Fatalf("open: %v", err)
-	}
-	if after, _ := os.ReadFile(path); !bytes.Equal(before, after) {
-		t.Fatal("the old database was changed")
-	}
-}
-
-func TestHistoryPagesInTheOrderWrittenAndABoundaryWithdrawnSinceStillWorks(t *testing.T) {
-	t.Parallel()
-	ctx := context.Background()
-
-	e := newSurf(t)
-	at := time.Now().Truncate(time.Millisecond)
-	e.now = func() time.Time { return at }
-	e.restart()
-	alice := e.agent("alice")
-	var ids []string
-	for i := 0; i < 5; i++ {
-		ids = append(ids, e.send(SendInput{Agent: alice, Text: "m" + string(rune('0'+i))}).ID)
-	}
-	page := func(before string, n int) []string {
-		t.Helper()
-		es, err := e.s.History(ctx, "", "", before, n)
-		if err != nil {
-			t.Fatalf("history before %q: %v", before, err)
-		}
-		var out []string
-		for _, x := range es {
-			out = append(out, x.ID)
-		}
-		return out
-	}
-	if got := page("", 2); strings.Join(got, ",") != strings.Join(ids[3:], ",") {
-		t.Fatalf("newest page %v, want %v", got, ids[3:])
-	}
-
-	e.send(SendInput{Agent: alice, Replaces: ids[3]})
-	if got := page(ids[3], 2); strings.Join(got, ",") != strings.Join(ids[1:3], ",") {
-		t.Fatalf("page before a withdrawn boundary %v, want %v", got, ids[1:3])
-	}
-	if got := page("", 10); strings.Join(got, ",") != strings.Join([]string{ids[0], ids[1], ids[2], ids[4]}, ",") {
-		t.Fatalf("all %v", got)
-	}
-	if got := page(ids[1], 10); strings.Join(got, ",") != ids[0] {
-		t.Fatalf("first page %v", got)
-	}
-	if _, err := e.s.History(ctx, "", "", strings.Repeat("a", 32), 2); !isUser(err) {
-		t.Fatalf("unknown boundary: %v", err)
-	}
-}
-
-func putHeaderOnly(t *testing.T, e *surfEnv, created time.Time) string {
-	t.Helper()
-	rec, err := core.NewRecord(e.key, core.RecordFields{Room: e.s.LocalRoom(), Epoch: "00000000000000e1", Seq: 1,
-		Kind: core.KindMessage, Agent: "alice", Created: created, Text: "lost text"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	v, err := rec.WithoutBody().Verified(testKeys)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if out, err := e.st.PutRecord(context.Background(), v, store.PutOpts{Now: time.Now(), MayRead: true}); err != nil || out != store.OutcomeStored {
-		t.Fatalf("put: %s %v", out, err)
-	}
-	return rec.ID()
-}
-
-func TestTraceSavedMeansTheHeaderIsHeldAndAnUnknownIDIsAnError(t *testing.T) {
-	t.Parallel()
-	ctx := context.Background()
-	e := newSurf(t)
-	e.agent("alice")
-	id := putHeaderOnly(t, e, time.Now())
-	tr, err := e.s.Trace(ctx, id)
-	if err != nil || !tr.Saved || tr.Reason != store.ReasonMissing {
-		t.Fatalf("header-only trace: %+v %v", tr, err)
-	}
-	if _, err := e.s.Trace(ctx, strings.Repeat("b", 32)); !isUser(err) || !strings.Contains(err.Error(), "no message") {
-		t.Fatalf("unknown id: %v", err)
-	}
-}
-
-func TestTextMissingForADayIsAnAlert(t *testing.T) {
-	t.Parallel()
-	ctx := context.Background()
-	e := newSurf(t)
-	e.agent("alice")
-	fresh := putHeaderOnly(t, e, time.Now().Add(-time.Hour))
-	as, err := e.s.Alerts(ctx, 0)
-	if err != nil || len(as) != 0 {
-		t.Fatalf("an hour missing: %+v %v", as, err)
-	}
-	e2 := newSurfKey(t, 9, Network{}, nil, nil)
-	e2.agent("alice")
-	old := putHeaderOnly(t, e2, time.Now().Add(-25*time.Hour))
-	as, err = e2.s.Alerts(ctx, 0)
-	if err != nil || len(as) != 1 || as[0].Kind != AlertMissing || as[0].ID != old || as[0].Room != e2.s.LocalRoom() {
-		t.Fatalf("a day missing: %+v %v (fresh %s)", as, err, fresh)
-	}
-}
-
-func TestQuestionsForThePersonAreListedUntilAnsweredWhateverTheBacklog(t *testing.T) {
-	t.Parallel()
-	ctx := context.Background()
-	e := newSurf(t)
-	alice := e.agent("alice")
-	human := e.s.HumanID()
-	for i := 0; i < MaxInboxLimit+5; i++ {
-		e.send(SendInput{Agent: alice, Text: "noise", To: []string{Everyone}})
-	}
-	q1 := e.send(SendInput{Agent: alice, Text: "Choose a branch", To: []string{human}})
-	q2 := e.send(SendInput{Agent: alice, Text: "Ship?", Choices: []string{"yes", "no"}, To: []string{human}})
-	ids := func() []string {
-		qs, err := e.s.Questions(ctx)
-		if err != nil {
-			t.Fatal(err)
-		}
-		var out []string
-		for _, q := range qs {
-			out = append(out, q.ID)
-		}
-		return out
-	}
-
-	if got := ids(); len(got) != 2 || !slices.Contains(got, q1.ID) || !slices.Contains(got, q2.ID) {
-		t.Fatalf("questions %v, want %s %s", got, q1.ID, q2.ID)
-	}
-
-	e.send(SendInput{Agent: human, ReplyTo: q1.ID, Text: "main"})
-	if got := ids(); len(got) != 1 || got[0] != q2.ID {
-		t.Fatalf("after answering: %v", got)
 	}
 }
 

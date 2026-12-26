@@ -224,3 +224,35 @@ func TestFetchTakesAPrefixThatNamesOneFileTheAgentMayFetch(t *testing.T) {
 		t.Fatalf("fetch a unique prefix: %+v %v", r, err)
 	}
 }
+
+func TestAReplacedQuestionKeepsItsChoices(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	e := newSurf(t)
+	alice, bob := e.agent("alice"), e.agent("bob")
+	q := e.send(SendInput{Agent: alice, Text: "Ship it?", To: []string{bob}, Choices: []string{"Yes", "No"}})
+	e.send(SendInput{Agent: alice, Replaces: q.ID, Text: "Ship it today?"})
+	choicesOf := func(what string, es []Entry) {
+		t.Helper()
+		for _, x := range es {
+			if x.ID == q.ID && x.Kind == EntryMessage {
+				if x.Text != "Ship it today?" || !slices.Equal(x.Choices, []string{"Yes", "No"}) {
+					t.Fatalf("%s: text %q choices %v", what, x.Text, x.Choices)
+				}
+				return
+			}
+		}
+		t.Fatalf("%s: no entry for the question in %+v", what, es)
+	}
+	th, err := e.s.Thread(ctx, bob, q.ID, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	choicesOf("thread", th)
+	hist, err := e.s.History(ctx, "", "", "", 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	choicesOf("history", hist)
+	choicesOf("inbox", e.read(bob))
+}

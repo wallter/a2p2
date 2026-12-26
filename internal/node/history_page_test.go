@@ -1,11 +1,15 @@
 package node
 
 import (
+	"context"
 	"fmt"
 	"reflect"
 	"slices"
 	"strings"
 	"testing"
+	"time"
+
+	_ "modernc.org/sqlite"
 )
 
 func historyFixture(t testing.TB, n int) (*surfEnv, string, []string) {
@@ -130,5 +134,49 @@ func TestHistoryRetryOmitsHintAfterWithdrawal(t *testing.T) {
 	got, more, err := e.s.ViewPage(t.Context(), reader, o)
 	if err != nil || more || len(got) != 1 || got[0].ID != latest.ID {
 		t.Fatalf("retry %v more=%v err=%v", ids(got), more, err)
+	}
+}
+
+func TestHistoryPagesInTheOrderWrittenAndABoundaryWithdrawnSinceStillWorks(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+
+	e := newSurf(t)
+	at := time.Now().Truncate(time.Millisecond)
+	e.now = func() time.Time { return at }
+	e.restart()
+	alice := e.agent("alice")
+	var ids []string
+	for i := 0; i < 5; i++ {
+		ids = append(ids, e.send(SendInput{Agent: alice, Text: "m" + string(rune('0'+i))}).ID)
+	}
+	page := func(before string, n int) []string {
+		t.Helper()
+		es, err := e.s.History(ctx, "", "", before, n)
+		if err != nil {
+			t.Fatalf("history before %q: %v", before, err)
+		}
+		var out []string
+		for _, x := range es {
+			out = append(out, x.ID)
+		}
+		return out
+	}
+	if got := page("", 2); strings.Join(got, ",") != strings.Join(ids[3:], ",") {
+		t.Fatalf("newest page %v, want %v", got, ids[3:])
+	}
+
+	e.send(SendInput{Agent: alice, Replaces: ids[3]})
+	if got := page(ids[3], 2); strings.Join(got, ",") != strings.Join(ids[1:3], ",") {
+		t.Fatalf("page before a withdrawn boundary %v, want %v", got, ids[1:3])
+	}
+	if got := page("", 10); strings.Join(got, ",") != strings.Join([]string{ids[0], ids[1], ids[2], ids[4]}, ",") {
+		t.Fatalf("all %v", got)
+	}
+	if got := page(ids[1], 10); strings.Join(got, ",") != ids[0] {
+		t.Fatalf("first page %v", got)
+	}
+	if _, err := e.s.History(ctx, "", "", strings.Repeat("a", 32), 2); !isUser(err) {
+		t.Fatalf("unknown boundary: %v", err)
 	}
 }

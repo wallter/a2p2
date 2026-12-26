@@ -3,12 +3,12 @@ package node
 import (
 	"context"
 	"slices"
-	"strings"
 	"testing"
 	"time"
 
 	"github.com/wallter/a2p2/internal/core"
 	"github.com/wallter/a2p2/internal/store"
+	_ "modernc.org/sqlite"
 )
 
 func TestAlertsListQuestionsWaitingForThePerson(t *testing.T) {
@@ -195,17 +195,6 @@ func TestNoMissingAlertBeforeTheReadersStartOrPastRetention(t *testing.T) {
 	}
 }
 
-func TestATooLongMessageSaysSoInPlainWords(t *testing.T) {
-	t.Parallel()
-	e := newSurf(t)
-	alice := e.agent("alice")
-	_, err := e.s.Send(context.Background(), SendInput{Agent: alice, Text: strings.Repeat("x", core.MaxBodyBytes+1)})
-	if !isUser(err) || !strings.Contains(err.Error(), "too long") || !strings.Contains(err.Error(), "16384 bytes") ||
-		strings.Contains(err.Error(), "S3") || strings.Contains(err.Error(), "too_large") {
-		t.Fatalf("too long: %v", err)
-	}
-}
-
 func TestARoomEveryOtherMemberKeepsRefusingMayHaveRemovedThisMachine(t *testing.T) {
 	t.Parallel()
 	e := newSurf(t)
@@ -230,5 +219,57 @@ func TestARoomEveryOtherMemberKeepsRefusingMayHaveRemovedThisMachine(t *testing.
 	}
 	if e.s.mayBeRemoved(RoomInfo{ID: e.s.LocalRoom(), Members: []MemberInfo{{Node: e.s.m.ID}}}) {
 		t.Fatal("the local room")
+	}
+}
+
+func TestTextMissingForADayIsAnAlert(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	e := newSurf(t)
+	e.agent("alice")
+	fresh := putHeaderOnly(t, e, time.Now().Add(-time.Hour))
+	as, err := e.s.Alerts(ctx, 0)
+	if err != nil || len(as) != 0 {
+		t.Fatalf("an hour missing: %+v %v", as, err)
+	}
+	e2 := newSurfKey(t, 9, Network{}, nil, nil)
+	e2.agent("alice")
+	old := putHeaderOnly(t, e2, time.Now().Add(-25*time.Hour))
+	as, err = e2.s.Alerts(ctx, 0)
+	if err != nil || len(as) != 1 || as[0].Kind != AlertMissing || as[0].ID != old || as[0].Room != e2.s.LocalRoom() {
+		t.Fatalf("a day missing: %+v %v (fresh %s)", as, err, fresh)
+	}
+}
+
+func TestQuestionsForThePersonAreListedUntilAnsweredWhateverTheBacklog(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	e := newSurf(t)
+	alice := e.agent("alice")
+	human := e.s.HumanID()
+	for i := 0; i < MaxInboxLimit+5; i++ {
+		e.send(SendInput{Agent: alice, Text: "noise", To: []string{Everyone}})
+	}
+	q1 := e.send(SendInput{Agent: alice, Text: "Choose a branch", To: []string{human}})
+	q2 := e.send(SendInput{Agent: alice, Text: "Ship?", Choices: []string{"yes", "no"}, To: []string{human}})
+	ids := func() []string {
+		qs, err := e.s.Questions(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var out []string
+		for _, q := range qs {
+			out = append(out, q.ID)
+		}
+		return out
+	}
+
+	if got := ids(); len(got) != 2 || !slices.Contains(got, q1.ID) || !slices.Contains(got, q2.ID) {
+		t.Fatalf("questions %v, want %s %s", got, q1.ID, q2.ID)
+	}
+
+	e.send(SendInput{Agent: human, ReplyTo: q1.ID, Text: "main"})
+	if got := ids(); len(got) != 1 || got[0] != q2.ID {
+		t.Fatalf("after answering: %v", got)
 	}
 }

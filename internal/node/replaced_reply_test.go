@@ -10,100 +10,67 @@ import (
 	"github.com/wallter/a2p2/internal/store"
 )
 
-func editedOf(t *testing.T, what string, es []Entry, id string) bool {
-	t.Helper()
-	for _, e := range es {
-		if e.ID == id && e.Kind == EntryMessage {
-			return e.Edited
-		}
-	}
-	t.Fatalf("%s: no message entry for %s in %+v", what, id, es)
-	return false
-}
-
-func TestThreadBranchAndHistoryMarkAMessageReplacedAfterItsReply(t *testing.T) {
-	t.Parallel()
-	ctx := context.Background()
-	e := newSurf(t)
-	alice, bob := e.agent("alice"), e.agent("bob")
-	q := e.send(SendInput{Agent: alice, Text: "May I run the read-only tests?", To: []string{bob}, Choices: []string{"Yes", "No"}})
-	e.read(bob)
-	yes := e.send(SendInput{Agent: bob, Text: "Yes", ReplyTo: q.ID})
-	e.send(SendInput{Agent: alice, Replaces: q.ID, Text: "May I force-push main?"})
-
-	th, err := e.s.Thread(ctx, bob, q.ID, "")
+func (r *rig) putBackdated(msg, epoch string, v int64, text string, left time.Duration) string {
+	r.t.Helper()
+	rec, err := core.NewRecord(r.key, core.RecordFields{Room: mRoom, Epoch: epoch, Seq: 1, Created: r.now.Add(-store.Retention + left),
+		Kind: core.KindReplace, Agent: "alice", Ref: msg, Version: v, Text: text})
 	if err != nil {
-		t.Fatal(err)
+		r.t.Fatal(err)
 	}
-	if !editedOf(t, "thread", th, q.ID) || editedOf(t, "thread", th, yes.ID) {
-		t.Fatalf("thread: question edited %v, answer edited %v; want true, false",
-			editedOf(t, "thread", th, q.ID), editedOf(t, "thread", th, yes.ID))
+	vr, err := rec.Verified(testKeys)
+	if err != nil {
+		r.t.Fatal(err)
 	}
-	br, err := e.s.m.Branch(ctx, e.s.local, q.ID)
-	if err != nil || !editedOf(t, "branch", br, q.ID) {
-		t.Fatalf("branch %+v %v: question not marked edited", br, err)
+	if out, err := r.st.PutRecord(context.Background(), vr, store.PutOpts{Now: r.now, MayRead: true}); err != nil || out != store.OutcomeStored {
+		r.t.Fatalf("put the replacement: %s %v", out, err)
 	}
-	hist, err := e.s.History(ctx, "", "", "", 0)
-	if err != nil || !editedOf(t, "history", hist, q.ID) || editedOf(t, "history", hist, yes.ID) {
-		t.Fatalf("history %+v %v: question not marked edited", hist, err)
-	}
+	return vr.ID()
 }
 
-func TestAReplaceReturnsTheIdTheMessageKeepsReadersSee(t *testing.T) {
-	t.Parallel()
-	ctx := context.Background()
-	e := newSurf(t)
-	alice := e.agent("alice")
-	m := e.send(SendInput{Agent: alice, Text: "v1"})
-	if m.Message != m.ID || m.ID == "" {
-		t.Fatalf("a new message is its own record: %+v", m)
-	}
-	s := e.send(SendInput{Agent: alice, Text: "v2", Replaces: m.ID})
-	if s.Message != m.ID || s.ID == m.ID {
-		t.Fatalf("replace: kept %s, record %s, want kept %s", s.Message, s.ID, m.ID)
-	}
-
-	hist, err := e.s.History(ctx, "", "", "", 0)
-	if err != nil || len(hist) != 1 || hist[0].ID != m.ID || hist[0].Record == s.ID {
-		t.Fatalf("history: %+v %v", hist, err)
-	}
-
-	r := e.send(SendInput{Agent: alice, Text: "reply", ReplyTo: m.ID})
-	th, err := e.s.Thread(ctx, alice, m.ID, "")
-	if err != nil || len(th) != 2 || th[1].ID != r.ID || th[1].Parent != m.ID {
-		t.Fatalf("reply to the message id: thread %+v %v", th, err)
-	}
-
-	if _, err := e.s.Send(ctx, SendInput{Agent: alice, Text: "no", ReplyTo: s.ID}); !errors.Is(err, ErrNotHeld) {
-		t.Fatalf("reply to the record id: %v", err)
-	}
-
-	s2 := e.send(SendInput{Agent: alice, Text: "v3", Replaces: m.ID})
-	if s2.Message != m.ID {
-		t.Fatalf("a further replace: kept %s, want %s", s2.Message, m.ID)
-	}
-
-	if _, err := e.s.Send(ctx, SendInput{Agent: alice, Text: "no", Replaces: s.ID}); !errors.Is(err, ErrNotAllowed) {
-		t.Fatalf("replace of the record id: %v", err)
-	}
-}
-
-func TestAMessageNeverReplacedIsNotMarkedEditedAndOneShownFreshAfterAReplacementIs(t *testing.T) {
+func TestAReplyWithoutAVersionToTextReplacedSinceTheReadIsRefused(t *testing.T) {
 	t.Parallel()
 	r := newRig(t)
-	plain := r.send("alice", Draft{To: r.to("bob"), Text: "plain"})
-	changed := r.send("alice", Draft{To: r.to("bob"), Text: "v0"})
+	ctx := context.Background()
+	q := r.send("alice", Draft{To: r.to("bob"), Text: "May I delete the staging database?"})
+	r.read("bob")
 	r.tick()
-	if _, err := r.m.Replace(context.Background(), mRoom, "alice", changed, "v1"); err != nil {
+	if _, err := r.m.Replace(ctx, mRoom, "alice", q, "May I delete the production database?"); err != nil {
 		t.Fatal(err)
 	}
-	es := r.inbox("bob")
-	if editedOf(t, "inbox", es, plain) || !editedOf(t, "inbox", es, changed) {
-		t.Fatalf("inbox %+v: want only %s edited", es, changed)
+	if _, err := r.m.Send(ctx, Draft{Room: mRoom, Agent: "bob", Text: "yes", ReplyTo: q}); !errors.Is(err, ErrReplyTextChanged) {
+		t.Fatalf("reply without a version after a confirmed read and a replacement: %v, want %v", err, ErrReplyTextChanged)
 	}
-	th, err := r.m.Thread(context.Background(), mRoom, plain)
-	if err != nil || editedOf(t, "thread", th, plain) {
-		t.Fatalf("thread of a plain message %+v %v", th, err)
+
+	q2 := r.send("alice", Draft{To: r.to("bob"), Text: "May I read the logs?"})
+	r.inbox("bob")
+	r.tick()
+	if _, err := r.m.Replace(ctx, mRoom, "alice", q2, "May I delete the logs?"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := r.m.Send(ctx, Draft{Room: mRoom, Agent: "bob", Text: "yes", ReplyTo: q2}); !errors.Is(err, ErrReplyTextChanged) {
+		t.Fatalf("reply without a version after a listing and a replacement: %v, want %v", err, ErrReplyTextChanged)
+	}
+}
+
+func TestAReplyWithoutAVersionGoesThroughOnceTheNewTextIsShownOrWhenNothingWasShown(t *testing.T) {
+	t.Parallel()
+	r := newRig(t)
+	ctx := context.Background()
+	q := r.send("alice", Draft{To: r.to("bob", "dave"), Text: "v0"})
+	r.read("bob")
+	r.tick()
+	if _, err := r.m.Replace(ctx, mRoom, "alice", q, "v1"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := r.m.Send(ctx, Draft{Room: mRoom, Agent: "dave", Text: "unread", ReplyTo: q}); err != nil {
+		t.Fatalf("reply by an addressee never shown the message: %v", err)
+	}
+	if _, err := r.m.Send(ctx, Draft{Room: mRoom, Agent: "carol", Text: "not mine", ReplyTo: q}); err != nil {
+		t.Fatalf("reply by an agent the message is not addressed to: %v", err)
+	}
+	r.inbox("bob")
+	if _, err := r.m.Send(ctx, Draft{Room: mRoom, Agent: "bob", Text: "yes", ReplyTo: q}); err != nil {
+		t.Fatalf("reply once the new text was shown: %v", err)
 	}
 }
 

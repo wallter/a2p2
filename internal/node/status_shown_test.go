@@ -2,10 +2,14 @@ package node
 
 import (
 	"context"
+	"fmt"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
+	"github.com/wallter/a2p2/internal/addrbook"
+	"github.com/wallter/a2p2/internal/core"
 	"github.com/wallter/a2p2/internal/store"
 )
 
@@ -79,5 +83,57 @@ func TestARegistrationDoesNotKeepAnAgentThatMakesNoCallsListed(t *testing.T) {
 	}, nil, now)
 	if len(shown) != 1 || shown[0].Label != "new" || omitted != 1 {
 		t.Fatalf("listed %+v, %d left out", shown, omitted)
+	}
+}
+
+func TestAStreamWaitingForTextAndAGapCountsOnce(t *testing.T) {
+	t.Parallel()
+	ws := []Wait{
+		{Room: "r1", Author: "a", Epoch: "e", Reason: WaitText},
+		{Room: "r1", Author: "a", Epoch: "e", Reason: "gap"},
+		{Room: "r1", Author: "b", Epoch: "e", Reason: "gap"},
+		{Room: "r2", Author: "a", Epoch: "e", Reason: "gap"},
+	}
+	if n := Streams(ws); n != 3 {
+		t.Fatalf("%d streams, want 3", n)
+	}
+}
+
+func TestStatusWritersOfCurrentMembersSurviveRemovedMachinesFlood(t *testing.T) {
+	t.Parallel()
+	clock := lclock()
+	a, b := newLNode(t, "a", clock), newLNode(t, "b", clock)
+	room := a.create("team")
+	a.change(room, Change{Kind: core.EntryAdd, Target: b.id, Name: "bee", History: true})
+	b.pin(room, a)
+	b.pull(room, a)
+
+	a.register("alice")
+	a.send(room, "alice", "hello")
+
+	for i := 0; i < maxWriters+1; i++ {
+		label := fmt.Sprintf("bot%02d", i)
+		b.register(label)
+		b.send(room, label, "noise")
+	}
+	for _, rec := range b.records(room) {
+		a.take(rec)
+	}
+
+	a.change(room, Change{Kind: core.EntryRemove, Target: b.id})
+	s, err := OpenSurface(context.Background(), a.m, a.r, SurfaceOpts{Name: "a", Book: addrbook.NewBook()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	sv, err := s.Status(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ms := a.state(room).Members; len(ms) != 1 || ms[0] != a.id {
+		t.Fatalf("members after the removal = %v, want a alone", ms)
+	}
+	ws := sv.Writers[room]
+	if len(ws) != 1 || ws[0].Node != a.id || !strings.Contains(ws[0].Agent, "alice") {
+		t.Fatalf("writers of the room after b's removal = %+v, want a's agent alice, the only current member seen writing", ws)
 	}
 }

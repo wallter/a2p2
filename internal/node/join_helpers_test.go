@@ -3,9 +3,11 @@ package node
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"testing"
 
+	"github.com/wallter/a2p2/internal/core"
 	"github.com/wallter/a2p2/internal/wire"
 )
 
@@ -52,3 +54,15 @@ func answerToPreview(t *testing.T, a wire.JoinAnswer) Preview {
 }
 
 func jsonDecode(b []byte, v any) error { return json.Unmarshal(b, v) }
+
+func openForAccept(t *testing.T, s *JoinServer, n *lnode, tok core.Token) string {
+	t.Helper()
+	rp := learnHandle(s, context.Background(), n, "s0", []byte(fmt.Sprintf(`{"v":3,"op":"open",%s,"name":%q}`,
+		cred(tok, n.id), n.name)))
+	var p wire.JoinAnswer
+	if err := json.Unmarshal(rp.Body, &p); err != nil || rp.Status != http.StatusOK {
+		t.Fatalf("open: %d", rp.Status)
+	}
+	return fmt.Sprintf(`{"v":3,"op":"accept",%s,"name":%q,"terms":%q}`, cred(tok, n.id), n.name,
+		previewID(answerToPreview(t, p)))
+}

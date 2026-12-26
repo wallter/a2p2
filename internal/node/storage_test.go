@@ -3,14 +3,18 @@ package node
 import (
 	"bytes"
 	"context"
+	"database/sql"
 	"errors"
 	"log/slog"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"testing/synctest"
 	"time"
 
 	"github.com/wallter/a2p2/internal/store"
+	_ "modernc.org/sqlite"
 )
 
 // logged collects the log of a test that does not run beside others.
@@ -117,5 +121,42 @@ func TestAFaultOfTheDiskIsAnAlertAndInStatusUntilAWriteWorks(t *testing.T) {
 	e.s.TryStorage(ctx)
 	if st, err := e.s.Status(ctx); err != nil || st.Storage != nil {
 		t.Fatalf("it stands: %+v %v", st.Storage, err)
+	}
+}
+
+func loadV02(t *testing.T) string {
+	t.Helper()
+
+	b := []byte(`CREATE TABLE meta (key TEXT PRIMARY KEY, value INTEGER NOT NULL);
+CREATE TABLE messages (n INTEGER PRIMARY KEY AUTOINCREMENT, id TEXT NOT NULL);
+PRAGMA user_version = 1;`)
+	path := filepath.Join(t.TempDir(), "a2p2.db")
+	db, err := sql.Open("sqlite", store.FileURI(path))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	if _, err := db.Exec(string(b)); err != nil {
+		t.Fatal(err)
+	}
+	return path
+}
+
+func TestADatabaseOfV02IsRefusedAtOpen(t *testing.T) {
+	t.Parallel()
+
+	path := loadV02(t)
+	before, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if st, err := store.Open(path); err == nil {
+		st.Close()
+		t.Fatal("a database of 0.2 was opened")
+	} else if !errors.Is(err, store.ErrOldDatabase) {
+		t.Fatalf("open: %v", err)
+	}
+	if after, _ := os.ReadFile(path); !bytes.Equal(before, after) {
+		t.Fatal("the old database was changed")
 	}
 }
