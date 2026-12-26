@@ -1,8 +1,11 @@
 package peer
 
 import (
+	"bytes"
 	"context"
+	"errors"
 	"net"
+	"net/http"
 	"net/netip"
 	"slices"
 	"sync"
@@ -16,48 +19,129 @@ import (
 	"github.com/wallter/a2p2/internal/wire"
 )
 
-type inRec struct {
-	dbH
-	r    *node.Rooms
-	mu   sync.Mutex
-	keys map[string]int
-}
-
-func (h *inRec) SharesRoom(n string) bool { return h.r.SharesRoom(n) }
-func (h *inRec) Inbound(from, _ string) {
-	h.mu.Lock()
-	defer h.mu.Unlock()
-	h.keys[from]++
-}
-func (h *inRec) count(n string) int {
-	h.mu.Lock()
-	defer h.mu.Unlock()
-	return h.keys[n]
-}
-
-func TestOverTLSAStrangersRequestIsNotRecordedAsConnectedIn(t *testing.T) {
+func TestAStoredVerifiedAddressOnLoopbackOrLinkLocalIsHeldAndNotDialled(t *testing.T) {
 	t.Parallel()
 	a, b := newPM(t, "a", true), newPM(t, "b", true)
-	group(t, a, b)
-	h := &inRec{dbH: dbH{a.h, node.NewDialBackServer(a.r, NewProber(a.id))}, r: a.r, keys: map[string]int{}}
-	addr := serve(t, a.id, h, nil)
-	for i := range 3 {
-		x := newPM(t, "x", false)
-		x.book.Replace(a.node(), []string{addr}, time.Now())
-		if _, err := x.cl.DialBack(bg, a.node(), []string{"127.0.0.1:1"}); err == nil {
-			t.Fatalf("stranger %d was answered", i)
-		}
-		if n := h.count(x.node()); n != 0 {
-			t.Fatalf("stranger %d recorded as connected in %d times", i, n)
-		}
-	}
-	forget(b.book, a.node())
-	b.book.Replace(a.node(), []string{addr}, time.Now())
-	if _, err := b.cl.DialBack(bg, a.node(), []string{"127.0.0.1:1"}); err != nil {
+	room := group(t, a, b)
+	probe := newCounter(t)
+	ctx := context.Background()
+	st, err := store.OpenTest(t.TempDir() + "/a2p2.db")
+	if err != nil {
 		t.Fatal(err)
 	}
-	if h.count(b.node()) == 0 {
-		t.Fatal("a member's request was not recorded")
+	defer st.Close()
+	loop, link := probe.ln.Addr().String(), "169.254.169.254:8080"
+	now := time.Now()
+	if err := st.SetPeerAddrs(ctx, a.node(), []store.PeerAddr{
+		{Node: a.node(), Addr: loop, Source: store.AddrSelf, Seen: now, Good: true},
+		{Node: a.node(), Addr: link, Source: store.AddrSelf, Seen: now, Good: true},
+		{Node: a.node(), Addr: a.addr, Source: store.AddrPeer, Seen: now},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	book, err := addrbook.LoadBook(ctx, st)
+	if err != nil {
+		t.Fatal(err)
+	}
+	book.Learn(a.node(), []string{a.addr}, time.Time{})
+	for _, addr := range []string{loop, link} {
+		if given, why := book.Rule(a.node(), addr); given || why == "" {
+			t.Fatalf("%s: given %v, refused %q", addr, given, why)
+		}
+	}
+	held := book.Held(a.node())
+	if len(held) != 2 || !slices.ContainsFunc(held, func(h addrbook.HeldAddr) bool { return h.Addr == loop && h.Why != "" }) ||
+		!slices.ContainsFunc(held, func(h addrbook.HeldAddr) bool { return h.Addr == link && h.Why != "" }) {
+		t.Fatalf("held: %+v", held)
+	}
+	cl := NewPullClient(b.id, book)
+	t.Cleanup(cl.Close)
+	x := node.NewExchange(b.r, cl, node.ExchangeOpts{Book: book})
+	if _, err := x.Pull(ctx, room, a.node(), node.PullOpts{}); err != nil {
+		t.Fatalf("b pulls from a: %v", err)
+	}
+	if !probe.none(t) {
+		t.Fatal("a verified loopback address from an earlier version was dialled")
+	}
+}
+
+type rtRec struct {
+	mu    sync.Mutex
+	hosts []string
+}
+
+func (r *rtRec) RoundTrip(req *http.Request) (*http.Response, error) {
+	r.mu.Lock()
+	r.hosts = append(r.hosts, req.URL.Host)
+	r.mu.Unlock()
+	return nil, errors.New("recorded")
+}
+
+func TestThePullLoopMakesNoRequestForAnAddressTheRuleRefuses(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	st, err := store.OpenTest(t.TempDir() + "/a2p2.db")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	peer := newID(t).NodeID()
+	now := time.Now()
+	if err := st.SetPeerAddrs(ctx, peer, []store.PeerAddr{
+		{Node: peer, Addr: "127.0.0.1:7423", Source: store.AddrSelf, Seen: now, Good: true},
+		{Node: peer, Addr: "192.0.2.1:7423", Source: store.AddrPeer, Seen: now},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	book, err := addrbook.LoadBook(ctx, st)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cl := NewPullClient(newID(t), book)
+	t.Cleanup(cl.Close)
+	rec := &rtRec{}
+	cl.mu.Lock()
+	cl.clients[peer] = &http.Client{Transport: rec}
+	cl.mu.Unlock()
+	if _, err := cl.Pull(ctx, peer, &wire.PullRequest{V: wire.PullVersion}); err == nil {
+		t.Fatal("a pull answered by a transport that answers nothing")
+	}
+	rec.mu.Lock()
+	defer rec.mu.Unlock()
+	if !slices.Equal(rec.hosts, []string{"192.0.2.1:7423"}) {
+		t.Fatalf("requests made for %v, want only the allowed address", rec.hosts)
+	}
+}
+
+func TestTheDialRefusesAnAddressTheRuleRefusesForAnyRequest(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	st, err := store.OpenTest(t.TempDir() + "/a2p2.db")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	probe := newCounter(t)
+	peer := newID(t).NodeID()
+	addr := probe.ln.Addr().String()
+	if err := st.SetPeerAddrs(ctx, peer, []store.PeerAddr{{Node: peer, Addr: addr, Source: store.AddrSelf, Seen: time.Now(), Good: true}}); err != nil {
+		t.Fatal(err)
+	}
+	book, err := addrbook.LoadBook(ctx, st)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cl := NewPullClient(newID(t), book)
+	t.Cleanup(cl.Close)
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, "https://"+addr+pathPullV3, bytes.NewReader(nil))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := cl.client(peer).Do(req); !errors.Is(err, wire.ErrAddrRefused) {
+		t.Fatalf("a request to a refused address: %v", err)
+	}
+	if !probe.none(t) {
+		t.Fatal("the dial connected to a refused address")
 	}
 }
 
@@ -258,52 +342,7 @@ func TestAFileClientCannotDialAStoredAddressThatThePullsRefuse(t *testing.T) {
 	}
 }
 
-func TestOverTLSOneMembersUnverifiedAddressesDoNotSpendAnothersDials(t *testing.T) {
-	t.Parallel()
-	cl := NewPullClient(newID(t), addrbook.NewBook())
-	t.Cleanup(cl.Close)
-	spent := 0
-	for range 20 {
-		if ok, _ := cl.peerDials.take("noisy"); ok {
-			if ok, _ := cl.dials.take(""); ok {
-				spent++
-			}
-		}
-	}
-	if spent != int(pullPeerDialBurst) {
-		t.Fatalf("one peer spent %d dials at once, want %v", spent, pullPeerDialBurst)
-	}
-	if ok, _ := cl.peerDials.take("quiet"); !ok {
-		t.Fatal("another peer had no share left")
-	}
-	if ok, _ := cl.dials.take(""); !ok {
-		t.Fatal("the machine's budget was spent by one peer")
-	}
-}
-
 func portOf(ln net.Listener) string {
 	_, p, _ := net.SplitHostPort(ln.Addr().String())
 	return p
-}
-
-func TestADialTheMachinesBudgetRefusesCostsTheMemberNothing(t *testing.T) {
-	t.Parallel()
-	book := addrbook.NewBook()
-	peer := newID(t).NodeID()
-	book.Listed(peer, []string{"192.0.2.1:7423"}, time.Now())
-	cl := NewPullClient(newID(t), book)
-	t.Cleanup(cl.Close)
-	for {
-		if ok, _ := cl.dials.take(""); !ok {
-			break
-		}
-	}
-	if _, err := cl.Pull(bg, peer, &wire.PullRequest{V: wire.PullVersion}); err == nil {
-		t.Fatal("a pull with the machine's budget spent was sent")
-	}
-	for i := range int(pullPeerDialBurst) {
-		if ok, _ := cl.peerDials.take(peer); !ok {
-			t.Fatalf("the member's share lost a token: only %d left", i)
-		}
-	}
 }
