@@ -58,6 +58,9 @@ func (l countedListener) Accept() (net.Conn, error) {
 	if err != nil {
 		return nil, err
 	}
+	if d := delay(); d > 0 {
+		c = delayed(c, d)
+	}
 	return countedConn{c}, nil
 }
 

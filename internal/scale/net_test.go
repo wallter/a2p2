@@ -145,8 +145,10 @@ func TestArrival(t *testing.T) {
 		}
 		slices.Sort(took)
 		d := usageOf(ps).since(before)
-		fmt.Printf("| send to arrival, %s | %.0f | %.0f | CPU of all %.2f s a second |\n", what, ms(took[20]), ms(took[39]), d.cpu.Seconds()/time.Since(began).Seconds())
+		fmt.Printf("| send to arrival, %s | %.0f | %.0f | %.0f | %.0f | CPU of all %.2f s a second |\n", what,
+			ms(took[4]), ms(took[20]), ms(took[36]), ms(took[39]), d.cpu.Seconds()/time.Since(began).Seconds())
 	}
+	fmt.Printf("| with %v each way | 10 %% within ms | half | 90 %% | all | |\n|---|---|---|---|---|---|\n", delay())
 	measure("other rooms idle")
 	ctx, stop := context.WithCancel(context.Background())
 	var wg sync.WaitGroup
