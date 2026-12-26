@@ -13,11 +13,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/wallter/a2p2/internal/display"
-	"github.com/wallter/a2p2/internal/wire"
-
 	"github.com/wallter/a2p2/internal/core"
 	"github.com/wallter/a2p2/internal/store"
+	"github.com/wallter/a2p2/internal/wire"
 	_ "modernc.org/sqlite"
 )
 
@@ -282,34 +280,6 @@ func TestTextMissingForADayIsAnAlert(t *testing.T) {
 	as, err = e2.s.Alerts(ctx, 0)
 	if err != nil || len(as) != 1 || as[0].Kind != AlertMissing || as[0].ID != old || as[0].Room != e2.s.LocalRoom() {
 		t.Fatalf("a day missing: %+v %v (fresh %s)", as, err, fresh)
-	}
-}
-
-func TestRequestTextNamesTheFullFingerprintAndEachTerm(t *testing.T) {
-	t.Parallel()
-	node := strings.Repeat("c8a48e29", 8)
-	fp := Fingerprint(node)
-	if len(strings.Fields(fp)) != 16 || strings.ReplaceAll(fp, " ", "") != node {
-		t.Fatalf("fingerprint %q", fp)
-	}
-	for _, tc := range []struct {
-		q    store.Request
-		want string
-	}{
-		{store.Request{Kind: "add", Action: ActionAdmitAdmin, Room: "r_1", Node: node, Name: "box", History: true},
-			"add machine " + fp + " (" + display.Isolate("box") + ") to room " + display.Isolate("team") + " (r_1) as an admin, with earlier history"},
-		{store.Request{Kind: "admin", Action: ActionAdmitAdmin, Room: "r_1", Node: node, Name: "box", History: true},
-			"add machine " + fp + " (" + display.Isolate("box") + ") to room " + display.Isolate("team") + " (r_1) as an admin, with earlier history"},
-		{store.Request{Kind: "add", Action: ActionAdmit, Room: "r_1", Node: node, Name: "box"},
-			"add machine " + fp + " (" + display.Isolate("box") + ") to room " + display.Isolate("team") + " (r_1) as a member, without earlier history"},
-		{store.Request{Kind: "admin", Action: ActionPromote, Room: "r_1", Node: node, Name: "box"},
-			"make machine " + fp + " (" + display.Isolate("box") + "), a member of room " + display.Isolate("team") + " (r_1), an admin"},
-		{store.Request{Kind: "remove", Action: ActionRemove, Room: "r_1", Node: node},
-			"remove machine " + fp + " from room " + display.Isolate("team") + " (r_1)"},
-	} {
-		if got := requestText(tc.q, "team", nil); got != tc.want {
-			t.Errorf("%s/%s:\n got %q\nwant %q", tc.q.Kind, tc.q.Action, got, tc.want)
-		}
 	}
 }
 

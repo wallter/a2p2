@@ -129,10 +129,6 @@ func TestALeaveAndRejoinBetweenBuildAndReleaseReleasesNothingOfTheOldGeneration(
 	}
 }
 
-func junkNode(i int) string {
-	return derive([]byte(fmt.Sprintf("junk node %d", i))).NodeID()
-}
-
 func TestARestoredServerPagesTheLogFromAMemberThenServesANewPeer(t *testing.T) {
 	t.Parallel()
 	clock := lclock()

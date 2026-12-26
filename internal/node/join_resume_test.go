@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/wallter/a2p2/internal/core"
+	"github.com/wallter/a2p2/internal/store"
 	"github.com/wallter/a2p2/internal/wire"
 )
 
@@ -210,4 +211,40 @@ func TestJoinRestoredMachineThatKnowsNoCurrentMemberCatchesUp(t *testing.T) {
 		t.Fatal("a grant was signed for a machine that is still a member")
 	}
 	sameState(t, "restored b caught up", c.state(room), b.state(room))
+}
+
+func TestNewcomersAgentsStartAtTheAdmittersPositionsWithOrWithoutHistory(t *testing.T) {
+	t.Parallel()
+	for _, history := range []bool{false, true} {
+		t.Run(map[bool]string{false: "without", true: "with"}[history], func(t *testing.T) {
+			if history && !fromWithHistory {
+				t.Skip("internal/core refuses from together with history (PROTOCOL section 3, S7); " +
+					"until it accepts both, a grant with history carries no frontier and its agents start at 0")
+			}
+			clock := lclock()
+			a, e := newLNode(t, "a", clock), newLNode(t, "e", clock)
+			room := a.create("team")
+			a.register("alice")
+			m1 := a.send(room, "alice", "one")
+			a.send(room, "alice", "two")
+			a.change(room, Change{Kind: core.EntryAdd, Target: e.id, Name: "eee", History: history})
+			e.pin(room, a)
+			e.pull(room, a)
+			e.register("erin")
+			m3 := a.send(room, "alice", "three")
+			for _, r := range a.records(room) {
+				e.take(r)
+			}
+			if cs := cursors(t, e, "erin", room); len(cs) != 1 || cs[0].Pos != 2 || cs[0].Start != 2 {
+				t.Fatalf("cursor: %+v", cs)
+			}
+			if es := e.inbox(room, "erin"); len(es) != 1 || es[0].ID != m3 {
+				t.Fatalf("inbox: %+v", es)
+			}
+			want := map[bool]string{false: store.ReasonNotAdmitted, true: store.ReasonLive}[history]
+			if h, _ := e.held(room, m1); h.Reason != want {
+				t.Fatalf("earlier text: %+v", h)
+			}
+		})
+	}
 }

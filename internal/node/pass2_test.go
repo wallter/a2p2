@@ -139,17 +139,6 @@ func missingAlerts(t *testing.T, n *lnode) []string {
 	return ids
 }
 
-func recordOf(t *testing.T, n *lnode, room, id string) *core.VerifiedRecord {
-	t.Helper()
-	for _, r := range n.records(room) {
-		if r.ID() == id {
-			return r
-		}
-	}
-	t.Fatalf("no record %s", id)
-	return nil
-}
-
 func TestNoMissingAlertForTextWhoseReadabilityIsUndecided(t *testing.T) {
 	t.Parallel()
 	a, b, room := twoAdmins(t)

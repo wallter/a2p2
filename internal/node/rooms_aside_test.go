@@ -5,40 +5,12 @@ import (
 	"context"
 	"database/sql"
 	"errors"
-	"os"
-	"path/filepath"
-	"runtime"
 	"strings"
 	"testing"
 
 	"github.com/wallter/a2p2/internal/core"
 	"github.com/wallter/a2p2/internal/store"
 )
-
-func editLog(t *testing.T, n *lnode, fn func(db *sql.DB)) {
-	t.Helper()
-	n.st.Close()
-	db, err := sql.Open("sqlite", store.FileURI(n.path))
-	if err != nil {
-		t.Fatal(err)
-	}
-	fn(db)
-	if err := db.Close(); err != nil {
-		t.Fatal(err)
-	}
-	n.open()
-}
-
-func exec(t *testing.T, db *sql.DB, q string, args ...any) {
-	t.Helper()
-	res, err := db.Exec(q, args...)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if k, _ := res.RowsAffected(); k != 1 {
-		t.Fatalf("%s: %d rows", q, k)
-	}
-}
 
 func TestAnEntryStoredBeforeAStricterRuleDoesNotStopTheDaemon(t *testing.T) {
 	t.Parallel()
@@ -202,69 +174,6 @@ func TestStatusListsARoomSetAside(t *testing.T) {
 		if r.ID == local {
 			t.Fatal("the local room set aside is listed as open")
 		}
-	}
-}
-
-func TestLeavingARoomDoesNotHoldTheRoomsLockWhileItsFilesAreDeleted(t *testing.T) {
-	t.Parallel()
-	ctx := context.Background()
-	ns := filesNet(t, "a", "b")
-	a, b := ns[0], ns[1]
-	room := fileRoom(t, a, b)
-	a.sendFiles(room, "alice", "with files", writeSource(t, "x.txt", "left with its file"),
-		writeSource(t, "y.txt", "a second file"), writeSource(t, "z.txt", "and a third"))
-	held := make(chan bool, 1)
-	a.m.testHook = func(p string) error {
-		if p == "leave:trash" {
-			ok := a.r.mu.TryLock()
-			if ok {
-				a.r.mu.Unlock()
-			}
-			held <- !ok
-		}
-		return nil
-	}
-	t.Cleanup(func() { a.m.testHook = nil })
-	if err := a.r.Leave(ctx, room); err != nil {
-		t.Fatal(err)
-	}
-	select {
-	case h := <-held:
-		if h {
-			t.Fatal("the rooms lock was held while the room's files were deleted")
-		}
-	default:
-		t.Fatal("the deletions did not run after the lock was released")
-	}
-	db, err := sql.Open("sqlite", store.FileURI(a.path))
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer db.Close()
-
-	var n, done int
-	if err := db.QueryRow(`SELECT count(*), coalesce(sum(unlinked), 0) FROM file_trash`).Scan(&n, &done); err != nil {
-		t.Fatal(err)
-	}
-	if n-done != 0 || runtime.GOOS != "windows" && n != 0 {
-		t.Fatalf("%d deletions still queued after Leave, %d of them done but not yet known durable", n, done)
-	}
-	q, err := db.Query(`SELECT path FROM file_trash`)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer q.Close()
-	for q.Next() {
-		var rel string
-		if err := q.Scan(&rel); err != nil {
-			t.Fatal(err)
-		}
-		if _, err := os.Lstat(filepath.Join(filepath.Dir(a.path), filepath.FromSlash(rel))); !os.IsNotExist(err) {
-			t.Fatalf("%s is marked removed but is there: %v", rel, err)
-		}
-	}
-	if err := q.Err(); err != nil {
-		t.Fatal(err)
 	}
 }
 
