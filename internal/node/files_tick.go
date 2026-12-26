@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"io"
+	"slices"
 	"sort"
 	"time"
 
@@ -224,11 +225,9 @@ func (f *Files) tickRoom(ctx context.Context, room string) {
 			f.fetchList(ctx, room, fr, now)
 		}
 	}
-	for _, w := range wants {
-		if w.Lapsed.IsZero() && f.t != nil && f.t.CanDial(w.Author) {
-			_, _ = f.download(ctx, room, w.Msg, w.SHA384, []string{w.Author})
-		}
-	}
+	f.downloadBeside(room, slices.DeleteFunc(wants, func(w store.FileWant) bool {
+		return !w.Lapsed.IsZero() || f.t == nil || !f.t.CanDial(w.Author)
+	}))
 	if mode == store.FilesKeep {
 		f.keep(ctx, room, recs)
 	}
