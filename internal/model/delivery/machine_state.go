@@ -129,9 +129,55 @@ func (m *Machine) descends(a, b *Record) bool {
 	return b.Seq <= reach[b.Stream()]
 }
 
-func (m *Machine) ownHeads() []Link {
-	var cands []*Record
+func (m *Machine) ownHeads() []Link { return m.headsUpTo(m.st.contig) }
+
+// maxAheadHeads: with so many ends a new stream links them all.
+const maxAheadHeads = 8
+
+// startLinks is the ends a new stream continues, without the records dated so
+// far ahead that the others do not take them yet, and all that follows them.
+func (m *Machine) startLinks(now Time) (links []Link, parted bool) {
+	all := m.ownHeads()
+	if len(all) == 0 || len(all) >= maxAheadHeads || !m.ownAhead(now) {
+		return all, false
+	}
+	free := map[StreamID]int{}
 	for s, c := range m.st.contig {
+		if s.Author != m.ID {
+			continue
+		}
+		for free[s] < c && m.at(Pos{s, free[s] + 1}).rec.Created <= now+Day {
+			free[s]++
+		}
+	}
+	for again := true; again; {
+		again = false
+		for s, n := range free {
+			if n == 0 {
+				continue
+			}
+			for _, l := range m.at(Pos{s, 1}).rec.Links {
+				if l.At.Seq > free[l.At.Stream] {
+					free[s], again = 0, true
+				}
+			}
+		}
+	}
+	return m.headsUpTo(free), true
+}
+
+func (m *Machine) ownAhead(now Time) bool {
+	for _, h := range m.st.recs {
+		if h.rec.Author == m.ID && h.rec.Created > now+Day {
+			return true
+		}
+	}
+	return false
+}
+
+func (m *Machine) headsUpTo(upTo map[StreamID]int) []Link {
+	var cands []*Record
+	for s, c := range upTo {
 		if s.Author == m.ID && c > 0 {
 			cands = append(cands, m.at(Pos{s, c}).rec)
 		}

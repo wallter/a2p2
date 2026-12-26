@@ -269,6 +269,10 @@ Design work: summaries as changes; retire stream state after 30 days.
 - Text with every copy lost leaves readers waiting, told why, until expiry.
 - After a restore: re-shown or expired messages, and late ones if it wrote
   before catching up. A crash before confirming re-shows.
+- After a clock that was more than a day ahead is set right: what was written
+  meanwhile comes when its date does, marked late. The machine writes on in a new stream that
+  does not link it, then in one that does (`World.write`, `Machine.startLinks`). A
+  clock set back by mistake does the same, so an edit made then shows as late.
 - A member not yet told of a removal still serves the removed machine and
   relays its new records (marked) until it learns.
 

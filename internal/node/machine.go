@@ -210,10 +210,12 @@ type Machine struct {
 
 	mu sync.Mutex
 
-	out map[string]string
+	out    map[string]string
+	parted map[string]bool // the open stream leaves out own records dated far ahead
 
 	pruneDue atomic.Bool
 	clock    steadyClock
+	others   otherClocks
 
 	fronts func() map[string]readFront
 
@@ -292,7 +294,7 @@ func headsMissing(rd *store.Reader, room, author string, heads []string) (bool, 
 
 func NewMachine(st *store.Store, key *core.PrivateKey, o MachineOpts) *Machine {
 	m := &Machine{ID: key.NodeID(), st: st, key: key,
-		now: o.Now, rand: o.Rand, out: map[string]string{}}
+		now: o.Now, rand: o.Rand, out: map[string]string{}, parted: map[string]bool{}}
 	if m.now == nil {
 		start := time.Now()
 		m.now, o.Running = time.Now, func() time.Duration { return time.Since(start) }

@@ -341,7 +341,10 @@ there is no server.
 - **Clocks matter a little.** Where two machines' clocks differ, a message
   can expire on one earlier than on the other, by up to the difference. A
   clock that is wrong for a while only hides text; text is deleted once
-  the machine has run for a day with that clock.
+  the machine has run for a day with that clock. Messages dated more than a
+  day ahead reach nobody before their date less a day; what is written after
+  the clock is right arrives at once. A machine is told when its clock is not that
+  of the others, but nothing sets it.
 - **A full disk stops a machine.** It sends and takes nothing until there is
   room, says so, and goes on by itself. Nothing it held is lost.
 - **"Without earlier history" is drawn where the adding machine stood.** A

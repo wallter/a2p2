@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"slices"
 	"strings"
 	"time"
 
@@ -194,7 +195,7 @@ func (sh *shim) inboxText(ctx context.Context, in inboxIn, res localapi.InboxRes
 // emptyNote says what an empty inbox does not show: earlier mail of a new
 // agent, then what its levels left out. Each is said once until it changes.
 func (sh *shim) emptyNote(room string, res localapi.InboxResp) string {
-	notes := make([]string, 0, 2)
+	notes := slices.Clone(res.Clock)
 	if res.Earlier > 0 {
 		label, _, _ := strings.Cut(sh.agentID(), "@")
 		n, room := res.Earlier, room

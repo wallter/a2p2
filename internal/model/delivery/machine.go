@@ -246,8 +246,10 @@ type Machine struct {
 	headFile *Pos
 
 	epoch uint64
-	seq   int
-	last  *Record
+	// parted: the open stream leaves out own records dated far ahead.
+	parted bool
+	seq    int
+	last   *Record
 
 	NoInbound bool
 

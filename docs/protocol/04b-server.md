@@ -16,6 +16,10 @@
 | 10 | on release, repeat step 5; if anything was written since step 8, or text chosen for the page has passed its retention time, repeat step 8; the answer of a held request is always worked out again [RM2] | 403 `not_member` |
 | 11 | if the request has `push`, the answer is not `same` and has no log entries: answer with a push instead. The server remembers, in memory, what it held when it last knew that a peer needs nothing, and with which `sum` of the peer. If it has forgotten that, the request has another `sum`, or nothing readable is new since then, the answer of step 10 goes out | |
 
+Both sides send the HTTP header `Date`; versions before v0.25.0 send it only
+in answers. It is used only to tell a person that a clock is wrong (DESIGN 8), and never decides
+anything about a record.
+
 Requester on 200: discard if the room's local generation changed since the
 request; otherwise in one transaction apply `log.entries`, then `page`
 (section 2), then store what the response shows the server holds. As at

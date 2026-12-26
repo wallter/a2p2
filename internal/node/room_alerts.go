@@ -25,6 +25,8 @@ const (
 	AlertPermission = "permission"
 
 	AlertStorage = "storage"
+
+	AlertClock = "clock"
 )
 
 const MissingAlertAfter = 24 * time.Hour
@@ -127,7 +129,10 @@ func (r *Rooms) alertsForRooms(ctx context.Context, report roomReport) ([]Alert,
 			Text: "the text of record " + m.ID + " has not arrived here in the day since it was written; " +
 				"no machine this one reached could hand it over"})
 	}
-	return out, nil
+	if own := r.OwnClockText(); own != "" {
+		out = append(out, Alert{Kind: AlertClock, ID: "clock", Text: own})
+	}
+	return append(out, r.aheadAlerts()...), nil
 }
 
 const RecordForkAlertFor = 24 * time.Hour

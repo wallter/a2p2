@@ -186,6 +186,9 @@ func printUnread(w io.Writer, res localapi.InboxResp, as, room string) {
 	if len(res.Waiting) > 0 {
 		fmt.Fprintf(w, "(%d stream(s) still being fetched from other machines)\n", len(res.Waiting))
 	}
+	for _, l := range res.Clock {
+		fmt.Fprintln(w, "("+l+")")
+	}
 }
 
 // moreUnread counts what a page left out.

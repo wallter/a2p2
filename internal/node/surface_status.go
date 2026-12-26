@@ -52,6 +52,7 @@ type StatusView struct {
 	Decided Network
 	Fault   string
 	Storage *store.Fault
+	Clock   []string // ClockTexts
 
 	Writers map[string][]WriterView
 
@@ -333,7 +334,7 @@ func (s *Surface) statusForRooms(ctx context.Context, report roomReport, mode st
 	}
 	out.Allowances, out.RecordForks = allowances, forks
 	out.Fault, out.Levels, out.Reach = s.fault(), levels, s.ReachNow()
-	out.Storage = s.m.st.TryWrite(ctx, false)
+	out.Storage, out.Clock = s.m.st.TryWrite(ctx, false), s.r.ClockTexts()
 	out.Files, out.RoomFiles = files, roomFiles
 	return out, nil
 }

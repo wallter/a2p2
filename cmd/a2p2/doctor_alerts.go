@@ -124,7 +124,7 @@ func alertCheck(a localapi.Alert, room string, full bool) harness.Check {
 		}
 	case node.AlertPermission:
 		ch.Fix = "mark it as read with a2p2 allow dismiss " + a.ID
-	case node.AlertRemoved:
+	case node.AlertRemoved, node.AlertFork, node.AlertClock: // the daemon has escaped the names in it
 	default:
 		text = display.EscapeDisplay(a.Text)
 	}

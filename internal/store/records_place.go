@@ -68,7 +68,7 @@ func place(tx *sql.Tx, r *core.VerifiedRecord, o PutOpts) (Outcome, error) {
 	case err != nil:
 		return "", err
 	}
-	if f.Created.After(o.Now.Add(futureSlack)) {
+	if f.Created.After(o.Now.Add(FutureSlack)) {
 		return OutcomeFuture, nil
 	}
 	if h, ok, err := rd.Record(f.Room, r.ID()); err != nil {

@@ -102,6 +102,10 @@ func (r *Rooms) placeEach(tx *store.Tx, rl *roomLog, st members.State, look func
 			p.tooManyHeads = true
 			*refused++
 			p.blocked[k] = true
+		case store.OutcomeFuture:
+			r.m.waitsForDate(rl.id, a, k.epoch, rec.Fields().Created)
+			*refused++
+			p.blocked[k] = true
 		default:
 			*refused++
 			p.blocked[k] = true

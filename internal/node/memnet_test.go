@@ -83,6 +83,11 @@ func (l memLink) Pull(ctx context.Context, peer string, req *wire.PullRequest) (
 	n.heard = append(n.heard, &q)
 	n.offerText = append(n.offerText, withText(q.Offer)...)
 	n.mu.Unlock()
+	n.mu.Lock()
+	if from := n.nodes[l.from]; from != nil {
+		q.Date = from.r.m.now()
+	}
+	n.mu.Unlock()
 	resp, err := x.Serve(ctx, l.from, &q)
 	if err != nil {
 		var pe *wire.PullError
@@ -106,6 +111,7 @@ func (l memLink) Pull(ctx context.Context, peer string, req *wire.PullRequest) (
 		return nil, err
 	}
 	out := *op
+	out.Date = x.r.m.now()
 	if lose != nil && lose(l.from, peer, &q, &out) {
 		return nil, errLost
 	}

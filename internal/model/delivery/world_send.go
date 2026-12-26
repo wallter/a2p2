@@ -6,11 +6,14 @@ import (
 
 func (w *World) write(m *Machine, r *Record, body string) *Record {
 	var links []Link
+	if now := m.clock(w.Now); m.epoch != 0 && (m.last.Created > now+Day || m.parted && !m.ownAhead(now)) {
+		m.epoch = 0 // its clock was ahead: what followed would wait with it, or can be linked now
+	}
 	if m.epoch == 0 {
 
 		w.nextEpoch++
 		m.epoch, m.seq, m.last = (w.nextEpoch*2654435761)%4294967291, 0, nil
-		links = m.ownHeads()
+		links, m.parted = m.startLinks(m.clock(w.Now))
 		cont := w.continueStreams && len(links) > 0
 		if w.persistHeads && len(links) == 1 && m.headFile != nil {
 			cont = *m.headFile == links[0].At

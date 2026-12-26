@@ -18,6 +18,16 @@ are `message`, `handled`, `withdraw` and `replace` (delivery FINDINGS,
 - After a restart, the first write in each room starts a stream linking
   every head of the author’s history held here [R2]. The delivery model
   has no link limit. The writer enforces the limits below.
+- **A clock that was ahead (D239).** Members do not take a record dated more
+  than 24 hours ahead of their clock, nor what follows it. So when a machine writes and
+  its stream's last record is that far ahead of its own clock, it
+  begins a new stream, as after a restore. The links of a new stream leave
+  out such records and all that follows them. What is written from then on
+  arrives at once; the records left out arrive when their date comes, marked
+  late, and the next write then begins a stream that links them. With
+  8 heads (`maxAheadHeads`) a new stream links every head all the same, so that a clock
+  that is wrong at every start stays under the bound of 16
+  (`TestMessagesWrittenAfterAClockAheadWasSetRightArrive`).
 - The writer sets a replacement's version to one above the winning version
   it knows (the model's `World.amend`). Only an agent shown the text can
   report handling [R7]. Receivers do not check these writer rules. They
@@ -32,8 +42,9 @@ are `message`, `handled`, `withdraw` and `replace` (delivery FINDINGS,
   (or the parent's id). One that fails has no effect; a reply that fails is
   shown without its parent. Records of other rooms are never targets.
 - Text expires 30 days after `created` by the holder's clock, recorded and
-  never undone [R6]. **Not modelled:** a record dated more than 24 hours
-  ahead of the receiver's clock is not accepted yet; its stream waits.
+  never undone [R6]. A record dated more than 24 hours
+  ahead of the receiver's clock is not accepted yet; its stream waits
+  (the model's `World.FutureSlack`).
 
 **Who may author [RM1].** A machine stores a record if its author is or was
 a member in its view, and only from a peer that is a member now. A record by

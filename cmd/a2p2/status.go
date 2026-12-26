@@ -109,6 +109,9 @@ func status(c *cmd, all bool) error {
 		if f := st.Storage; f != nil {
 			fmt.Fprintf(out, "WARNING  %s, since %s. %s\n", display.EscapeDisplay(f.Text), clock(f.Since), f.Fix)
 		}
+		for _, l := range st.Clock {
+			fmt.Fprintln(out, "WARNING  "+l)
+		}
 		printNetwork(out, st)
 		if st.Waiting > 0 {
 			fmt.Fprintf(out, "requests %d pending. Run a2p2 confirm to review.\n", st.Waiting)

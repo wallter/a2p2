@@ -92,6 +92,7 @@ func (x *Exchange) round(ctx context.Context, room, peer string, gen int64, o Pu
 		if err := checkResponse(resp, p.req, x.maxResponseBytes); err != nil {
 			return p, nil, err
 		}
+		x.r.m.hearClock(peer, resp.Date)
 		if x.book != nil {
 			x.book.SameVersion(peer)
 		}

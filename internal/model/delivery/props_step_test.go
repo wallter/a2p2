@@ -115,6 +115,9 @@ func (h *harness) step(o op) {
 	case opSkew:
 		i := h.skewAt[a] % len(skewSteps)
 		h.skewAt[a]++
+		if w.Machine(a).Skew-skewSteps[i] > Day {
+			h.restored[a] = true // it begins a new stream, as after a restore
+		}
 		w.SetSkew(a, skewSteps[i])
 	case opBackup:
 		h.backup(a)

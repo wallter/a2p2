@@ -77,6 +77,7 @@ func (x *Exchange) Serve(ctx context.Context, peer string, q *wire.PullRequest) 
 	if err != nil {
 		return nil, err
 	}
+	x.r.m.hearClock(peer, q.Date)
 	if x.book != nil {
 		x.book.SameVersion(peer)
 	}

@@ -28,7 +28,8 @@ const Retention = 30 * 24 * time.Hour
 
 func TextExpired(created, now time.Time) bool { return !now.Before(created.Add(Retention)) }
 
-const futureSlack = 24 * time.Hour
+// FutureSlack is how far ahead of its own clock a machine takes a record.
+const FutureSlack = 24 * time.Hour
 
 const MaxForksPerPosition = 3
 
