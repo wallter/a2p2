@@ -33,8 +33,9 @@ const (
 )
 
 type Opts struct {
-	Surface *node.Surface
-	Remote  *remote.Door
+	Self   string // the full id of this computer
+	Grants *node.GrantBook
+	Remote *remote.Door
 	// Listen opens the loopback listener with its cap of connections.
 	Listen func(addr string) (net.Listener, error)
 	// Wrap is put around the handler; nil: nothing is.
@@ -79,7 +80,7 @@ func (d *Door) Status(ctx context.Context) (st localapi.DoorResp, err error) {
 	d.seenMu.Lock()
 	st.Refused, st.RefusedAt = d.why, localapi.Time(d.whyAt)
 	d.seenMu.Unlock()
-	st.Devices, err = d.o.Surface.Devices(ctx)
+	st.Devices, err = d.o.Grants.Devices(ctx)
 	return st, err
 }
 
@@ -88,7 +89,7 @@ func address(port int) string { return net.JoinHostPort("127.0.0.1", strconv.Ito
 // Open opens the door if the person left it on. It comes before Run and before
 // anybody can ask for the status.
 func (d *Door) Open() {
-	set, err := d.o.Surface.LoadDoor(d.ctx)
+	set, err := d.o.Grants.LoadDoor(d.ctx)
 	if err != nil {
 		slog.Error("door: reading the setting", "err", err)
 		return
@@ -141,14 +142,14 @@ func (d *Door) Set(ctx context.Context, set node.Door) error {
 		}
 		set.Port = portOf(ln)
 	}
-	if err := d.o.Surface.SaveDoor(ctx, set); err != nil {
+	if err := d.o.Grants.SaveDoor(ctx, set); err != nil {
 		if ln != nil {
 			ln.Close()
 		}
 		return err
 	}
 	d.set, d.fault = set, ""
-	d.o.Surface.ForgetWaitingDevices()
+	d.o.Grants.ForgetWaitingDevices()
 	h := d.handler(set)
 	d.behind.Store(&h)
 	if ln != nil {

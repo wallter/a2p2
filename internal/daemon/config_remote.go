@@ -54,7 +54,7 @@ func (r *run) useRemoteEntries(ctx context.Context, s *node.Surface) error {
 	if err != nil {
 		return err
 	}
-	err = s.UseConfigGrants(ctx, entries)
+	err = s.Grants().UseConfig(ctx, entries)
 	if _, ok := node.AsUserError(err); ok {
 		return fmt.Errorf(`config.json: "remote": %w`, err)
 	}

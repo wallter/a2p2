@@ -102,7 +102,7 @@ func newEnv(t *testing.T) *env {
 		return remote.Done{Result: "too late"}, nil
 	}
 	others := remote.NewComputers(t.Context(), m.ID, e.far, func() []remote.Known { return []remote.Known{{ID: e.far.id, Name: "studio"}} })
-	e.d = New(t.Context(), Opts{Surface: e.s, Remote: remote.NewDoor(host, remote.Known{ID: m.ID, Name: "box"}, others),
+	e.d = New(t.Context(), Opts{Self: m.ID, Grants: e.s.Grants(), Remote: remote.NewDoor(host, remote.Known{ID: m.ID, Name: "box"}, others),
 		Listen: func(addr string) (net.Listener, error) { return net.Listen("tcp", addr) }})
 	set, err := node.CheckDoor(origin, owner)
 	if err != nil {
@@ -175,11 +175,11 @@ func (p *phone) ask(fresh bool) signinReply {
 // allow is what a2p2 allow device does.
 func (e *env) allow(code string, may ...string) (node.GrantView, string, error) {
 	ask := node.GrantAsk{Code: code, May: may}
-	until, text, err := e.s.OfferGrant(e.t.Context(), ask)
+	until, text, err := e.s.Grants().Offer(e.t.Context(), ask)
 	if err != nil {
 		return node.GrantView{}, "", err
 	}
-	g, err := e.s.GiveGrant(e.t.Context(), ask, until, text)
+	g, err := e.s.Grants().Give(e.t.Context(), ask, until, text)
 	return g, text, err
 }
 

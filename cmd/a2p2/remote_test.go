@@ -40,7 +40,7 @@ func TestAllowRemoteIsForThePersonAtATerminal(t *testing.T) {
 	if _, _, err := d.run(t, true, "yes\n", "allow", args...); err == nil || !strings.Contains(err.Error(), "belongs to an agent") {
 		t.Errorf("in an agent's shell: %v", err)
 	}
-	if gs, err := d.s.Grants(context.Background()); err != nil || len(gs) != 0 {
+	if gs, err := d.s.Grants().List(context.Background()); err != nil || len(gs) != 0 {
 		t.Fatalf("given all the same: %+v %v", gs, err)
 	}
 }

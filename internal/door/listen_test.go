@@ -44,7 +44,7 @@ func TestTheDoorIsOffUntilSetAndRemembersItsPort(t *testing.T) {
 	if c, err := get(); c != 200 || err != nil {
 		t.Fatalf("open: %d %v", c, err)
 	}
-	if kept, err := e.s.LoadDoor(t.Context()); err != nil || kept.Origin != origin || kept.Owner != owner || !strings.HasSuffix(st.Listen, ":"+strconv.Itoa(kept.Port)) {
+	if kept, err := e.s.Grants().LoadDoor(t.Context()); err != nil || kept.Origin != origin || kept.Owner != owner || !strings.HasSuffix(st.Listen, ":"+strconv.Itoa(kept.Port)) {
 		t.Errorf("remembered %+v %v, open at %s", kept, err, st.Listen)
 	}
 	set.Port = node.DefaultDoorPort
@@ -61,7 +61,7 @@ func TestTheDoorIsOffUntilSetAndRemembersItsPort(t *testing.T) {
 	if _, _, err := e.allow(code, "see"); err == nil {
 		t.Error("a code counts after the door was closed")
 	}
-	if kept, err := e.s.LoadDoor(t.Context()); err != nil || kept.On {
+	if kept, err := e.s.Grants().LoadDoor(t.Context()); err != nil || kept.On {
 		t.Errorf("off is not remembered: %+v %v", kept, err)
 	}
 }
@@ -76,7 +76,7 @@ func TestADoorLeftOnSaysAtOnceThatItsPortIsTaken(t *testing.T) {
 	defer busy.Close()
 	set, _ := node.CheckDoor(origin, owner)
 	set.Port = busy.Addr().(*net.TCPAddr).Port
-	if err := e.s.SaveDoor(t.Context(), set); err != nil {
+	if err := e.s.Grants().SaveDoor(t.Context(), set); err != nil {
 		t.Fatal(err)
 	}
 	e.d.Open()

@@ -63,7 +63,7 @@ func (d *Door) signin(w http.ResponseWriter, r *http.Request) {
 	}
 	who := secretOf(r)
 	if who != "" {
-		switch _, ok, err := d.o.Surface.Device(r.Context(), who); {
+		switch _, ok, err := d.o.Grants.Device(r.Context(), who); {
 		case err != nil:
 			web.WriteErr(w, r, err)
 			return
@@ -79,7 +79,7 @@ func (d *Door) signin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	secret := web.Random(secretBytes)
-	if who = web.HashOf(secret); !d.o.Surface.AskDevice(who, deviceName(r)) {
+	if who = web.HashOf(secret); !d.o.Grants.AskDevice(who, deviceName(r)) {
 		web.WriteJSON(w, 200, signinReply{State: stateFull})
 		return
 	}
@@ -88,7 +88,7 @@ func (d *Door) signin(w http.ResponseWriter, r *http.Request) {
 }
 
 func (d *Door) waits(w http.ResponseWriter, who string) bool {
-	code, until, ok := d.o.Surface.WaitingDevice(who)
+	code, until, ok := d.o.Grants.WaitingDevice(who)
 	if ok {
 		web.WriteJSON(w, 200, signinReply{State: stateWaiting, Code: code, Seconds: int(time.Until(until) / time.Second)})
 	}
@@ -102,7 +102,7 @@ func (d *Door) session(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	who := secretOf(r)
-	dev, ok, err := d.o.Surface.Device(r.Context(), who)
+	dev, ok, err := d.o.Grants.Device(r.Context(), who)
 	switch {
 	case err != nil:
 		web.WriteErr(w, r, err)
@@ -127,7 +127,7 @@ func (d *Door) signout(w http.ResponseWriter, r *http.Request) {
 		signedOut(w)
 		return
 	}
-	if err := d.o.Surface.SignOutDevice(r.Context(), id); err != nil {
+	if err := d.o.Grants.SignOutDevice(r.Context(), id); err != nil {
 		web.WriteErr(w, r, err)
 		return
 	}

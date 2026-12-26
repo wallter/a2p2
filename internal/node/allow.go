@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/wallter/a2p2/internal/display"
 	"github.com/wallter/a2p2/internal/store"
 )
 
@@ -146,7 +147,7 @@ func (s *Surface) GiveAllow(ctx context.Context, ask AllowAsk, expires time.Time
 		return AllowanceView{}, err
 	}
 	slog.Warn("setup permission given (a2p2 allow setup)", "id", a.ID, "kind", a.Kind, "room", a.Room,
-		"machines", a.Machines, "places", a.Places, "until", dateText(a.Expires))
+		"machines", a.Machines, "places", a.Places, "until", display.DateTime(a.Expires))
 	return s.allowanceView(ctx, a)
 }
 

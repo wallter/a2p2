@@ -13,10 +13,6 @@ import (
 	"github.com/wallter/a2p2/internal/store"
 )
 
-// dateText is a moment in the time of this computer, as a person reads it. It
-// names the zone: the reader may be at another computer.
-func dateText(t time.Time) string { return t.Local().Format("2 January 2006, 15:04 MST") }
-
 const (
 	grantDirects = "What it writes can direct your agents, also those that ask for no permission before they act."
 	grantOnward  = "Through this computer it also reaches each computer that allows this one, now or later, as far as both allow it (a2p2 remote lists them)."
@@ -39,27 +35,27 @@ func grantAllows(may string) string {
 	return does[0]
 }
 
-func (s *Surface) grantOffer(g store.Grant) string {
-	var b strings.Builder
+func (b *GrantBook) grantOffer(g store.Grant) string {
+	var text strings.Builder
 	if g.Kind == store.GrantDevice {
-		fmt.Fprintf(&b, "This device can %s until %s:\n  %s\n%s\nIt ends earlier after 30 days without use.\n",
-			grantAllows(g.May), dateText(g.Until), deviceName(g.Name), grantOnward)
+		fmt.Fprintf(&text, "This device can %s until %s:\n  %s\n%s\nIt ends earlier after 30 days without use.\n",
+			grantAllows(g.May), display.DateTime(g.Until), deviceName(g.Name), grantOnward)
 	} else {
-		fmt.Fprintf(&b, "Computer %s can %s until %s.\n  its full id: %s\n", s.computerName(g.Who), grantAllows(g.May), dateText(g.Until), g.Who)
+		fmt.Fprintf(&text, "Computer %s can %s until %s.\n  its full id: %s\n", b.computerName(g.Who), grantAllows(g.May), display.DateTime(g.Until), g.Who)
 	}
 	if slices.Contains(remote.SplitRights(g.May), remote.Write) {
-		b.WriteString(grantDirects + "\n")
+		text.WriteString(grantDirects + "\n")
 	}
 	if slices.Contains(remote.SplitRights(g.May), remote.Approve) {
-		b.WriteString(grantAnswers + "\n")
+		text.WriteString(grantAnswers + "\n")
 	}
-	b.WriteString(grantNever)
+	text.WriteString(grantNever)
 	if g.Kind == store.GrantDevice {
-		b.WriteString(" Say yes only if it is yours and shows this code now.")
+		text.WriteString(" Say yes only if it is yours and shows this code now.")
 	} else {
-		b.WriteString(" It replaces an earlier permission for that computer.")
+		text.WriteString(" It replaces an earlier permission for that computer.")
 	}
-	return b.String()
+	return text.String()
 }
 
 func deviceName(name string) string { return display.Isolate(display.EscapeDisplay(name)) }
@@ -74,23 +70,12 @@ func grantWho(g store.Grant) string {
 
 // computerName is the name that a computer gave itself, for people, with the
 // start of its id.
-func (s *Surface) computerName(id string) string {
-	name := s.r.nameOf(id)
+func (b *GrantBook) computerName(id string) string {
+	name := b.o.NameOf(id)
 	if name == "" {
 		return core.ShortNode(id)
 	}
 	return display.Isolate(display.EscapeDisplay(name)) + " (" + core.ShortNode(id) + ")"
-}
-
-func (r *Rooms) nameOf(node string) string {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	for _, id := range sortedIDs(r.rooms) {
-		if name := r.rooms[id].cache[node].Name; name != "" {
-			return name
-		}
-	}
-	return ""
 }
 
 // GrantView is a grant with its record in words, names escaped.
@@ -100,19 +85,19 @@ type GrantView struct {
 	Lines []string
 }
 
-func (s *Surface) grantView(g store.Grant) GrantView {
+func (b *GrantBook) grantView(g store.Grant) GrantView {
 	v := GrantView{Grant: g}
 	add := func(format string, x ...any) { v.Lines = append(v.Lines, fmt.Sprintf(format, x...)) }
 	device := g.Kind == store.GrantDevice
-	who := "computer " + s.computerName(g.Who)
+	who := "computer " + b.computerName(g.Who)
 	if device {
 		who = "device " + deviceName(g.Name)
 	}
 	what := who + " can " + grantAllows(g.May)
 	if g.Open() {
-		v.Title = what + " until " + dateText(g.Until)
+		v.Title = what + " until " + display.DateTime(g.Until)
 	} else {
-		v.Title = "ended " + dateText(g.Ended) + ", because " + g.Why + ": " + what
+		v.Title = "ended " + display.DateTime(g.Ended) + ", because " + g.Why + ": " + what
 	}
 	if !device {
 		add("its full id: %s", g.Who)
@@ -121,7 +106,7 @@ func (s *Surface) grantView(g store.Grant) GrantView {
 	if g.Origin == store.GrantByConfig {
 		how = "by config.json"
 	}
-	add("given %s %s, until %s", how, dateText(g.Created), dateText(g.Until))
+	add("given %s %s, until %s", how, display.DateTime(g.Created), display.DateTime(g.Until))
 	if g.Open() && slices.Contains(remote.SplitRights(g.May), remote.Write) {
 		add("%s", grantDirects)
 	}
@@ -131,7 +116,7 @@ func (s *Surface) grantView(g store.Grant) GrantView {
 	if g.Open() && device {
 		add("%s", grantOnward)
 	}
-	if g.Open() && !device && !s.r.SharesRoom(g.Who) {
+	if g.Open() && !device && !b.o.Shares(g.Who) {
 		add("not in effect: it shares no room with this computer")
 	}
 	if g.Used.IsZero() {
@@ -140,16 +125,6 @@ func (s *Surface) grantView(g store.Grant) GrantView {
 		add("last used on %s (a2p2 remote log)", g.Used.Local().Format("2 January 2006"))
 	}
 	return v
-}
-
-func grantAlerts(gs []GrantView) []Alert {
-	var out []Alert
-	for _, g := range gs {
-		if g.Shown() {
-			out = append(out, Alert{Kind: AlertPermission, ID: g.ID, Since: g.Created, Text: g.Title + "; " + strings.Join(g.Lines, "; ")})
-		}
-	}
-	return out
 }
 
 // RemoteLine is a line of the log of Remote Control. Computer and About are
@@ -163,25 +138,25 @@ type RemoteLine struct {
 	Result   string
 }
 
-// RemoteLog lists what other computers and devices did here, the newest first.
-func (s *Surface) RemoteLog(ctx context.Context) ([]RemoteLine, error) {
-	ls, err := s.m.st.RemoteLog(ctx)
+// Log lists what other computers and devices did here, the newest first.
+func (b *GrantBook) Log(ctx context.Context) ([]RemoteLine, error) {
+	ls, err := b.o.Store.RemoteLog(ctx)
 	if err != nil {
 		return nil, err
 	}
-	labels, err := s.roomLabels(ctx)
+	labels, err := b.o.Rooms(ctx)
 	if err != nil {
 		return nil, err
 	}
-	names, err := s.deviceNames(ctx)
+	names, err := b.deviceNames(ctx)
 	if err != nil {
 		return nil, err
 	}
-	names[s.m.ID] = "this computer"
+	names[b.o.Self] = "this computer"
 	out := make([]RemoteLine, 0, len(ls))
 	for _, l := range ls {
 		if names[l.Who] == "" {
-			names[l.Who] = s.computerName(l.Who)
+			names[l.Who] = b.computerName(l.Who)
 		}
 		about := display.EscapeDisplay(l.About)
 		if label := labels[l.About]; label != "" {

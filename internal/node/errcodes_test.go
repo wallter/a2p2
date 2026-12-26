@@ -8,6 +8,15 @@ import (
 	"github.com/wallter/a2p2/internal/wire"
 )
 
+func TestARefusalOfAPermissionIsToldInItsOwnWords(t *testing.T) {
+	t.Parallel()
+	for code, want := range map[string]string{"": ErrorInvalid, GrantNotAllowed: ErrorNotAllowed, GrantNotFound: ErrorNotFound} {
+		if ue, ok := AsUserError(fmt.Errorf("allow: %w", &GrantRefusal{Code: code, Msg: "why"})); !ok || ue.CodeOf() != want || ue.Msg != "why" {
+			t.Errorf("%q: %+v %v, want the code %s", code, ue, ok, want)
+		}
+	}
+}
+
 func TestARefusedAddressIsToldToAPersonAsNotAllowed(t *testing.T) {
 	t.Parallel()
 	ue, ok := AsUserError(fmt.Errorf("pull: %w", wire.ErrAddrRefused))

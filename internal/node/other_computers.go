@@ -2,6 +2,7 @@ package node
 
 import (
 	"context"
+	"strings"
 	"time"
 
 	"github.com/wallter/a2p2/internal/remote"
@@ -25,6 +26,30 @@ func (s *Surface) OtherComputers() []remote.Known {
 	var out []remote.Known
 	for _, id := range s.r.OtherMembers() {
 		out = append(out, remote.Known{ID: id, Name: s.r.nameOf(id)})
+	}
+	return out
+}
+
+func (r *Rooms) nameOf(node string) string {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for _, id := range sortedIDs(r.rooms) {
+		if name := r.rooms[id].cache[node].Name; name != "" {
+			return name
+		}
+	}
+	return ""
+}
+
+// Grants are the permissions of Remote Control on this computer.
+func (s *Surface) Grants() *GrantBook { return s.grants }
+
+func grantAlerts(gs []GrantView) []Alert {
+	var out []Alert
+	for _, g := range gs {
+		if g.Shown() {
+			out = append(out, Alert{Kind: AlertPermission, ID: g.ID, Since: g.Created, Text: g.Title + "; " + strings.Join(g.Lines, "; ")})
+		}
 	}
 	return out
 }

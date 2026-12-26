@@ -44,14 +44,14 @@ func (d *Door) handler(set node.Door) http.Handler {
 func (d *Door) page(index http.HandlerFunc) http.HandlerFunc {
 	signin := web.Page(assets, "door.html")
 	return func(w http.ResponseWriter, r *http.Request) {
-		_, ok, err := d.o.Surface.Device(r.Context(), secretOf(r))
+		_, ok, err := d.o.Grants.Device(r.Context(), secretOf(r))
 		switch {
 		case err != nil:
 			web.WriteErr(w, r, err)
 		case !ok:
 			signin(w, r)
 		case r.URL.Query().Get("computer") == "":
-			http.Redirect(w, r, "/?computer="+url.QueryEscape(d.o.Surface.MachineID()), http.StatusSeeOther)
+			http.Redirect(w, r, "/?computer="+url.QueryEscape(d.o.Self), http.StatusSeeOther)
 		default:
 			index(w, r)
 		}
@@ -61,7 +61,7 @@ func (d *Door) page(index http.HandlerFunc) http.HandlerFunc {
 // check answers the page's question whether the same daemon still answers.
 func (d *Door) check(r *http.Request, _ node.Device) (any, error) {
 	if r.URL.Query().Get("check") != "1" {
-		return nil, &node.UserError{Msg: "the page of the door asks for the operations of a computer"}
+		return nil, &node.GrantRefusal{Msg: "the page of the door asks for the operations of a computer"}
 	}
 	return map[string]string{"run": d.run}, nil
 }
@@ -101,7 +101,7 @@ func (d *Door) signedIn(fn func(*http.Request, node.Device) (any, error)) http.H
 			return
 		}
 		defer done()
-		dev, ok, err := d.o.Surface.Device(ctx, who)
+		dev, ok, err := d.o.Grants.Device(ctx, who)
 		if err != nil {
 			web.WriteErr(w, r, err)
 			return
@@ -174,7 +174,7 @@ func (d *Door) GrantsChanged() {
 	}
 	go func() {
 		for _, id := range devices {
-			if may, err := d.o.Surface.RemoteRights(d.ctx, id); err != nil || len(may) > 0 {
+			if may, err := d.o.Grants.Rights(d.ctx, id); err != nil || len(may) > 0 {
 				continue
 			}
 			d.live.mu.Lock()

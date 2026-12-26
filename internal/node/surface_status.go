@@ -10,7 +10,6 @@ import (
 
 	"github.com/wallter/a2p2/internal/addrbook"
 	"github.com/wallter/a2p2/internal/display"
-
 	"github.com/wallter/a2p2/internal/store"
 )
 
@@ -377,7 +376,7 @@ func (s *Surface) statusForRooms(ctx context.Context, report roomReport, mode st
 			return StatusView{}, err
 		}
 	}
-	if out.Grants, err = s.shownGrants(ctx); err != nil {
+	if out.Grants, err = s.grants.Shown(ctx); err != nil {
 		return StatusView{}, err
 	}
 	out.Allowances, out.RecordForks = allowances, forks
@@ -524,7 +523,7 @@ func (s *Surface) Alerts(ctx context.Context, wait time.Duration) ([]Alert, erro
 		if err != nil {
 			return nil, err
 		}
-		gs, err := s.shownGrants(ctx)
+		gs, err := s.grants.Shown(ctx)
 		if err != nil {
 			return nil, err
 		}

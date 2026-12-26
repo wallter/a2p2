@@ -82,7 +82,7 @@ func AnswerPromptHere(ctx context.Context, s *node.Surface, b *prompts.Board, r 
 	}
 	l := remote.Line{Computer: s.MachineID(), Op: "answer", About: done.About, Result: done.Became}
 	if l.Did() {
-		if err := s.NoteRemote(context.WithoutCancel(ctx), l); err != nil {
+		if err := s.Grants().Note(context.WithoutCancel(ctx), l); err != nil {
 			slog.Error("remote control: writing the log", "op", l.Op, "err", err)
 		}
 	}

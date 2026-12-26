@@ -142,14 +142,14 @@ func TestACodeIsRefusedWhenWrongExpiredOrUsedBefore(t *testing.T) {
 	// Offered to two terminals: only the first yes counts.
 	q := e.phone()
 	ask := node.GrantAsk{Code: q.ask(true).Code, May: []string{"see"}}
-	until, text, err := e.s.OfferGrant(t.Context(), ask)
+	until, text, err := e.s.Grants().Offer(t.Context(), ask)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := e.s.GiveGrant(t.Context(), ask, until, text); err != nil {
+	if _, err := e.s.Grants().Give(t.Context(), ask, until, text); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := e.s.GiveGrant(t.Context(), ask, until, text); err == nil {
+	if _, err := e.s.Grants().Give(t.Context(), ask, until, text); err == nil {
 		t.Error("the second yes counted")
 	}
 }
@@ -204,7 +204,7 @@ func TestADeviceIsOutOnceStoppedExpiredUnusedOrSignedOut(t *testing.T) {
 	t.Parallel()
 	for what, end := range map[string]func(*env, *phone, node.GrantView) error{
 		"stopped": func(e *env, _ *phone, g node.GrantView) error {
-			_, err := e.s.StopGrants(e.t.Context(), g.ID)
+			_, err := e.s.Grants().Stop(e.t.Context(), g.ID)
 			return err
 		},
 		"expired":            func(e *env, _ *phone, _ node.GrantView) error { e.pass(node.GrantDefault); return nil },
@@ -259,7 +259,7 @@ func TestACallThatWaitsEndsWithThePermission(t *testing.T) {
 	began := time.Now()
 	go func() { c, _ := p.do("GET", e.here("sessions"), nil); got <- c }()
 	<-e.hold
-	if _, err := e.s.StopGrants(t.Context(), g.ID); err != nil {
+	if _, err := e.s.Grants().Stop(t.Context(), g.ID); err != nil {
 		t.Fatal(err)
 	}
 	if c := <-got; c != 401 || time.Since(began) > remote.Timeout/2 {
@@ -312,7 +312,7 @@ func TestADeviceDoesWhatItsRightsSayHereAndAtTheOthers(t *testing.T) {
 	if c, b := writer.do("GET", "/api/remote/"+strings.Repeat("cd", 48)+"/status", nil); c != 400 {
 		t.Errorf("a computer that shares no room: %d %s", c, b)
 	}
-	ls, err := e.s.RemoteLog(t.Context())
+	ls, err := e.s.Grants().Log(t.Context())
 	if err != nil {
 		t.Fatal(err)
 	}

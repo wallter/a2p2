@@ -42,7 +42,7 @@ func remoteRoutes(calls CallTable, s *node.Surface) {
 		if r.Seconds < 0 || r.Seconds > int64(node.GrantMax/time.Second) {
 			return AllowOfferResp{}, userErr("a permission for another computer or a device lasts at most 365 days")
 		}
-		until, text, err := s.OfferGrant(ctx, node.GrantAsk{Computer: r.Computer, Code: r.Code, May: r.May, Lasts: time.Duration(r.Seconds) * time.Second})
+		until, text, err := s.Grants().Offer(ctx, node.GrantAsk{Computer: r.Computer, Code: r.Code, May: r.May, Lasts: time.Duration(r.Seconds) * time.Second})
 		return AllowOfferResp{Text: text, Expires: Time(until)}, err
 	})
 	handle(calls, "allow/remote", func(ctx context.Context, r AllowRemoteReq) (Permission, error) {
@@ -50,7 +50,7 @@ func remoteRoutes(calls CallTable, s *node.Surface) {
 		if err != nil {
 			return Permission{}, userErr("name the date and time the offer gave")
 		}
-		g, err := s.GiveGrant(ctx, node.GrantAsk{Computer: r.Computer, Code: r.Code, May: r.May}, until, r.Text)
+		g, err := s.Grants().Give(ctx, node.GrantAsk{Computer: r.Computer, Code: r.Code, May: r.May}, until, r.Text)
 		return grantOf(g), err
 	})
 	handle(calls, "remote/log", func(ctx context.Context, _ Empty) (RemoteLogResp, error) { return remoteLog(ctx, s) })
@@ -58,7 +58,7 @@ func remoteRoutes(calls CallTable, s *node.Surface) {
 
 // permissions lists the grants of other computers and devices and then the setup permissions.
 func permissions(ctx context.Context, s *node.Surface) (PermissionsResp, error) {
-	gs, err := s.Grants(ctx)
+	gs, err := s.Grants().List(ctx)
 	if err != nil {
 		return PermissionsResp{}, err
 	}
@@ -83,7 +83,7 @@ func stopPermissions(ctx context.Context, s *node.Surface, id string) (Permissio
 			before = append(before, p)
 		}
 	}
-	gs, err := s.StopGrants(ctx, id)
+	gs, err := s.Grants().Stop(ctx, id)
 	if err != nil {
 		return PermissionsResp{}, err
 	}
@@ -96,7 +96,7 @@ func stopPermissions(ctx context.Context, s *node.Surface, id string) (Permissio
 
 func dismissPermission(ctx context.Context, s *node.Surface, id string, rev int64) error {
 	if strings.HasPrefix(id, node.GrantPrefix) {
-		return s.DismissGrant(ctx, id, rev)
+		return s.Grants().Dismiss(ctx, id, rev)
 	}
 	return s.DismissAllow(ctx, id, rev)
 }

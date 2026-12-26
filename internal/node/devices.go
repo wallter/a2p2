@@ -29,7 +29,7 @@ const (
 	codeLength  = 6
 )
 
-var errNoDevice = userErr("no device waits with this code. A code works once, for 10 minutes: look at the device, which may show a new one, " +
+var errNoDevice = grantErr("no device waits with this code. A code works once, for 10 minutes: look at the device, which may show a new one, " +
 	"and see with a2p2 remote door that the door is open")
 
 type deviceWaits struct {
@@ -90,11 +90,11 @@ func newDeviceCode() string {
 }
 
 // WaitingDevice gives the code of the device whose secret has the hash who.
-func (s *Surface) WaitingDevice(who string) (code string, until time.Time, ok bool) {
-	w := &s.devices
+func (b *GrantBook) WaitingDevice(who string) (code string, until time.Time, ok bool) {
+	w := &b.devices
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	w.prune(s.m.now())
+	w.prune(b.o.Now())
 	for _, d := range w.waits {
 		if d.who == who {
 			return d.code[:codeLength/2] + "-" + d.code[codeLength/2:], d.until, true
@@ -104,11 +104,11 @@ func (s *Surface) WaitingDevice(who string) (code string, until time.Time, ok bo
 }
 
 // AskDevice has a device wait for a person here. It reports false if enough wait.
-func (s *Surface) AskDevice(who, name string) bool {
-	w := &s.devices
+func (b *GrantBook) AskDevice(who, name string) bool {
+	w := &b.devices
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	now := s.m.now()
+	now := b.o.Now()
 	w.prune(now)
 	if len(w.waits) >= MaxDevicesWaiting {
 		return false
@@ -122,10 +122,10 @@ func (s *Surface) AskDevice(who, name string) bool {
 }
 
 // ForgetWaitingDevices ends every code.
-func (s *Surface) ForgetWaitingDevices() {
-	s.devices.mu.Lock()
-	defer s.devices.mu.Unlock()
-	s.devices.waits = nil
+func (b *GrantBook) ForgetWaitingDevices() {
+	b.devices.mu.Lock()
+	defer b.devices.mu.Unlock()
+	b.devices.waits = nil
 }
 
 // Device is a device that is signed in now.
@@ -136,13 +136,13 @@ type Device struct {
 }
 
 // Device gives the device whose secret has the hash who, if its grant counts now.
-func (s *Surface) Device(ctx context.Context, who string) (Device, bool, error) {
-	open, err := s.m.st.OpenGrants(ctx)
+func (b *GrantBook) Device(ctx context.Context, who string) (Device, bool, error) {
+	open, err := b.o.Store.OpenGrants(ctx)
 	if err != nil {
 		return Device{}, false, err
 	}
 	for _, g := range open {
-		if g.Kind == store.GrantDevice && subtle.ConstantTimeCompare([]byte(g.Who), []byte(who)) == 1 && s.inEffect(g) {
+		if g.Kind == store.GrantDevice && subtle.ConstantTimeCompare([]byte(g.Who), []byte(who)) == 1 && b.inEffect(g) {
 			return Device{ID: g.ID, Until: g.Until, May: remote.SplitRights(g.May)}, true, nil
 		}
 	}
@@ -150,14 +150,14 @@ func (s *Surface) Device(ctx context.Context, who string) (Device, bool, error) 
 }
 
 // Devices counts the devices that are signed in.
-func (s *Surface) Devices(ctx context.Context) (int, error) {
-	all, err := s.granted(ctx)
+func (b *GrantBook) Devices(ctx context.Context) (int, error) {
+	all, err := b.granted(ctx)
 	return len(slices.DeleteFunc(all, func(who string) bool { return !strings.HasPrefix(who, GrantPrefix) })), err
 }
 
 // SignOutDevice ends the grant id for the device that has it.
-func (s *Surface) SignOutDevice(ctx context.Context, id string) error {
-	ended, err := s.m.st.SettleGrants(ctx, s.m.now(), func(g store.Grant) string {
+func (b *GrantBook) SignOutDevice(ctx context.Context, id string) error {
+	ended, err := b.o.Store.SettleGrants(ctx, b.o.Now(), func(g store.Grant) string {
 		if g.Kind == store.GrantDevice && g.ID == id {
 			return store.EndedSignedOut
 		}
@@ -167,12 +167,12 @@ func (s *Surface) SignOutDevice(ctx context.Context, id string) error {
 		return err
 	}
 	logEndedGrants(ended)
-	return s.grantsChanged(ctx)
+	return b.grantsChanged(ctx)
 }
 
 // deviceNames names the devices of the log by the ids of their grants.
-func (s *Surface) deviceNames(ctx context.Context) (map[string]string, error) {
-	gs, err := s.m.st.Grants(ctx)
+func (b *GrantBook) deviceNames(ctx context.Context) (map[string]string, error) {
+	gs, err := b.o.Store.Grants(ctx)
 	names := map[string]string{}
 	for _, g := range gs {
 		if g.Kind == store.GrantDevice {

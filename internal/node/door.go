@@ -19,6 +19,12 @@ type Door struct {
 	Port   int
 }
 
+// How the store has it.
+const (
+	doorOn  = "on"
+	doorOff = "off"
+)
+
 // DefaultDoorPort is beside those of the page and of other computers.
 const DefaultDoorPort = 7424
 
@@ -37,23 +43,23 @@ func CheckDoor(origin, owner string) (Door, error) {
 	u, err := url.Parse(origin)
 	if err != nil || u.Scheme != "https" || u.Hostname() == "" || origin != "https://"+u.Host || strings.HasSuffix(u.Host, ":") ||
 		strings.ContainsFunc(u.Host, func(r rune) bool { return r <= ' ' || r > '~' }) {
-		return Door{}, userErr("--origin is the address that the phone opens: https:// and a name, such as https://box.example.ts.net")
+		return Door{}, grantErr("--origin is the address that the phone opens: https:// and a name, such as https://box.example.ts.net")
 	}
 	d := Door{On: true, Origin: strings.TrimSuffix(origin, ":443"), Owner: strings.TrimSpace(owner), Port: DefaultDoorPort}
 	if strings.ContainsFunc(d.Owner, func(r rune) bool { return r <= ' ' || r > '~' }) {
-		return Door{}, userErr("--owner is a login as Tailscale shows it, such as you@example.com")
+		return Door{}, grantErr("--owner is a login as Tailscale shows it, such as you@example.com")
 	}
 	if d.Serve() && d.Owner == "" {
-		return Door{}, userErr("Tailscale says who opens an address of its own, so name yourself: --owner LOGIN, the login that Tailscale shows for you " +
+		return Door{}, grantErr("Tailscale says who opens an address of its own, so name yourself: --owner LOGIN, the login that Tailscale shows for you " +
 			"(tailscale whois $(tailscale ip -4) prints it, and the app on the phone names the account)")
 	}
 	return d, nil
 }
 
 // LoadDoor reads the last decision.
-func (s *Surface) LoadDoor(ctx context.Context) (Door, error) {
-	q, ok, err := s.m.st.LatestDecision(ctx, store.RequestDoor)
-	if err != nil || !ok || q.Action != NetworkOn {
+func (b *GrantBook) LoadDoor(ctx context.Context) (Door, error) {
+	q, ok, err := b.o.Store.LatestDecision(ctx, store.RequestDoor)
+	if err != nil || !ok || q.Action != doorOn {
 		return Door{}, err
 	}
 	port, owner, _ := strings.Cut(q.Role, " ")
@@ -63,11 +69,11 @@ func (s *Surface) LoadDoor(ctx context.Context) (Door, error) {
 }
 
 // SaveDoor stores the decision of a person at a terminal.
-func (s *Surface) SaveDoor(ctx context.Context, d Door) error {
-	now := s.m.now()
-	q := store.Request{ID: s.r.newID(), Kind: store.RequestDoor, Action: NetworkOff, Created: now, DecidedAt: time.UnixMilli(now.UnixMilli())}
+func (b *GrantBook) SaveDoor(ctx context.Context, d Door) error {
+	now := b.o.Now()
+	q := store.Request{ID: b.newID("q_"), Kind: store.RequestDoor, Action: doorOff, Created: now, DecidedAt: time.UnixMilli(now.UnixMilli())}
 	if d.On {
-		q.Action, q.Name, q.Role = NetworkOn, d.Origin, strings.TrimSpace(strconv.Itoa(d.Port)+" "+d.Owner)
+		q.Action, q.Name, q.Role = doorOn, d.Origin, strings.TrimSpace(strconv.Itoa(d.Port)+" "+d.Owner)
 	}
-	return s.m.st.RecordDecision(ctx, q)
+	return b.o.Store.RecordDecision(ctx, q)
 }
