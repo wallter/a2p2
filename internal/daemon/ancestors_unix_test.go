@@ -3,11 +3,14 @@
 package daemon
 
 import (
-	"github.com/wallter/a2p2/internal/surfacetest"
 	"os"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"testing"
+	"time"
+
+	"github.com/wallter/a2p2/internal/surfacetest"
 )
 
 func TestAHomeUnderADirectoryOthersCanChangeIsRefused(t *testing.T) {
@@ -189,5 +192,75 @@ func TestALoopOfLinksAboveTheHomeIsRefused(t *testing.T) {
 	}
 	if err := CheckHome(filepath.Join(base, "x", ".a2p2")); err == nil {
 		t.Fatal("a home under a loop of links was accepted")
+	}
+}
+
+type fakeDir struct {
+	mode     os.FileMode
+	uid, gid uint32
+}
+
+func (f fakeDir) Name() string       { return "d" }
+func (f fakeDir) Size() int64        { return 0 }
+func (f fakeDir) Mode() os.FileMode  { return f.mode | os.ModeDir }
+func (f fakeDir) ModTime() time.Time { return time.Time{} }
+func (f fakeDir) IsDir() bool        { return true }
+func (f fakeDir) Sys() any           { return &syscall.Stat_t{Uid: f.uid, Gid: f.gid} }
+
+func TestADirectoryAboveTheHomeIsRefusedOnlyWhereAnotherUserCanReplaceIt(t *testing.T) {
+	t.Parallel()
+	const me, mine, team, other = 501, 20, 30, 40
+	for _, tc := range []struct {
+		name    string
+		dir     fakeDir
+		private bool
+		refuse  bool
+		warn    bool
+	}{
+		{"mine, 0755", fakeDir{0o755, me, mine}, false, false, false},
+		{"root's, 0755", fakeDir{0o755, 0, other}, false, false, false},
+		{"another user's", fakeDir{0o755, 502, mine}, false, true, false},
+		{"0777 without the sticky bit", fakeDir{0o777, me, mine}, false, true, false},
+		{"0777 with the sticky bit", fakeDir{0o777 | os.ModeSticky, 0, 0}, false, false, false},
+		{"my primary group's, shared (staff)", fakeDir{0o775, me, mine}, false, false, true},
+		{"my primary group's, private", fakeDir{0o775, me, mine}, true, false, false},
+		{"a supplementary group of mine", fakeDir{0o775, me, team}, true, false, true},
+		{"a group I am not in", fakeDir{0o775, 0, other}, false, true, false},
+	} {
+		w := &walk{home: "/h", uid: me, gid: mine, groups: []int{team}, groupOK: tc.private}
+		err := w.check("/d", tc.dir)
+		if (err != nil) != tc.refuse || (len(w.warns) > 0) != tc.warn {
+			t.Errorf("%s: err %v, warnings %q", tc.name, err, w.warns)
+		}
+	}
+}
+
+func TestADirectoryAboveTheHomeCountsOnlyIfAnotherUserCanReachIt(t *testing.T) {
+	t.Parallel()
+	const me, mine, team, other = 501, 20, 30, 40
+	open := step{perm: 0o755, gid: mine}
+	for _, tc := range []struct {
+		name   string
+		chain  []step
+		dir    fakeDir
+		refuse bool
+		warn   bool
+	}{
+		{"0777 under a 0700 directory of mine", []step{open, {perm: 0o700, gid: mine}}, fakeDir{0o777, me, mine}, false, false},
+		{"0777 under a 0711 directory of mine", []step{open, {perm: 0o711, gid: mine}}, fakeDir{0o777, me, mine}, true, false},
+		{"0777 under 0755 directories", []step{open, open}, fakeDir{0o777, me, mine}, true, false},
+		{"0777 under 0710 of its own group", []step{{perm: 0o710, gid: team}}, fakeDir{0o777, me, team}, false, true},
+		{"0777 under 0710 of another group", []step{{perm: 0o710, gid: other}}, fakeDir{0o777, me, team}, true, false},
+		{"0775 of a group I am not in, under 0701 of that group", []step{{perm: 0o701, gid: other}}, fakeDir{0o775, 0, other}, false, false},
+		{"0775 of a group I am not in, under 0750 of that group", []step{{perm: 0o750, gid: other}}, fakeDir{0o775, 0, other}, true, false},
+		{"another user's, under a 0700 directory of mine", []step{{perm: 0o700, gid: mine}}, fakeDir{0o755, 502, mine}, false, false},
+		{"another user's, under 0755", []step{open}, fakeDir{0o755, 502, mine}, true, false},
+		{"another user's, under another user's 0700", []step{{perm: 0o700, gid: other, foreign: true}}, fakeDir{0o755, 502, mine}, true, false},
+	} {
+		w := &walk{home: "/h", uid: me, gid: mine, groups: []int{team}, groupOK: false, chain: tc.chain}
+		err := w.check("/d", tc.dir)
+		if (err != nil) != tc.refuse || (len(w.warns) > 0) != tc.warn {
+			t.Errorf("%s: err %v, warnings %q", tc.name, err, w.warns)
+		}
 	}
 }

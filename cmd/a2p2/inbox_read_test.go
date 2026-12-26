@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 
@@ -144,5 +145,26 @@ func TestImmediateThreadRefusesIgnoredOptions(t *testing.T) {
 		if exitCode(err) != 2 || out != "" || !strings.Contains(err.Error(), pair[0]) {
 			t.Errorf("with %v: %q, %v", pair, out, err)
 		}
+	}
+}
+
+func TestInboxSaysHowManyMoreAreUnreadWhenItsLimitLeftSomeOut(t *testing.T) {
+	t.Parallel()
+	d := newDaemonForCLI(t)
+	if _, _, err := d.run(t, false, "", "inbox", "--as", "reader", "--room", "team"); err != nil {
+		t.Fatal(err)
+	}
+	for i := 0; i < 5; i++ {
+		if _, _, err := d.run(t, false, "", "send", "--as", "bot", "--room", "team", "--to", "reader", fmt.Sprint("note ", i)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	out, _, err := d.run(t, false, "", "inbox", "--as", "reader", "--room", "team", "--limit", "3")
+	if err != nil || strings.Count(out, "note ") != 3 || !strings.Contains(out, "(2 more unread, for you: run a2p2 inbox again to read on)") {
+		t.Fatalf("first: %v\n%s", err, out)
+	}
+	out, _, err = d.run(t, false, "", "inbox", "--as", "reader", "--room", "team")
+	if err != nil || strings.Count(out, "note ") != 2 || strings.Contains(out, "more unread") {
+		t.Fatalf("second: %v\n%s", err, out)
 	}
 }

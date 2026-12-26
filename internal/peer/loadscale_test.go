@@ -52,3 +52,9 @@ func measureLink(t *testing.T) time.Duration {
 func atLeast(d time.Duration, n int, link time.Duration) time.Duration {
 	return max(d, time.Duration(n)*link)
 }
+
+func set[T any](t *testing.T, p *T, v T) {
+	old := *p
+	*p = v
+	t.Cleanup(func() { *p = old })
+}

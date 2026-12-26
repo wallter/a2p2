@@ -173,3 +173,36 @@ func TestAConnectionOfAClientRetiredWhileItsPullWasInFlightIsClosedWhenThePullRe
 		t.Fatalf("%d clients still tracked after their last pull returned", len(b.cl.uses))
 	}
 }
+
+func TestOverTLSAStalledFirstAddressGivesTheNextAttemptToTheSecond(t *testing.T) {
+
+	set(t, &pullTimeout, atLeast(300*time.Millisecond, 20, linkTime(t)))
+	set(t, &pullTLSTimeout, max(pullTLSTimeout, 2*pullTimeout))
+	a, b := newPM(t, "alice", true), newPM(t, "bob", false)
+	room := group(t, a, b)
+	stall, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { stall.Close() })
+	go func() {
+		for {
+			c, err := stall.Accept()
+			if err != nil {
+				return
+			}
+			t.Cleanup(func() { c.Close() })
+		}
+	}()
+	b.book.Replace(a.node(), []string{stall.Addr().String(), a.addr}, time.Now())
+	b.book.Worked(a.node(), stall.Addr().String())
+	if got := b.book.Addrs(a.node()); got[0] != stall.Addr().String() {
+		t.Fatalf("addresses: %v", got)
+	}
+	if _, err := b.pull(room, a, node.PullOpts{}); err == nil {
+		t.Fatal("the stalled address answered")
+	}
+	if _, err := b.pull(room, a, node.PullOpts{}); err != nil {
+		t.Fatalf("the next attempt: %v", err)
+	}
+}

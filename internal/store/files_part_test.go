@@ -277,3 +277,55 @@ func TestACopyReplacedByADirectoryOrLinkIsDroppedAtStart(t *testing.T) {
 		}
 	}
 }
+
+func TestAStartDropsEveryPartSoATransferCutByACrashStartsFromZero(t *testing.T) {
+	t.Parallel()
+	s, path := openTest(t)
+	ctx := context.Background()
+	tf := newTestFiles(t, s, 1, "", "a part of a file")
+	other := newTestFiles(t, s, 2, tf.msg.ID(), "another part")
+	short := newTestFiles(t, s, 3, other.msg.ID(), "a short part")
+	var paths []string
+	for i, x := range []testFiles{tf, other, short} {
+		p, err := s.ReservePart(ctx, testRoom, x.msg.ID(), x.sha, int64(len(x.data)), t0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if i > 0 {
+			f, err := s.OpenPart(p, 0)
+			if err != nil {
+				t.Fatal(err)
+			}
+			n := len(x.data)
+			if i == 2 {
+				n = 3
+			}
+			f.Write(x.data[:n])
+			f.Close()
+		}
+
+		if err := s.PartHave(ctx, p, int64(len(x.data))); err != nil {
+			t.Fatal(err)
+		}
+		paths = append(paths, s.abs(partRel(testRoom, x.msg.ID(), x.sha)))
+	}
+	s.Close()
+	s, err := Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	if err := s.ReconcileFiles(ctx); err != nil {
+		t.Fatal(err)
+	}
+	var n int
+	if err := s.db.QueryRow(`SELECT count(*) FROM file_parts`).Scan(&n); err != nil || n != 0 {
+		t.Fatalf("parts after the start: %d %v", n, err)
+	}
+	for _, p := range paths {
+		if exists(p) {
+			t.Fatalf("a part file survived the start: %s", p)
+		}
+	}
+	receive(t, s, other.msg.ID(), other.sha, other.data, nil)
+}
