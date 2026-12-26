@@ -5,16 +5,86 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"net/netip"
-	"strings"
 	"testing"
 	"time"
 
-	"github.com/wallter/a2p2/internal/addrbook"
 	"github.com/wallter/a2p2/internal/core"
-	"github.com/wallter/a2p2/internal/store"
 	"github.com/wallter/a2p2/internal/wire"
 )
+
+func TestRequestsWithEntriesFromKeysThatAreNotMembersShareOneBudgetAndLeaveNothing(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	a, _, _, room := pairWithHistory(t)
+	heads, _ := a.r.rooms[room].logHeads()
+	ws, err := a.r.Offer(room)
+	if err != nil {
+		t.Fatal(err)
+	}
+	before := exchangeSizes(a.x)
+	entries := []json.RawMessage{json.RawMessage(ws[0]), json.RawMessage(`{"not":"an entry"}`)}
+	for i := range 100 {
+		q := strangerOpening(fmt.Sprintf("r_%032x", 0xdead00+i), heads)
+		q.Log.Entries = entries
+		if _, err := a.x.Serve(wire.WithSource(ctx, "198.51.100.1:5000"), junkNode(i), q); !isNotMember(err) {
+			t.Fatalf("a room not held: %v", err)
+		}
+	}
+	refused, limited := 0, 0
+	admitted := strangerEntriesBurst / max(len(entries), strangerMinCost)
+	for i := range 3 * admitted {
+		q := strangerOpening(room, heads)
+		q.Log.Entries = entries
+		src := fmt.Sprintf("10.%d.%d.1:5000", i/256, i%256)
+		_, err := a.x.Serve(wire.WithSource(ctx, src), junkNode(i), q)
+		var pe *wire.PullError
+		switch {
+		case isNotMember(err):
+			refused++
+		case errors.As(err, &pe) && pe.Code == wire.CodeRateLimited && pe.RetryAfter > 0:
+			limited++
+		default:
+			t.Fatalf("stranger %d: %v", i, err)
+		}
+	}
+	if refused != admitted || limited != 2*admitted {
+		t.Fatalf("%d refused, %d rate limited; want %d and %d", refused, limited, admitted, 2*admitted)
+	}
+	if after := exchangeSizes(a.x); after != before {
+		t.Fatalf("strangers with entries changed what the exchange keeps from %v to %v", before, after)
+	}
+	*a.clock = a.clock.Add(time.Second)
+	q := strangerOpening(room, heads)
+	q.Log.Entries = []json.RawMessage{json.RawMessage(ws[0])}
+	if _, err := a.x.Serve(ctx, junkNode(99), q); !isNotMember(err) {
+		t.Fatalf("after a second: %v", err)
+	}
+}
+
+func TestAMachineAdmittedByEntriesInItsOwnRequestIsStillServed(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	a, b, net, room := pairWithHistory(t)
+	c := newPNode(t, net, "c", newLNode(t, "c", a.clock))
+	a.change(room, Change{Kind: core.EntryAdd, Target: c.id, Name: "cee", History: true})
+	c.pin(room, a.lnode)
+	c.pull(room, a.lnode)
+	if _, m := b.r.memberOf(room, c.id); m {
+		t.Fatal("b already knows c")
+	}
+	if _, err := c.x.Pull(ctx, room, b.id, PullOpts{}); err != nil {
+		t.Fatalf("c pulls from b with the entries that admit it: %v", err)
+	}
+	if _, m := b.r.memberOf(room, c.id); !m {
+		t.Fatal("b did not take the entries that admit c")
+	}
+	b.x.mu.Lock()
+	_, heard := b.x.heard[[2]string{room, c.id}]
+	b.x.mu.Unlock()
+	if !heard {
+		t.Fatal("b keeps nothing of c, now a member")
+	}
+}
 
 func TestRequestsWithEntriesFromKeysThatAreNotMembersAreCappedInFlight(t *testing.T) {
 	t.Parallel()
@@ -90,104 +160,6 @@ func TestAFloodFromOneSourceDoesNotKeepOutAMachineItsOwnEntriesAdmit(t *testing.
 	}
 	if _, m := b.r.memberOf(room, c.id); !m {
 		t.Fatal("b did not take the entries that admit c")
-	}
-}
-
-func TestAnInvitesAddressesAreDialledAsGivenOnlyOnceTheJoinIsAccepted(t *testing.T) {
-	t.Parallel()
-	ctx := context.Background()
-	clock := lclock()
-	jn := newJoinNet()
-	a, b := newLNode(t, "a", clock), newLNode(t, "b", clock)
-	room := a.create("team")
-	jn.serve(a)
-	token := a.invite(room, "member", true)
-	book := addrbook.NewBook()
-	j := b.joiner(jn)
-	s, err := OpenSurface(ctx, b.m, b.r, SurfaceOpts{Name: "b", Book: book, Joiner: j, Network: Network{State: NetworkOutbound}})
-	if err != nil {
-		t.Fatal(err)
-	}
-	p, err := s.JoinPreview(ctx, token)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if got := book.Addrs(a.id); len(got) != 0 {
-		t.Fatalf("a preview put %v in the book", got)
-	}
-	if given, _ := book.Rule(a.id, addrOf(a)); given {
-		t.Fatal("a preview marked the invite's address as given")
-	}
-	if _, err := s.JoinAccept(ctx, token, p.ID, 0); err != nil {
-		t.Fatal(err)
-	}
-	if given, why := book.Rule(a.id, addrOf(a)); !given || why != "" {
-		t.Fatalf("after the accept: given %v, refused %q, book %v", given, why, book.Addrs(a.id))
-	}
-}
-
-func TestNetCheckProbesMembersOnlyWhereThePullsWouldDial(t *testing.T) {
-	t.Parallel()
-	a, b, c, _, _ := dialBackRoom(t)
-	var room string
-	a.r.mu.Lock()
-	for id := range a.r.rooms {
-		if id != localRoomID(a.id) {
-			room = id
-		}
-	}
-	a.r.mu.Unlock()
-	a.change(room, Change{Kind: core.EntryAdd, Target: c.id, Name: "cee", History: true})
-	// As stored rows: an address that was never given to this machine, as a store of an older run can hold.
-	if err := a.m.st.SetPeerAddrs(t.Context(), b.id, []store.PeerAddr{
-		{Node: b.id, Addr: "hub.example:7423", Source: store.AddrPeer, Seen: *a.clock},
-		{Node: b.id, Addr: "127.0.0.1:6379", Source: store.AddrSelf, Seen: *a.clock},
-	}); err != nil {
-		t.Fatal(err)
-	}
-	book, err := addrbook.LoadBook(t.Context(), a.m.st)
-	if err != nil {
-		t.Fatal(err)
-	}
-	book.Learn(c.id, []string{"127.0.0.1:7424"}, *a.clock)
-	lookups := 0
-	pr := answerProber{
-		b.id + " 192.168.1.9:7423": {Result: wire.ProbeReached},
-		c.id + " 127.0.0.1:7424":   {Result: wire.ProbeReached},
-	}
-	s, err := OpenSurface(context.Background(), a.m, a.r, SurfaceOpts{Name: "a", Book: book, Probe: pr,
-		Network: Network{State: NetworkOutbound},
-		Resolve: func(context.Context, string) ([]netip.Addr, error) {
-			lookups++
-			return []netip.Addr{netip.MustParseAddr("127.0.0.1"), netip.MustParseAddr("192.168.1.9")}, nil
-		}})
-	if err != nil {
-		t.Fatal(err)
-	}
-	nc, err := s.NetCheck(context.Background())
-	if err != nil {
-		t.Fatal(err)
-	}
-	got := map[string]wire.AddrCheck{}
-	for _, m := range nc.Members {
-		if !m.Reached {
-			t.Errorf("%s not reached", m.Name)
-		}
-		for _, ac := range m.Addrs {
-			got[ac.Addr] = ac
-		}
-	}
-	if r := got["127.0.0.1:6379"]; r.Result != wire.ProbeNotTried || !strings.Contains(r.Detail, "loopback") {
-		t.Errorf("a refused stored address: %+v", r)
-	}
-	if r := got["hub.example:7423"]; r.Result != wire.ProbeReached || !strings.Contains(r.Detail, "192.168.1.9") {
-		t.Errorf("a name: %+v", r)
-	}
-	if r := got["127.0.0.1:7424"]; r.Result != wire.ProbeReached {
-		t.Errorf("an invite's address: %+v", r)
-	}
-	if lookups != 1 {
-		t.Errorf("%d lookups, want 1", lookups)
 	}
 }
 

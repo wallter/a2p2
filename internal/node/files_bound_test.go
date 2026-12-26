@@ -2,7 +2,9 @@ package node
 
 import (
 	"context"
+	"io"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/wallter/a2p2/internal/core"
@@ -98,5 +100,34 @@ func TestACopiedCommitmentGetsNoListNoWantAndNoBytes(t *testing.T) {
 	})
 	if slices.ContainsFunc(wants, func(w [2]string) bool { return w[0] == c.id && w[1] != h }) {
 		t.Fatal("a want for something other than m2's manifest went to c")
+	}
+}
+
+func (n *fnode) manifestBytes(room, msg string) []byte {
+	n.t.Helper()
+	b, err := n.st.OpenBlob(room, n.manifestOf(room, msg))
+	if err != nil {
+		n.t.Fatal(err)
+	}
+	defer b.Close()
+	out, _ := io.ReadAll(b)
+	return out
+}
+
+func TestARefusalOfAMessageThePeerMayNotReadLooksUpNoAttachment(t *testing.T) {
+	t.Parallel()
+	ns := filesNet(t, "a", "b", "c")
+	a, b, c := ns[0], ns[1], ns[2]
+	room := fileRoom(t, a, b)
+	msg, res := a.sendFiles(room, "alice", "before c", writeSource(t, "x.txt", "history"))
+	a.change(room, Change{Kind: core.EntryAdd, Target: c.id, Name: "c"})
+	for _, m := range []string{msg, strings.Repeat("1", 32)} {
+		ck, err := a.f.check(context.Background(), room, m, res.Files[0].SHA384, c.id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if ck.mf != nil {
+			t.Fatalf("attachment rows were read for %s before the permission", m)
+		}
 	}
 }

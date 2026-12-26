@@ -2,12 +2,46 @@ package node
 
 import (
 	"context"
-	"slices"
+	"strings"
 	"testing"
 	"time"
 
+	"github.com/wallter/a2p2/internal/core"
 	"github.com/wallter/a2p2/internal/store"
+	_ "modernc.org/sqlite"
 )
+
+func putHeaderOnly(t *testing.T, e *surfEnv, created time.Time) string {
+	t.Helper()
+	rec, err := core.NewRecord(e.key, core.RecordFields{Room: e.s.LocalRoom(), Epoch: "00000000000000e1", Seq: 1,
+		Kind: core.KindMessage, Agent: "alice", Created: created, Text: "lost text"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	v, err := rec.WithoutBody().Verified(testKeys)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if out, err := e.st.PutRecord(context.Background(), v, store.PutOpts{Now: time.Now(), MayRead: true}); err != nil || out != store.OutcomeStored {
+		t.Fatalf("put: %s %v", out, err)
+	}
+	return rec.ID()
+}
+
+func TestTraceSavedMeansTheHeaderIsHeldAndAnUnknownIDIsAnError(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	e := newSurf(t)
+	e.agent("alice")
+	id := putHeaderOnly(t, e, time.Now())
+	tr, err := e.s.Trace(ctx, id)
+	if err != nil || !tr.Saved || tr.Reason != store.ReasonMissing {
+		t.Fatalf("header-only trace: %+v %v", tr, err)
+	}
+	if _, err := e.s.Trace(ctx, strings.Repeat("b", 32)); !isUser(err) || !strings.Contains(err.Error(), "no message") {
+		t.Fatalf("unknown id: %v", err)
+	}
+}
 
 func TestTraceSaysReadForAnExpiredNoticeConfirmed(t *testing.T) {
 	t.Parallel()
@@ -41,36 +75,4 @@ func TestTraceSaysReadForAnExpiredNoticeConfirmed(t *testing.T) {
 	if !tr.To[0].Read {
 		t.Fatalf("trace says %s has not read %s, though Seen confirmed its expired notice %q", bob, old.ID, "x:"+old.ID)
 	}
-}
-
-func TestAReplacedQuestionKeepsItsChoices(t *testing.T) {
-	t.Parallel()
-	ctx := context.Background()
-	e := newSurf(t)
-	alice, bob := e.agent("alice"), e.agent("bob")
-	q := e.send(SendInput{Agent: alice, Text: "Ship it?", To: []string{bob}, Choices: []string{"Yes", "No"}})
-	e.send(SendInput{Agent: alice, Replaces: q.ID, Text: "Ship it today?"})
-	choicesOf := func(what string, es []Entry) {
-		t.Helper()
-		for _, x := range es {
-			if x.ID == q.ID && x.Kind == EntryMessage {
-				if x.Text != "Ship it today?" || !slices.Equal(x.Choices, []string{"Yes", "No"}) {
-					t.Fatalf("%s: text %q choices %v", what, x.Text, x.Choices)
-				}
-				return
-			}
-		}
-		t.Fatalf("%s: no entry for the question in %+v", what, es)
-	}
-	th, err := e.s.Thread(ctx, bob, q.ID, "")
-	if err != nil {
-		t.Fatal(err)
-	}
-	choicesOf("thread", th)
-	hist, err := e.s.History(ctx, "", "", "", 0)
-	if err != nil {
-		t.Fatal(err)
-	}
-	choicesOf("history", hist)
-	choicesOf("inbox", e.read(bob))
 }

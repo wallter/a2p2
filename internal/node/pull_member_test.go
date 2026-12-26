@@ -321,3 +321,22 @@ func TestARequestQueuedWhenItsPeerIsRemovedIsNeverSent(t *testing.T) {
 		}
 	})
 }
+
+func TestAnAuthorAdmittedByTheOpeningAnswerIsAskedInTheSameRound(t *testing.T) {
+	t.Parallel()
+	a, b, _, room := pairWithHistory(t)
+	b.mustPull(room, a, PullOpts{})
+	c := newLNode(t, "c", a.clock)
+	a.change(room, Change{Kind: core.EntryAdd, Target: c.id, Name: "sea", History: true})
+	c.pin(room, a.lnode)
+	c.pull(room, a.lnode)
+	c.register("carol")
+	id := c.send(room, "carol", "hi")
+	for _, r := range c.records(room) {
+		a.take(r)
+	}
+	st := b.mustPull(room, a, PullOpts{})
+	if _, ok := b.held(room, id); !ok || st.Rounds != 2 {
+		t.Fatalf("pull: %+v", st)
+	}
+}

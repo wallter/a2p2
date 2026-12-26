@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -218,4 +219,41 @@ func (f *Files) declineSend(ctx context.Context, id string) (Confirmation, error
 		return Confirmation{}, err
 	}
 	return f.confirmSend(ctx, q, sendApproval{})
+}
+
+type scriptLink struct {
+	wire.FileTransport
+	answer func(ctx context.Context, peer string) (*wire.FileReply, error)
+	gets   atomic.Int32
+}
+
+func (l *scriptLink) GetFile(ctx context.Context, peer string, q wire.FileGet) (*wire.FileReply, error) {
+	l.gets.Add(1)
+	if r, err := l.answer(ctx, peer); r != nil || err != nil {
+		return r, err
+	}
+	return l.FileTransport.GetFile(ctx, peer, q)
+}
+
+func (n *fnode) authorOf(t *testing.T) string {
+	t.Helper()
+	for id := range n.fn.nodes {
+		if id != n.id {
+			return id
+		}
+	}
+	t.Fatal("no other machine")
+	return ""
+}
+
+func (n *fnode) msgOf(t *testing.T, room, sha string) string {
+	t.Helper()
+	var msgs []string
+	if err := n.m.st.View(context.Background(), func(rd *store.Reader) (err error) {
+		msgs, err = rd.MessagesListing(room, sha)
+		return err
+	}); err != nil || len(msgs) != 1 {
+		t.Fatal(msgs, err)
+	}
+	return msgs[0]
 }

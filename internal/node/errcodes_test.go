@@ -1,10 +1,13 @@
 package node
 
 import (
+	"context"
 	"errors"
 	"fmt"
+	"strings"
 	"testing"
 
+	"github.com/wallter/a2p2/internal/core"
 	"github.com/wallter/a2p2/internal/grants"
 	"github.com/wallter/a2p2/internal/wire"
 )
@@ -26,5 +29,16 @@ func TestARefusedAddressIsToldToAPersonAsNotAllowed(t *testing.T) {
 	}
 	if ue, ok := AsUserError(errors.New("disk")); ok {
 		t.Errorf("a fault of the machine is told as a refusal: %+v", ue)
+	}
+}
+
+func TestATooLongMessageSaysSoInPlainWords(t *testing.T) {
+	t.Parallel()
+	e := newSurf(t)
+	alice := e.agent("alice")
+	_, err := e.s.Send(context.Background(), SendInput{Agent: alice, Text: strings.Repeat("x", core.MaxBodyBytes+1)})
+	if !isUser(err) || !strings.Contains(err.Error(), "too long") || !strings.Contains(err.Error(), "16384 bytes") ||
+		strings.Contains(err.Error(), "S3") || strings.Contains(err.Error(), "too_large") {
+		t.Fatalf("too long: %v", err)
 	}
 }

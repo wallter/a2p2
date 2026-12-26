@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"slices"
-	"sync"
 	"testing"
 
 	"github.com/wallter/a2p2/internal/core"
@@ -29,35 +28,6 @@ func threeAdmins(t *testing.T) (a, b, c *lnode, room string) {
 	c.pull(room, b)
 	wantNodes(t, "admins", c.state(room).Admins, a.id, b.id, c.id)
 	return a, b, c, room
-}
-
-var (
-	fakeMu    sync.Mutex
-	fakeNodes = map[int]string{}
-)
-
-func fakeNode(i int) string {
-	fakeMu.Lock()
-	defer fakeMu.Unlock()
-	if id, ok := fakeNodes[i]; ok {
-		return id
-	}
-	id := derive([]byte(fmt.Sprintf("fake node %d", i))).NodeID()
-	fakeNodes[i] = id
-	return id
-}
-
-func flood(t *testing.T, b *lnode, room string, from, n int) []string {
-	t.Helper()
-	var out []string
-	for i := from; i < from+n; i++ {
-		got := b.change(room, Change{Kind: core.EntryAdmin, Target: fakeNode(i), Name: "x"})
-		if got.Effect != EffectPending || got.Reason != members.ReasonNeedsSecond {
-			t.Fatalf("flood entry %d: %+v", i, got)
-		}
-		out = append(out, got.Entry)
-	}
-	return out
 }
 
 func raisedFor(t *testing.T, n *lnode, room, entry string) bool {
