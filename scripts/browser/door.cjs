@@ -113,6 +113,7 @@ module.exports = async function door(s, browser) {
       if (!await open.isVisible()) await page.getByRole("button", { name: "Look for computers again" }).click({ timeout: 500 }).catch(() => {});
       return open.isVisible();
     });
+    await page.mouse.move(1, 1); // nothing fills in under a resting pointer
     await at("studio").getByText("fix-login").waitFor();
     assert.match(await at("studio").innerText(), /new here/);
     assert.equal(await list.getByRole("region").count(), 2);

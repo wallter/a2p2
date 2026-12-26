@@ -38,8 +38,12 @@ func TestStaticAssetsAndHeaders(t *testing.T) {
 		if resp.StatusCode != 200 || len(b) == 0 || strings.Contains(string(b), tok) {
 			t.Fatalf("%s: status %d len %d", p, resp.StatusCode, len(b))
 		}
+		kept := "no-cache"
+		if p == "/" {
+			kept = "no-store"
+		}
 		for k, v := range map[string]string{"Content-Security-Policy": "default-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
-			"X-Content-Type-Options": "nosniff", "Referrer-Policy": "no-referrer", "Cache-Control": "no-store"} {
+			"X-Content-Type-Options": "nosniff", "Referrer-Policy": "no-referrer", "Cache-Control": kept} {
 			if resp.Header.Get(k) != v {
 				t.Errorf("%s %s = %q", p, k, resp.Header.Get(k))
 			}
@@ -217,7 +221,7 @@ func TestPageApprovesAndDeclinesRequestsNamingExactlyWhatIsApproved(t *testing.T
 	joinRequest(t, admin, joiner, room.ID, node.RoleMember)
 	st := admin.state(t)
 	if len(st.Requests) != 1 || !strings.Contains(st.Requests[0].Text, node.Fingerprint(joiner.id)) ||
-		st.Requests[0].Node != joiner.id || st.Requests[0].Fingerprint != node.Fingerprint(joiner.id) || len(st.Alerts) != 1 {
+		st.Requests[0].Node != joiner.id || st.Requests[0].Fingerprint != node.Fingerprint(joiner.id) || len(st.Alerts) != 0 {
 		t.Fatalf("requests = %+v alerts = %+v", st.Requests, st.Alerts)
 	}
 	q := st.Requests[0]
@@ -486,17 +490,12 @@ func TestConsoleKeepsRequestOrderAndInviteDeadlinesAcrossRooms(t *testing.T) {
 		joinRequest(t, admin, open(t, byte(2+i), admin), room, node.RoleMember)
 	}
 	page := admin.state(t)
-	if page.Status.Waiting != len(want) || len(page.Requests) != len(want) || len(page.Alerts) != len(want) {
+	if page.Status.Waiting != len(want) || len(page.Requests) != len(want) || len(page.Alerts) != 0 {
 		t.Fatalf("requests: %+v, alerts: %+v", page.Requests, page.Alerts)
 	}
-	byID := map[string]localapi.Alert{}
-	for _, a := range page.Alerts {
-		byID[a.ID] = a
-	}
 	for i, q := range page.Requests {
-		alert := byID[q.ID]
-		if q.Room != want[i] || q.Deadline == "" || q.NameFrom != node.NameFromMachine || alert.Room != q.Room || alert.Text != q.Text {
-			t.Fatalf("request %d: %+v, alert: %+v", i, q, alert)
+		if q.Room != want[i] || q.Deadline == "" || q.NameFrom != node.NameFromMachine {
+			t.Fatalf("request %d: %+v", i, q)
 		}
 	}
 }

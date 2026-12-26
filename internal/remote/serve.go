@@ -28,12 +28,15 @@ const (
 	MaxArgs = 64 << 10
 	// MaxResult bounds the result of an answer. A list of messages stops at
 	// PageBytes and says that there is more.
-	MaxResult = 1 << 20
+	MaxResult = MaxReply - 1<<10 // the reply around it has its place too
 	PageBytes = 256 << 10
 	// MaxKey bounds the key of a write.
 	MaxKey = 128
-	// Timeout is how long one operation may take, as on the page.
+	// Timeout is how long one operation may take on the computer that does it.
 	Timeout = 10 * time.Second
+	// AskTimeout is how long a person waits for another computer: the way there and
+	// back on a slow line, and the operation.
+	AskTimeout = 30 * time.Second
 
 	maxNoted = 4096 // lines remembered as written today
 )

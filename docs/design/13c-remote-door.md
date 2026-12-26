@@ -52,7 +52,7 @@ and says yes. This stores a grant of the kind `device` with the hash of the secr
 
 **The end.** `a2p2 allow stop`, its date (90 days unless `--for` says otherwise), 30 days
 without use, or Sign out on the phone. The grant is read for each request, and a call under
-way is ended with it. A device has at most 16 calls under way. A request ends after 60
+way is ended with it. A device has at most 16 calls under way. A request ends after 80
 seconds with all of its answer, so a visitor that stops reading frees its place. The page at
 7422 has the same limit; a download has 5 minutes of its own.
 

@@ -11,7 +11,7 @@ module.exports = ({ ctx, document, $, errors }) => {
     const baseStatus = { node: "a".repeat(64), local: roomA, human: "human@a", rooms: [{ id: roomA, label: "alpha" }], agents: [] };
     let questions = [];
     ctx.api = async (path) => {
-      if (path.startsWith("/api/state")) return { status: baseStatus, history_version: 1, questions };
+      if (path.startsWith("/api/state")) return { status: baseStatus, room_versions: { [roomA]: 1 }, questions };
       if (path.startsWith("/api/history")) return { entries: [] };
       return {};
     };

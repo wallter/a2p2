@@ -47,6 +47,14 @@ type (
 		// the time of the newest message, both by room.
 		Mentions map[string]int   `json:"mentions,omitempty"`
 		Activity map[string]int64 `json:"activity,omitempty"`
+		Alerts   []Alert          `json:"alerts,omitempty"` // those without a card of their own
+	}
+
+	// RemoteRooms answers the operation rooms. Versions has for each room another
+	// text once its messages may look different.
+	RemoteRooms struct {
+		RoomsResp
+		Versions map[string]string `json:"versions"`
 	}
 
 	// RemoteAgents answers the operation agents: those the page lists.
@@ -74,7 +82,7 @@ type (
 // RemoteHost is this computer as another one sees it through Remote Control
 // (package remote): every handler acts as the person here.
 func RemoteHost(s *node.Surface, version string, board *prompts.Board) remote.Host {
-	start := rand.Text() // the count in HistoryVersion begins anew with the daemon
+	start := rand.Text() // the counts of HistoryVersion and RoomVersions begin anew with the daemon
 	var looks node.PageMemo
 	h := remote.Host{
 		Rights: s.RemoteRights, Note: s.NoteRemote, Now: time.Now,
@@ -105,7 +113,18 @@ func RemoteHost(s *node.Surface, version string, board *prompts.Board) remote.Ho
 			}),
 			"rooms": on(func(ctx context.Context, r RoomListReq, _ remote.Ask) (remote.Done, error) {
 				rs, err := roomList(ctx, s, r)
-				done := remote.Done{Result: rs}
+				if err != nil {
+					return remote.Done{}, err
+				}
+				ids := make([]string, len(rs.Rooms))
+				for i := range rs.Rooms {
+					ids[i] = rs.Rooms[i].ID
+				}
+				versions, err := s.RoomVersions(ctx, ids)
+				for id := range versions {
+					versions[id] = start + "/" + versions[id]
+				}
+				done := remote.Done{Result: RemoteRooms{RoomsResp: rs, Versions: versions}}
 				if r.Room != "" && len(rs.Rooms) == 1 {
 					done.About = rs.Rooms[0].ID
 				}
@@ -167,7 +186,11 @@ func remoteMail(ctx context.Context, s *node.Surface, looks *node.PageMemo) (Rem
 	n := fitCount(len(in.Questions), remote.PageBytes, func(i int) node.Entry { return in.Questions[i] })
 	out := RemoteMail{Mentions: in.Mentions, More: n < len(in.Questions)}
 	out.Questions, out.Replies = MailOf(in.Questions[:n])
-	out.Activity, err = s.RoomActivity(ctx)
+	if out.Activity, err = s.RoomActivity(ctx); err != nil {
+		return RemoteMail{}, err
+	}
+	alerts, err := s.PageAlerts(ctx)
+	out.Alerts = AlertsOf(alerts)
 	return out, err
 }
 

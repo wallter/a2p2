@@ -3,6 +3,7 @@ package node
 import (
 	"context"
 	"fmt"
+	"maps"
 	"slices"
 	"sort"
 	"time"
@@ -178,14 +179,14 @@ func (s *Surface) PeerStatus(ctx context.Context, caller string) (StatusView, er
 }
 
 type PageStatusView struct {
-	RoomActivity   map[string]int64
-	HistoryVersion string
-	Status         StatusView
-	Alerts         []Alert
-	Requests       []RequestView
+	RoomActivity map[string]int64
+	RoomVersions map[string]string
+	Status       StatusView
+	Alerts       []Alert // PageAlerts
+	Requests     []RequestView
 }
 
-func (s *Surface) PageStatus(ctx context.Context, questions []Entry) (PageStatusView, error) {
+func (s *Surface) PageStatus(ctx context.Context) (PageStatusView, error) {
 	pending, err := s.r.Requests(ctx)
 	if err != nil {
 		return PageStatusView{}, err
@@ -198,7 +199,7 @@ func (s *Surface) PageStatus(ctx context.Context, questions []Entry) (PageStatus
 	if err != nil {
 		return PageStatusView{}, err
 	}
-	alerts, err := s.roomAlerts(ctx, report)
+	alerts, err := s.pageAlerts(ctx, report)
 	if err != nil {
 		return PageStatusView{}, err
 	}
@@ -212,23 +213,57 @@ func (s *Surface) PageStatus(ctx context.Context, questions []Entry) (PageStatus
 	if err != nil {
 		return PageStatusView{}, err
 	}
-	version, err := s.HistoryVersion(ctx)
-	if err != nil {
-		return PageStatusView{}, err
-	}
 	activity, err := s.RoomActivity(ctx)
 	if err != nil {
 		return PageStatusView{}, err
 	}
-	return PageStatusView{RoomActivity: activity, HistoryVersion: version, Status: st, Alerts: s.appendAlerts(alerts, st.Allowances, st.Grants, st.Fault, questions), Requests: requests}, nil
+	versions, err := s.RoomVersions(ctx, slices.Collect(maps.Keys(activity)))
+	if err != nil {
+		return PageStatusView{}, err
+	}
+	return PageStatusView{RoomActivity: activity, RoomVersions: versions, Status: st, Alerts: alerts, Requests: requests}, nil
+}
+
+// PageAlerts are the alerts that a page has no card for: requests, questions and
+// permissions it draws from their own lists. Every other alert is among them.
+func (s *Surface) PageAlerts(ctx context.Context) ([]Alert, error) {
+	report, err := s.r.report(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return s.pageAlerts(ctx, report)
+}
+
+func (s *Surface) pageAlerts(ctx context.Context, report roomReport) ([]Alert, error) {
+	as, err := s.roomAlerts(ctx, report)
+	if err != nil {
+		return nil, err
+	}
+	return slices.DeleteFunc(s.appendAlerts(as, nil, nil, s.fault(), nil), func(a Alert) bool { return a.Kind == AlertRequest }), nil
 }
 
 // HistoryVersion is another text once a message, a room or a request may have
 // changed. It begins anew with each start of the daemon.
 func (s *Surface) HistoryVersion(ctx context.Context) (string, error) {
 	version := s.m.st.InboxChanges()
-	expired, err := s.m.st.LatestExpiredCreation(ctx, s.m.now())
-	return fmt.Sprintf("%d/%d", version, expired), err
+	expired, err := s.m.st.ExpiredCreations(ctx, s.m.now())
+	var last int64
+	for _, at := range expired {
+		last = max(last, at)
+	}
+	return fmt.Sprintf("%d/%d", version, last), err
+}
+
+// RoomVersions gives for each of rooms another text once its messages may look
+// different: a message, an edit, a withdrawal, a mark, a file, a name or the end of
+// a text. What an agent read or a message elsewhere changes none.
+func (s *Surface) RoomVersions(ctx context.Context, rooms []string) (map[string]string, error) {
+	expired, err := s.m.st.ExpiredCreations(ctx, s.m.now())
+	out := make(map[string]string, len(rooms))
+	for _, id := range rooms {
+		out[id] = fmt.Sprintf("%d/%d", s.m.st.RoomVersion(id), expired[id])
+	}
+	return out, err
 }
 
 // RoomActivity is the time of the newest message of each room.

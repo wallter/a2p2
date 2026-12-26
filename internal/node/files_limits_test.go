@@ -115,7 +115,7 @@ func TestExpiredSendRequestIsExcludedFromPendingAndDeclinedOnConfirm(t *testing.
 	if st, err := s.Status(ctx); err != nil || st.Waiting != 0 {
 		t.Fatalf("Surface.Status waiting = %d, %v", st.Waiting, err)
 	}
-	if ps, err := s.PageStatus(ctx, nil); err != nil || len(ps.Requests) != 0 || ps.Status.Waiting != 0 {
+	if ps, err := s.PageStatus(ctx); err != nil || len(ps.Requests) != 0 || ps.Status.Waiting != 0 {
 		t.Fatalf("Surface.PageStatus returned expired send requests: %+v %v", ps.Requests, err)
 	}
 

@@ -154,6 +154,7 @@ func (s *Store) Exchange(ctx context.Context, room string, gen int64, fn func(*T
 		}
 		t := &Tx{read: tx, state: stateOf(tx)}
 		t.state.inboxUnchanged = true
+		changesOnly(tx, room)
 		if err := fn(t); err != nil {
 			return err
 		}
@@ -181,7 +182,10 @@ func (t *Tx) execObserved(query string, args ...any) error {
 
 func (t *Tx) Reader() *Reader { return &Reader{tx: t.read} }
 
-func (t *Tx) ApplyLog(b LogBatch) (int64, error) { return applyLog(t.write(), b) }
+func (t *Tx) ApplyLog(b LogBatch) (int64, error) {
+	t.state.view = nil // members and names count in every room
+	return applyLog(t.write(), b)
+}
 
 func (t *Tx) PutRecordPlanned(r *core.VerifiedRecord, gen int64, plan func(*Reader) (RecordPlan, error)) (Outcome, error) {
 	if r == nil || r.ID() == "" {

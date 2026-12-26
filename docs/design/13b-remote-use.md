@@ -33,14 +33,22 @@ hidden rooms) has the id in its key.
 
 - `remote.js` turns the calls of the page into operations; the rest of the page is the
   same code. It asks `status` every 4 seconds while the page is visible, and `rooms`,
-  `mail`, `agents`, `requests` and the open room only when its `changed` is another text,
-  or after 30 seconds. After "not allowed" and "too old" it waits a minute, after "not
+  `mail`, `agents` and `requests` only when its `changed` is another text, or after 30
+  seconds. `rooms` gives a version for each room, and the open room's messages are loaded
+  again only when that one moved ([6d](06d-tools.md#the-page)). An a2p2 before v0.25.0
+  gives none: there every change loads them. After "not allowed" and "too old" it waits a minute, after "not
   reachable" 10 seconds.
+- A good answer to `status` also proves that the same daemon still answers here, so a look
+  is one request. Before a write the page asks for that proof on its own.
+- A `status` has 10 seconds and the page gives up on it after 15, any other call has 30
+  and 35. So a slow computer is told from a dead line to this one, and a dead line shows
+  within 20 seconds.
+- The alerts of that computer come with `mail`.
 - The name and the start of the id stand at the top in a colour of their own, and the name
   stands in the message box, on the button that sends and in the title.
 - The overview of all computers ([6e](06e-sessions.md)) asks each that is ready for
   `sessions` and `status` every 10 seconds, and for `mail` when its `changed` is another
-  text. A computer opened once in this browser stays in it while it cannot be reached.
+  text. Both use one function, `askComputer`, with one memory for each computer. A computer opened once in this browser stays in it while it cannot be reached.
 - Reading marks nothing there. Confirming, settings and files are hints: they are done at
   that computer.
 - "Sent" means that the message is stored there. Trace shows who read it.

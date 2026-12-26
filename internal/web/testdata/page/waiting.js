@@ -14,7 +14,7 @@ module.exports = ({ ctx, document, Element, $, inPage }) => async () => {
   const requests = [{ id: "q_" + "3".repeat(32), kind: "send_files", room, room_label: "team", agent: "bob@a", to: ["everyone"], members: 1,
     text: "THE SENTENCE", body: "report", terms, files: [{ path: "/tmp/r.txt", name: "r.txt", size: 1, sha384: sha, links: 2 }] }];
   ctx.api = async (path, body) => {
-    if (path.startsWith("/api/state")) return { status, history_version: 1, questions, requests, idle_after_s: 1000 };
+    if (path.startsWith("/api/state")) return { status, room_versions: { [room]: 1 }, questions, requests, idle_after_s: 1000 };
     if (path === "/api/seen") return { results: body.entries.map(e => ({ key: e.key, ok: true })) };
     if (path === "/api/send") questions = questions.slice(1);
     return { entries: [] };

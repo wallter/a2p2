@@ -98,6 +98,7 @@ func (s *Store) ShowAt(ctx context.Context, agent, room string, gen int64, rows 
 			rows = rows[n:]
 		}
 		stateOf(tx).inboxLabel = agent
+		changesOnly(tx, noRoom)
 		stateOf(tx).inboxUnchanged = !changed
 		if changed {
 			readingChanged(tx, agent, room)

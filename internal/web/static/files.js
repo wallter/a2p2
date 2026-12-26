@@ -74,6 +74,7 @@ function filesOf(m, redraw) {
   return box;
 }
 
+const FILE_WAIT = 330000; // the daemon stops sending after 5 minutes
 async function download(m, f, redraw) {
   const key = m.id + "/" + f.sha384;
   if (pendingFiles.has(key)) return;
@@ -83,7 +84,7 @@ async function download(m, f, redraw) {
     syncFileViews(key);
     const q = "room=" + encodeURIComponent(m.room) + "&msg=" + encodeURIComponent(m.id) + "&sha=" + encodeURIComponent(f.sha384);
     await checkRun(true);
-    const r = await fetch("/api/file?" + q, { headers: { Authorization: "Bearer " + token } });
+    const r = await fetch("/api/file?" + q, { headers: { Authorization: "Bearer " + token }, signal: AbortSignal.timeout(FILE_WAIT) });
     if (r.status === 401) { showAuthFail(SIGNED_OUT); return; }
     if (!fromRun(r)) throw new Error(signedOut || "request failed (" + r.status + ")");
     const ct = r.headers.get("Content-Type") || "";

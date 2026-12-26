@@ -26,15 +26,6 @@ import (
 )
 
 const (
-	readHeaderTimeout = 5 * time.Second
-	readTimeout       = 30 * time.Second
-	idleTimeout       = 60 * time.Second
-	// writeTimeout covers a whole request: reading it, the call and, for at
-	// least 20 s, a reader that is slow to take the answer.
-	writeTimeout = 60 * time.Second
-
-	maxHeaderBytes = 16 << 10
-
 	// retryEvery is how often a port that was taken is tried again.
 	retryEvery = 30 * time.Second
 	// saidEvery is the least time between two log lines for the same refusal.
@@ -75,7 +66,7 @@ type Door struct {
 
 // New makes a closed door. It closes for good when ctx ends.
 func New(ctx context.Context, o Opts) *Door {
-	return &Door{o: o, ctx: ctx, run: web.Random(16), writeTimeout: writeTimeout}
+	return &Door{o: o, ctx: ctx, run: web.Random(16), writeTimeout: web.WriteTimeout}
 }
 
 // Status is what a person reads about the door.
@@ -201,8 +192,7 @@ func (d *Door) serve(ln net.Listener) {
 	if d.o.Wrap != nil {
 		h = d.o.Wrap(h)
 	}
-	srv := &http.Server{Handler: h, ReadHeaderTimeout: readHeaderTimeout, ReadTimeout: readTimeout, WriteTimeout: d.writeTimeout,
-		IdleTimeout: idleTimeout, MaxHeaderBytes: maxHeaderBytes, BaseContext: func(net.Listener) context.Context { return d.ctx }}
+	srv := web.NewServer(h, d.writeTimeout, func(net.Listener) context.Context { return d.ctx })
 	d.srv = srv
 	go func() {
 		if err := srv.Serve(ln); !errors.Is(err, http.ErrServerClosed) {

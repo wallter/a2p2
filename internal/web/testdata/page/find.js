@@ -10,7 +10,7 @@ module.exports = ({ ctx, document, Element, $, inPage, idle }) => async () => {
   const last = { ...msg("l".repeat(64), b, "newest"), thread: root.id };
   const asked = [];
   ctx.api = async (path) => {
-    if (path.startsWith("/api/state")) return { status, history_version: 1 };
+    if (path.startsWith("/api/state")) return { status, room_versions: { [a]: 1, [b]: 1 } };
     if (path.startsWith("/api/thread")) return { entries: [root, hit, last] };
     if (path.startsWith("/api/search")) { asked.push(path); return { entries: path.includes("none") ? [] : [root, hit] }; }
     return { entries: [msg("m1", a, "only this is loaded")] };

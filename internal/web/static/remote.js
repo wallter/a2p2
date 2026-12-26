@@ -12,7 +12,7 @@ const ofComputer = (key) => far ? key + "." + far : key;
 // A third computer's person may well be the one who reads this.
 const there = (text) => !far ? text : text.replace("this machine", "that machine").replace("This machine", "That machine").replace(", not you", "");
 
-const farNow = { name: "", may: ["see"], trouble: null, data: null, prompts: [], promptsAt: "" };
+const farNow = { name: "", may: ["see"], trouble: null };
 try { farNow.name = sessionStorage.getItem(ofComputer("a2p2.name")) || ""; } catch {}
 const farName = () => escapeDisplay(farNow.name || "") || fp(far);
 
@@ -37,30 +37,34 @@ async function farApi(path, body, stillCurrent, signal) {
   throw new Error("this works only at that computer");
 }
 
-const farPath = (op) => "/api/remote/" + encodeURIComponent(far) + "/" + op;
-function askFar(op, args, signal) {
+const pathAt = (id, op) => "/api/remote/" + encodeURIComponent(id) + "/" + op;
+function askAt(id, op, args, signal) {
   const q = new URLSearchParams(args || {}).toString();
-  return localApi(farPath(op) + (q ? "?" + q : ""), undefined, undefined, signal);
+  return localApi(pathAt(id, op) + (q ? "?" + q : ""), undefined, undefined, signal);
+}
+const askFar = (op, args, signal) => askAt(far, op, args, signal);
+
+// What each computer said last, by its ID: one memory for all who ask.
+const told = new Map();
+// askComputer asks the small question each time, and for each part only after a change.
+async function askComputer(id, parts, signal) {
+  if (!told.has(id)) told.set(id, {});
+  const known = told.get(id), st = await askAt(id, "status", null, signal);
+  const none = { prompts: !st.prompts, requests: !st.waiting };
+  await Promise.all([...parts, "prompts"].map(async (part) => {
+    const stamp = part === "prompts" ? st.prompts || "" : st.changed, last = known[part];
+    if (last?.stamp === stamp && (part === "prompts" || Date.now() - last.at <= FAR_ALL_AGAIN)) return;
+    known[part] = { stamp, at: Date.now(), said: none[part] ? { [part]: [] } : await askAt(id, part, null, signal) };
+  }));
+  return Object.fromEntries([["status", st], ...[...parts, "prompts"].map((part) => [part, known[part].said])]);
 }
 
-// farState asks one small question each time, and for the rest only after a change.
 async function farState(signal) {
-  await localApi("/api/state?check=1", undefined, undefined, signal);
   const t = farNow.trouble;
   if (t && Date.now() < t.next) throw t.error;
   try {
-    const st = await askFar("status", null, signal);
-    let d = farNow.data;
-    if (!d || d.changed !== st.changed || Date.now() - d.at > FAR_ALL_AGAIN) {
-      const [list, mail, who, waiting] = await Promise.all(
-        [askFar("rooms", null, signal), askFar("mail", null, signal), askFar("agents", null, signal),
-          st.waiting ? askFar("requests", null, signal) : { requests: [] }]);
-      d = farNow.data = { changed: st.changed, at: Date.now(), list, mail, who, waiting };
-    }
-    if ((st.prompts || "") !== farNow.promptsAt) {
-      farNow.prompts = st.prompts ? (await askFar("prompts", null, signal)).prompts : [];
-      farNow.promptsAt = st.prompts || "";
-    }
+    const { status: st, rooms: list, mail, agents: who, requests: waiting, prompts } =
+      await askComputer(far, ["rooms", "mail", "agents", "requests"], signal);
     farNow.trouble = null;
     farNow.may = st.may || ["see"];
     if (st.name !== farNow.name) {
@@ -69,10 +73,11 @@ async function farState(signal) {
     }
     renderWhere();
     return {
-      status: { node: far, name: st.name, human: st.human, local: st.local, rooms: d.list.rooms, agents: d.who.agents || [], listeners: d.who.listeners },
-      agents_omitted: d.who.agents_omitted, idle_after_s: d.who.idle_after_s, history_version: st.changed,
-      room_activity: d.mail.activity, human_mentions: d.mail.mentions,
-      questions: d.mail.questions, replies: d.mail.replies, requests: d.waiting.requests, prompts: farNow.prompts,
+      status: { node: far, name: st.name, human: st.human, local: st.local, rooms: list.rooms, agents: who.agents || [], listeners: who.listeners },
+      agents_omitted: who.agents_omitted, idle_after_s: who.idle_after_s,
+      room_versions: list.versions || Object.fromEntries(list.rooms.map((r) => [r.id, st.changed])), // none before v0.25.0
+      room_activity: mail.activity, human_mentions: mail.mentions, alerts: mail.alerts,
+      questions: mail.questions, replies: mail.replies, requests: waiting.requests, prompts: prompts.prompts,
     };
   } catch (e) {
     if (FAR_RETRY[e.code]) {
@@ -117,7 +122,7 @@ async function farWrite(op, body, signal) {
     farKeys.set(what, Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, "0")).join(""));
     keepFarKeys();
   }
-  const done = await localApi(farPath(op), { ...body, key: farKeys.get(what) }, undefined, signal);
+  const done = await localApi(pathAt(far, op), { ...body, key: farKeys.get(what) }, undefined, signal);
   farKeys.delete(what);
   keepFarKeys();
   return done;

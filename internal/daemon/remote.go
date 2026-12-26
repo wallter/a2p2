@@ -41,7 +41,7 @@ func newControl(id *peer.Identity, book *addrbook.Book, rooms *node.Rooms, g *ga
 	ctl = peer.NewControl(id, book, peer.ControlOpts{Member: rooms.SharesRoom, Usable: usable,
 		Serve: func(ctx context.Context, from string, q remote.Request) remote.Reply {
 			if !g.enter() {
-				return remote.Reply{Code: "failed", Error: errStopping.Error()}
+				return remote.Reply{Code: remote.CodeFailed, Error: errStopping.Error()}
 			}
 			defer g.leave()
 			return side.serve(ctx, from, q)

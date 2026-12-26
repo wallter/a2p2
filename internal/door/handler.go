@@ -8,7 +8,6 @@ import (
 	"net/http"
 	"net/url"
 	"sync"
-	"time"
 
 	"github.com/wallter/a2p2/internal/localapi"
 	"github.com/wallter/a2p2/internal/node"
@@ -18,11 +17,8 @@ import (
 //go:embed static
 var assets embed.FS
 
-const (
-	callTimeout = 10 * time.Second
-	// maxAtOnce bounds the calls of one device under way at a time.
-	maxAtOnce = 16
-)
+// maxAtOnce bounds the calls of one device under way at a time.
+const maxAtOnce = 16
 
 // handler is everything that can be reached through the door. The local page's
 // own calls are not here: a phone uses this computer as the page uses another
@@ -31,8 +27,8 @@ func (d *Door) handler(set node.Door) http.Handler {
 	mux := http.NewServeMux()
 	index := web.Files(mux)
 	mux.HandleFunc("GET /{$}", d.page(index))
-	mux.HandleFunc("GET /door.js", file("door.js", "text/javascript"))
-	mux.HandleFunc("GET /door.css", file("door.css", "text/css"))
+	mux.HandleFunc("GET /door.js", web.Plain(assets, "door.js"))
+	mux.HandleFunc("GET /door.css", web.Plain(assets, "door.css"))
 	mux.HandleFunc("POST /api/door", d.signin)
 	mux.HandleFunc("POST /api/session", d.session)
 	mux.HandleFunc("POST /api/door/out", d.signout)
@@ -43,18 +39,10 @@ func (d *Door) handler(set node.Door) http.Handler {
 	return d.guard(set, mux)
 }
 
-func file(name, kind string) http.HandlerFunc {
-	b, _ := assets.ReadFile("static/" + name)
-	return func(w http.ResponseWriter, _ *http.Request) {
-		w.Header().Set("Content-Type", kind+"; charset=utf-8")
-		_, _ = w.Write(b)
-	}
-}
-
 // page gives the page to a device that is signed in, always as that of a named
 // computer, and the sign-in to any other.
 func (d *Door) page(index http.HandlerFunc) http.HandlerFunc {
-	signin := file("door.html", "text/html")
+	signin := web.Page(assets, "door.html")
 	return func(w http.ResponseWriter, r *http.Request) {
 		_, ok, err := d.o.Surface.Device(r.Context(), secretOf(r))
 		switch {
@@ -129,7 +117,7 @@ func (d *Door) signedIn(fn func(*http.Request, node.Device) (any, error)) http.H
 		}
 		ctx, cancel := context.WithDeadlineCause(ctx, dev.Until, errEnded)
 		defer cancel()
-		ctx, cancel = context.WithTimeout(ctx, callTimeout)
+		ctx, cancel = context.WithTimeout(ctx, web.AskLimit(r.PathValue("op")))
 		defer cancel()
 		v, err := fn(r.WithContext(ctx), dev)
 		switch {

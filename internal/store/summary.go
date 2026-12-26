@@ -17,7 +17,8 @@ type textNote struct {
 type txState struct {
 	inboxLabel     string
 	inboxUnchanged bool
-	nothing        bool // no row changed, so nobody is told
+	view           *string // changesOnly
+	nothing        bool    // no row changed, so nobody is told
 	s              *Store
 	write          bool
 	notes          []textNote

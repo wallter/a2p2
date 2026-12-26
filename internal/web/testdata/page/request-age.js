@@ -49,7 +49,7 @@ module.exports = ({ ctx, $, inPage }) => {
       },
     ];
     ctx.api = async (path) => {
-      if (path.startsWith("/api/state")) return { status: baseStatus, history_version: 1, requests: reqs, alerts: [], questions: [] };
+      if (path.startsWith("/api/state")) return { status: baseStatus, room_versions: { [roomA]: 1 }, requests: reqs, alerts: [], questions: [] };
       if (path.startsWith("/api/history")) return { entries: [] };
       return {};
     };

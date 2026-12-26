@@ -11,3 +11,8 @@ func TestAPromptIsAllowedOnlyOnPurposeBelowItsWholeText(t *testing.T) {
 	t.Parallel()
 	runScenario(t, "prompts")
 }
+
+func TestACallWithoutAnAnswerEndsAndEveryAlertIsDrawn(t *testing.T) {
+	t.Parallel()
+	runScenario(t, "silent")
+}
