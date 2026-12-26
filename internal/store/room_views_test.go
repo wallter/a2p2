@@ -1,6 +1,7 @@
 package store
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/wallter/a2p2/internal/core"
@@ -61,5 +62,13 @@ func TestARoomsVersionMovesWithItsOwnMessagesOnly(t *testing.T) {
 	}
 	if s.RoomVersion(other) == was {
 		t.Error("a change that names no room must count for every room")
+	}
+}
+
+func TestThePollForEndedTextsDoesNotWalkAllRecords(t *testing.T) {
+	t.Parallel()
+	s, _ := openTest(t)
+	if plan := queryPlan(t, s, sqlExpiredCreations); !strings.Contains(plan[0], "SEARCH records USING INDEX records_expiry (created<?)") {
+		t.Fatal(plan)
 	}
 }
