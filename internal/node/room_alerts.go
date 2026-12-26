@@ -23,6 +23,8 @@ const (
 	AlertRemoved = "removed"
 
 	AlertPermission = "permission"
+
+	AlertStorage = "storage"
 )
 
 const MissingAlertAfter = 24 * time.Hour

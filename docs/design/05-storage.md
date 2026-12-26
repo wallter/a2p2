@@ -98,6 +98,13 @@ before an upgrade, and whether text that arrives is kept
 (`TestAClockThatIsWrongForAWhileDeletesNothing`). Not covered: a clock that
 stays wrong for longer than that.
 
+**The disk fails (D238).** Every transaction, read and write of a stored file goes
+through `Store.fault` or `FileFault`, which make an error of the disk a `store.Fault`: full,
+read-only, failing or damaged. It stands until `Store.TryWrite` can write 1 MiB to
+the home and a row to the database. While it stands that is tried at most every 10 seconds, by
+the scheduler and by whoever asks for the status; `a2p2 doctor` always
+tries. A damaged database stands until the daemon starts again.
+
 **The starts of streams.** Every start of a daemon begins a stream in each
 room it writes in, and every view of a room needs the first record of each:
 its time and the streams it goes on from. The store keeps those links in

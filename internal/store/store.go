@@ -57,6 +57,7 @@ type Store struct {
 	texts  textCache
 	starts streamStarts
 	rooms  roomsKept
+	faults faults
 }
 
 func (s *Store) Changes() int64 { return s.changes.Load() }
@@ -158,7 +159,7 @@ func (s *Store) Scrub(ctx context.Context) error {
 	}
 	var busy, logFrames, moved int
 	if err := s.db.QueryRowContext(ctx, `PRAGMA wal_checkpoint(TRUNCATE)`).Scan(&busy, &logFrames, &moved); err != nil {
-		return err
+		return s.fault(err)
 	}
 	if busy != 0 {
 		return ErrScrubIncomplete
@@ -180,6 +181,10 @@ func (s *Store) Check(ctx context.Context) error {
 }
 
 func (s *Store) tx(ctx context.Context, fn func(*sql.Tx) error) error {
+	return s.fault(s.commit(ctx, fn))
+}
+
+func (s *Store) commit(ctx context.Context, fn func(*sql.Tx) error) error {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err

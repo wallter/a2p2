@@ -118,12 +118,12 @@ func hook(tx *sql.Tx, point string) error {
 func (s *Store) View(ctx context.Context, fn func(*Reader) error) error {
 	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
 	if err != nil {
-		return err
+		return s.fault(err)
 	}
 	defer tx.Rollback()
 	txStates.Store(tx, &txState{s: s})
 	defer txStates.Delete(tx)
-	return endedBy(ctx, fn(&Reader{tx: tx}))
+	return s.fault(endedBy(ctx, fn(&Reader{tx: tx})))
 }
 
 func (s *Store) Seen(ctx context.Context, agent, room string, plan func(*Reader) (SeenPlan, error)) error {

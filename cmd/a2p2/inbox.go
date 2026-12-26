@@ -231,7 +231,7 @@ func exitCode(err error) int {
 		return exitWaitRanOut
 	case errors.As(err, &tl):
 		return exitTooLong
-	case errors.As(err, &le) && le.Code == node.ErrorInternal:
+	case errors.As(err, &le) && (le.Code == node.ErrorInternal || le.Code == node.ErrorStorage):
 		return 1
 	case errors.As(err, &le):
 		return 2

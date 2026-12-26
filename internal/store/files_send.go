@@ -81,7 +81,7 @@ func (s *Store) WriteWithFiles(ctx context.Context, now time.Time, sf SendFiles,
 	msha := core.SHA384Hex(sf.Manifest)
 	dir := s.abs("blobs/" + sf.Room)
 	if err := s.mkdirSynced(dir); err != nil {
-		return nil, fileErr("write", err)
+		return nil, fileErr("write", s.FileFault(err))
 	}
 
 	var wrote []putPath
@@ -104,7 +104,7 @@ func (s *Store) WriteWithFiles(ctx context.Context, now time.Time, sf SendFiles,
 		}
 	}
 	if err := syncDir(dir); err != nil {
-		return failed(fileErr("write", err))
+		return failed(fileErr("write", s.FileFault(err)))
 	}
 	var r *core.VerifiedRecord
 	err := s.tx(ctx, func(tx *sql.Tx) error {
@@ -225,7 +225,7 @@ func (s *Store) copyApproved(room, req string, idx int, sha string, size int64) 
 	tmp := filepath.Join(filepath.Dir(dst), tmpName())
 	out, err := os.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
 	if err != nil {
-		return fileErr("write", err)
+		return fileErr("write", s.FileFault(err))
 	}
 	h := sha512.New384()
 	n, err := io.Copy(io.MultiWriter(out, h), io.LimitReader(in, size+1))
@@ -244,7 +244,7 @@ func (s *Store) copyApproved(room, req string, idx int, sha string, size int64) 
 	if err != nil {
 		_ = os.Remove(tmp)
 	}
-	return fileErr("write", err)
+	return fileErr("write", s.FileFault(err))
 }
 
 func (s *Store) putBlob(room, sha string, write func(io.Writer) error) error {
@@ -255,7 +255,7 @@ func (s *Store) putBlob(room, sha string, write func(io.Writer) error) error {
 	tmp := filepath.Join(filepath.Dir(dst), tmpName())
 	f, err := os.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
 	if err != nil {
-		return fileErr("write", err)
+		return fileErr("write", s.FileFault(err))
 	}
 	err = write(f)
 	if err == nil {
@@ -270,7 +270,7 @@ func (s *Store) putBlob(room, sha string, write func(io.Writer) error) error {
 	if err != nil {
 		_ = os.Remove(tmp)
 	}
-	return fileErr("write", err)
+	return fileErr("write", s.FileFault(err))
 }
 
 func (s *Store) DecideSend(ctx context.Context, id, state, reason string, now time.Time) error {

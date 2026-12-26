@@ -249,6 +249,8 @@ func (f *Files) stageOne(id string, i int, given string, prior *store.MessageFil
 	case errors.Is(err, store.ErrTooLarge):
 		return store.DraftFile{}, &UserError{Code: ErrorInvalid,
 			Msg: errorf("cannot attach %s: it grew while it was staged; ask again", display.EscapeDisplay(given))}
+	case errors.As(err, new(*store.Fault)):
+		return store.DraftFile{}, err
 	case err != nil:
 		fe := store.FileErrorOf("read", err)
 		return store.DraftFile{}, badFileFrom(attachWords(given, fe), fe)

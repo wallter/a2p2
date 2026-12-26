@@ -108,6 +108,9 @@ type (
 
 		Files FilesUsage `json:"files"`
 
+		// Storage is what is wrong with the disk that holds the home.
+		Storage *Storage `json:"storage,omitempty"`
+
 		// Database is the size in bytes of the database with its write-ahead log.
 		Database int64 `json:"database,omitempty"`
 
@@ -121,6 +124,13 @@ type (
 
 		// Door is the door for a phone, nil while it is off.
 		Door *StatusDoor `json:"door,omitempty"`
+	}
+
+	Storage struct {
+		Kind  string `json:"kind"`
+		Text  string `json:"text"`
+		Fix   string `json:"fix"`
+		Since string `json:"since"`
 	}
 
 	Unattended struct {
@@ -150,6 +160,9 @@ func StatusOf(st node.StatusView, listen []string, info Info) Status {
 		Network: statusNetwork(st), Waiting: st.Waiting, Levels: st.Levels, Reach: st.Reach}
 	if out.Levels == nil {
 		out.Levels = []store.AgentLevel{}
+	}
+	if f := st.Storage; f != nil {
+		out.Storage = &Storage{Kind: f.Kind, Text: f.What(), Fix: f.Do(), Since: Time(f.Since)}
 	}
 	if len(st.Grants)+len(st.Allowances) > 0 {
 		out.Permissions = append(grantsOf(st.Grants), permissionsOf(st.Allowances)...)

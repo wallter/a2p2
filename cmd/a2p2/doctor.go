@@ -3,6 +3,7 @@ package main
 import (
 	"bufio"
 	"cmp"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -110,7 +111,9 @@ func runDoctor(c *cmd, w io.Writer, o harness.Options) error {
 				alerts, n, err := alertChecks(c, 0, &st)
 				add("waiting for you", err, fmt.Sprintf("%d thing(s)", n), "")
 				warns = append(warns, alerts...)
-				if st.Database > 0 {
+				if f := st.Storage; f != nil {
+					add("database", errors.New(f.Text+" (since "+clock(f.Since)+")"), "", f.Fix)
+				} else if st.Database > 0 {
 					add("database", nil, display.FormatBytes(st.Database), "")
 				}
 				if st.OpenFiles != nil {

@@ -51,6 +51,7 @@ type StatusView struct {
 	Network Network
 	Decided Network
 	Fault   string
+	Storage *store.Fault
 
 	Writers map[string][]WriterView
 
@@ -332,6 +333,7 @@ func (s *Surface) statusForRooms(ctx context.Context, report roomReport, mode st
 	}
 	out.Allowances, out.RecordForks = allowances, forks
 	out.Fault, out.Levels, out.Reach = s.fault(), levels, s.ReachNow()
+	out.Storage = s.m.st.TryWrite(ctx, false)
 	out.Files, out.RoomFiles = files, roomFiles
 	return out, nil
 }
@@ -435,6 +437,9 @@ func (s *Surface) peers(ctx context.Context, rooms []RoomInfo, peersOnly bool) (
 	return out, err
 }
 
+// TryStorage writes to the disk, for doctor: what fails stands in Status.
+func (s *Surface) TryStorage(ctx context.Context) { s.m.st.TryWrite(ctx, true) }
+
 func (s *Surface) Alerts(ctx context.Context, wait time.Duration) ([]Alert, error) {
 	if wait < 0 || wait > MaxWait {
 		return nil, userErr("wait is 0 to 120 seconds")
@@ -480,6 +485,9 @@ func (s *Surface) roomAlerts(ctx context.Context, report roomReport) ([]Alert, e
 	as, err := s.r.alertsForRooms(ctx, report)
 	if err != nil {
 		return nil, err
+	}
+	if f := s.m.st.TryWrite(ctx, false); f != nil {
+		as = append(as, Alert{Kind: AlertStorage, Text: f.What() + ". " + f.Do(), Since: f.Since})
 	}
 	for _, r := range report.rooms {
 		if s.mayBeRemoved(r) {

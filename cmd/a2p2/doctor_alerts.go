@@ -32,6 +32,9 @@ func alertChecks(c *cmd, waitMS int64, st *localapi.Status) ([]harness.Check, in
 	if err := cl.Call(c.ctx, "alerts", localapi.WaitReq{WaitMS: waitMS}, &res); err != nil {
 		return nil, 0, err
 	}
+	if st != nil { // its line is "database"
+		res.Alerts = slices.DeleteFunc(res.Alerts, func(a localapi.Alert) bool { return a.Kind == node.AlertStorage })
+	}
 	n, more := len(res.Alerts), 0
 	var rooms map[string]string
 	if !*c.json && n > 0 {

@@ -237,7 +237,7 @@ func fileErr(op string, err error) error {
 	switch {
 	case err == nil:
 		return nil
-	case errors.As(err, &fe):
+	case errors.As(err, &fe), errors.As(err, new(*Fault)):
 		return err
 	case errors.Is(err, fs.ErrNotExist):
 		return &FileError{Op: op, Code: "not_found", err: fs.ErrNotExist}

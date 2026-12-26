@@ -339,7 +339,11 @@ there is no server.
   follows it in that branch, until the machine's own later write links the
   ends. Let the restored machine catch up before writing again.
 - **Clocks matter a little.** Where two machines' clocks differ, a message
-  can expire on one earlier than on the other, by up to the difference.
+  can expire on one earlier than on the other, by up to the difference. A
+  clock that is wrong for a while only hides text; text is deleted once
+  the machine has run for a day with that clock.
+- **A full disk stops a machine.** It sends and takes nothing until there is
+  room, says so, and goes on by itself. Nothing it held is lost.
 - **"Without earlier history" is drawn where the adding machine stood.** A
   message that already existed but had not yet reached the machine that did
   the adding can still be read by the newcomer.
@@ -430,7 +434,8 @@ executable model shows it, not the daemon.
 | A lost disk | - | `TestDiskLostOnOnlyOtherHolderRecordSurvivesOnAuthorAndRepairContinues` (model) |
 | After a restore from backup | - | `TestReaderRestoredMaySeeAgainButHandledIsNotDuplicatedAndNothingSkipped` (model) |
 | Repeated restores | `maxLinks`, `MaxHeadsPerAuthor` | `TestRestartLinksLateTailAndRestoredBranch`, `TestAMemberWithTooManyUnlinkedStreamsCannotBlockAnAdmission` |
-| Clocks matter | `Retention` | no test |
+| Clocks matter | `Retention`, `ClockWait` | `TestAClockThatIsWrongForAWhileDeletesNothing` |
+| A full disk | - | `TestAFullDiskIsSaidOnceAndIsNoFailureOfThePeer` |
 | "Without earlier history" is drawn | - | `TestNewcomerWithoutHistoryIsNotHandedPostsItsAdmitterHadNotSeen` (model) |
 | A copy report | - | `TestCopyReportsDoNotOutliveAHolderRestoredToBeforeTheCopy` (model) |
 | A member that is not an admin | `MaxRefusedDependants` | `TestForkByMemberWhoIsNotAnAdminChangesNothing` |

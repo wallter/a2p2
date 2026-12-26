@@ -3,6 +3,7 @@ package node
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"slices"
 	"time"
 
@@ -100,6 +101,9 @@ func unavailable(err error) error {
 	var pe *wire.PullError
 	if errors.As(err, &pe) {
 		return pe
+	}
+	if !errors.As(err, new(*store.Fault)) && !errors.Is(err, context.Canceled) { // a fault has its own line
+		slog.Warn("a pull of another machine could not be answered", "err", err)
 	}
 	return wire.Refuse(503, wire.CodeUnavailable, "")
 }

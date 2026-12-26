@@ -53,7 +53,7 @@ func touchAgent(tx *sql.Tx, a Agent, now time.Time, keepRoute bool) (Agent, erro
 func (s *Store) MarkActive(ctx context.Context, id string, now time.Time, every time.Duration) error {
 	_, err := s.db.ExecContext(ctx, `UPDATE agents SET last_active_at = ? WHERE id = ? AND last_active_at < ?`,
 		ms(now), id, ms(now.Add(-every)))
-	return err
+	return s.fault(err)
 }
 
 func (s *Store) Agents(ctx context.Context) ([]Agent, error) {

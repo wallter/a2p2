@@ -78,12 +78,12 @@ var stageOpened func()
 func (s *Store) stageCopy(req string, n int, f *os.File, max int64) (Staged, error) {
 	dir := s.abs(stageDirRel(req))
 	if err := s.mkdirSynced(dir); err != nil {
-		return Staged{}, fileErr("write", err)
+		return Staged{}, fileErr("write", s.FileFault(err))
 	}
 	tmp := filepath.Join(dir, tmpName())
 	out, err := os.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
 	if err != nil {
-		return Staged{}, fileErr("write", err)
+		return Staged{}, fileErr("write", s.FileFault(err))
 	}
 	h := sha512.New384()
 	size, err := io.Copy(io.MultiWriter(out, h), io.LimitReader(f, max+1))
@@ -107,7 +107,7 @@ func (s *Store) stageCopy(req string, n int, f *os.File, max int64) (Staged, err
 	}
 	if err != nil {
 		_ = os.Remove(tmp)
-		return Staged{}, fileErr("write", err)
+		return Staged{}, fileErr("write", s.FileFault(err))
 	}
 	return Staged{Size: size, SHA384: hex.EncodeToString(h.Sum(nil))}, nil
 }
