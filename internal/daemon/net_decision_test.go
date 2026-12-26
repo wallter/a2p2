@@ -1,6 +1,7 @@
 package daemon
 
 import (
+	"crypto/tls"
 	"net"
 	"strings"
 	"testing"
@@ -31,6 +32,17 @@ func accepts(addr string) bool {
 	return true
 }
 
+// certAt returns the certificate of what listens at addr, or empty. Once a
+// daemon has left a port, another program on the computer can take it.
+func certAt(addr string) string {
+	c, err := tls.DialWithDialer(&net.Dialer{Timeout: 5 * time.Second}, "tcp4", addr, &tls.Config{InsecureSkipVerify: true})
+	if err != nil {
+		return ""
+	}
+	defer c.Close()
+	return string(c.ConnectionState().PeerCertificates[0].Raw)
+}
+
 func TestANetworkingDecisionIsAppliedByTheDaemonItself(t *testing.T) {
 	t.Parallel()
 	m := newMachineOpts(t, "solo", nil, true)
@@ -40,13 +52,14 @@ func TestANetworkingDecisionIsAppliedByTheDaemonItself(t *testing.T) {
 	if st.Network.Applied != "" || len(st.Listen) != 1 || st.Listen[0] != addr {
 		t.Fatalf("on: %+v %v", st.Network, st.Listen)
 	}
-	surfacetest.Eventually(t, 60*time.Second, "the listener to accept", func() bool { return accepts(addr) })
+	var own string
+	surfacetest.Eventually(t, 60*time.Second, "the listener to answer", func() bool { own = certAt(addr); return own != "" })
 	st = m.decide(localapi.NetReq{State: node.NetworkOff})
 	if len(st.Listen) != 0 || st.PID != pid {
 		t.Fatalf("off: listen %v pid %d (was %d)", st.Listen, st.PID, pid)
 	}
-	if accepts(addr) {
-		t.Fatal("networking off, yet the address still accepts connections")
+	if certAt(addr) == own {
+		t.Fatal("networking off, yet the daemon still accepts connections")
 	}
 	if m.done == nil {
 		t.Fatal("the daemon stopped")

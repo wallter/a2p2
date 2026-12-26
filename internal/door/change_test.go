@@ -117,10 +117,22 @@ func (l smallBuffers) Accept() (net.Conn, error) {
 
 func TestAVisitorThatStopsReadingHoldsNoCallForLong(t *testing.T) {
 	t.Parallel()
+	// On a busy computer the time can be up before the answer begins.
+	for limit := 300 * time.Millisecond; !stopsReading(t, limit); limit *= 4 {
+		if limit > time.Minute {
+			t.Fatal("no answer began")
+		}
+	}
+}
+
+// stopsReading makes a visitor read the first line of a long answer, and no
+// more. It returns false if the answer did not begin within the limit.
+func stopsReading(t *testing.T, limit time.Duration) bool {
+	t.Helper()
 	e := newEnv(t)
 	p, _ := e.signedIn("see")
 	ended := make(chan struct{})
-	e.d.writeTimeout = 300 * time.Millisecond
+	e.d.writeTimeout = limit
 	e.d.o.Wrap = func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			defer close(ended)
@@ -146,12 +158,16 @@ func TestAVisitorThatStopsReadingHoldsNoCallForLong(t *testing.T) {
 	_, _ = io.WriteString(c, "GET "+e.there("history")+" HTTP/1.1\r\nHost: box.example.ts.net\r\n"+loginHeader+": "+owner+
 		"\r\nAuthorization: Bearer "+p.token+"\r\nCookie: "+cookieName+"="+p.cookie+"\r\n\r\n")
 	in := bufio.NewReader(c)
-	if line, err := in.ReadString('\n'); err != nil || !strings.Contains(line, "200") {
+	line, err := in.ReadString('\n')
+	if line == "" && err == io.EOF {
+		return false
+	}
+	if err != nil || !strings.Contains(line, "200") {
 		t.Fatalf("%q %v", line, err)
 	}
 	select {
 	case <-ended:
-	case <-time.After(10 * time.Second):
+	case <-time.After(limit + 30*time.Second):
 		t.Fatal("the answer is still being written")
 	}
 	e.d.live.mu.Lock()
@@ -159,4 +175,5 @@ func TestAVisitorThatStopsReadingHoldsNoCallForLong(t *testing.T) {
 	if n := len(e.d.live.calls); n != 0 {
 		t.Errorf("%d devices with calls under way", n)
 	}
+	return true
 }
