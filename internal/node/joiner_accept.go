@@ -70,6 +70,7 @@ func (j *Joiner) joinAccept(ctx context.Context, token, preview string, wait tim
 		return JoinOutcome{}, ErrTermsChanged
 	}
 
+	j.r.admins.learn(rec.Admin, rec.AdminName)
 	defer book.LearnJoin(rec)
 	check := func(server string) error {
 		if server != rec.Admin {

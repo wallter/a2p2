@@ -52,6 +52,7 @@ refuses it after the upgrade, and the copy `before-upgrade-30.db` is the way bac
 - After a clock that was ahead is set right, new messages from that computer arrive at once.
 - A full, read-only or failing disk is said in plain words, with what to do, and a2p2 goes on when it can write.
 - A daemon that cannot start is told at once, with its reason.
+- On a computer that joined a room, `a2p2 remote` and `room remove` find the computer that made the room by its name.
 - Ctrl-C and TERM end a command that waits for text or an answer; `send --replaces ID ""` no longer hangs.
 - A failed `mcp add` puts back the entry that was there; `install` changes nothing in a folder it cannot write.
 - Windows: OpenCode sessions and prompts are no longer always "not running".

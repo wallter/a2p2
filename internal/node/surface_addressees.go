@@ -183,7 +183,7 @@ func (s *Surface) agentNamed(ctx context.Context, st members.State, room, label 
 }
 
 func (s *Surface) noMachine(ctx context.Context, st members.State, room, given string, noShared bool) error {
-	names := s.machineNames(ctx, room)
+	names := s.machineNames(room)
 	if id, err := s.namedMachine(ctx, st, room, given); id != "" || err != nil {
 		if err != nil {
 			return err
@@ -250,7 +250,7 @@ func ambiguousMachine(given string, n int) error {
 }
 
 // machineNames is the names of the machines of room, as known here.
-func (s *Surface) machineNames(ctx context.Context, room string) map[string]string {
+func (s *Surface) machineNames(room string) map[string]string {
 	names := map[string]string{}
 	for _, m := range s.r.memberNames(room) {
 		if m.Name != "" {
@@ -259,12 +259,6 @@ func (s *Surface) machineNames(ctx context.Context, room string) map[string]stri
 	}
 	if names[s.m.ID] == "" && s.name != "" {
 		names[s.m.ID] = s.name
-	}
-	admins, _ := s.m.st.AdminNames(ctx)
-	for n, nm := range admins {
-		if nm != "" && names[n] == "" {
-			names[n] = nm
-		}
 	}
 	return names
 }
@@ -283,7 +277,7 @@ func (s *Surface) namedMachine(ctx context.Context, st members.State, room, give
 	rooms := map[string]string{}
 	for _, sr := range shared {
 		all = append(all, sr.st.Members...)
-		names := s.machineNames(ctx, sr.info.ID)
+		names := s.machineNames(sr.info.ID)
 		for _, n := range sr.st.Members {
 			if strings.EqualFold(names[n], name) && !slices.Contains(found, n) {
 				found = append(found, n)

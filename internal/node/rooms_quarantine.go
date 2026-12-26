@@ -47,6 +47,9 @@ func OpenRooms(ctx context.Context, m *Machine) (*Rooms, error) {
 	if err := m.clock.load(ctx, m.st); err != nil {
 		return nil, err
 	}
+	if err := r.admins.load(ctx, m); err != nil {
+		return nil, err
+	}
 	lrs, err := m.st.LogRooms(ctx)
 	if err != nil {
 		return nil, err

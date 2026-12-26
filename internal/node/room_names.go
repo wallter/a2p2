@@ -46,7 +46,7 @@ func (r *Rooms) memberNamesLocked(room string) []MemberInfo {
 	}
 	out := make([]MemberInfo, 0, len(rl.st.Members))
 	for _, n := range rl.st.Members {
-		out = append(out, MemberInfo{Node: n, Name: rl.cache[n].Name, Admin: slices.Contains(rl.st.Admins, n)})
+		out = append(out, MemberInfo{Node: n, Name: r.nameIn(rl, n), Admin: slices.Contains(rl.st.Admins, n)})
 	}
 	return out
 }

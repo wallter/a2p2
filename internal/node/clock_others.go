@@ -1,7 +1,6 @@
 package node
 
 import (
-	"cmp"
 	"maps"
 	"slices"
 	"strconv"
@@ -156,13 +155,9 @@ func (r *Rooms) OwnClockText() string {
 
 // machineCalled is a member's name with its id, of any room if none is given.
 func (r *Rooms) machineCalled(room, node string) string {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	name := ""
-	for id, rl := range r.rooms {
-		if room == "" || room == id {
-			name = cmp.Or(name, rl.cache[node].Name)
-		}
+	name := recordedName(r.memberNames(room), node)
+	if room == "" {
+		name = r.nameOf(node)
 	}
 	if name == "" {
 		return "machine " + short(node)

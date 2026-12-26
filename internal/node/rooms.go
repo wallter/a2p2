@@ -57,6 +57,8 @@ type Rooms struct {
 	mu    sync.Mutex
 	rooms map[string]*roomLog
 
+	admins adminNames
+
 	fmu    sync.Mutex
 	fronts map[string]readFront
 

@@ -31,17 +31,6 @@ func (s *Surface) OtherComputers() []remote.Known {
 	return out
 }
 
-func (r *Rooms) nameOf(node string) string {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	for _, id := range sortedIDs(r.rooms) {
-		if name := r.rooms[id].cache[node].Name; name != "" {
-			return name
-		}
-	}
-	return ""
-}
-
 // Grants are the permissions of Remote Control on this computer.
 func (s *Surface) Grants() *grants.Book { return s.grants }
 

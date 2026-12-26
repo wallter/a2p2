@@ -152,7 +152,7 @@ func (r *Rooms) info(rl *roomLog) RoomInfo {
 	st := rl.st
 	info := RoomInfo{ID: rl.id, Label: r.ShownLabel(rl.id, rl.label), CreateID: rl.createID, Gen: rl.gen, Admins: slices.Clone(st.Admins)}
 	for _, n := range st.Members {
-		info.Members = append(info.Members, MemberInfo{Node: n, Name: rl.cache[n].Name, Admin: slices.Contains(st.Admins, n)})
+		info.Members = append(info.Members, MemberInfo{Node: n, Name: r.nameIn(rl, n), Admin: slices.Contains(st.Admins, n)})
 	}
 	for _, id := range sortedIDs(rl.ents) {
 		v, row := rl.ents[id], rl.state[id]

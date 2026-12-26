@@ -89,7 +89,7 @@ func (s *Surface) cutNote(ctx context.Context, sent Sent) string {
 		return ""
 	}
 	rooms := []RoomInfo{info}
-	s.named(ctx, rooms)
+	s.named(rooms)
 	goesTo := slices.DeleteFunc(rooms[0].Members, func(m MemberInfo) bool {
 		return m.Node == s.m.ID || len(sent.To) > 0 && !slices.ContainsFunc(sent.To, func(a core.Addressee) bool { return a.Node == m.Node })
 	})

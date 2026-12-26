@@ -297,7 +297,7 @@ const (
 func (s *Surface) statusForRooms(ctx context.Context, report roomReport, mode statusMode) (StatusView, error) {
 	peersOnly := mode == peerStatus
 	rooms := report.rooms
-	s.named(ctx, rooms)
+	s.named(rooms)
 	sort.SliceStable(rooms, func(i, j int) bool { return rooms[i].ID == s.local && rooms[j].ID != s.local })
 	ids := report.machineIDs(s.r, nil)
 	agents, err := s.Agents(ctx)
@@ -405,24 +405,13 @@ func (s *Surface) mayBeRemoved(r RoomInfo) bool {
 	return others > 0
 }
 
-func (s *Surface) named(ctx context.Context, rooms []RoomInfo) {
-	var admins map[string]string
+func (s *Surface) named(rooms []RoomInfo) {
 	for i := range rooms {
 		rooms[i].MayBeRemoved = s.mayBeRemoved(rooms[i])
 		for k := range rooms[i].Members {
 			m := &rooms[i].Members[k]
-			switch {
-			case m.Name != "":
-			case m.Node == s.m.ID:
+			if m.Name == "" && m.Node == s.m.ID {
 				m.Name = s.name
-			default:
-				if admins == nil {
-					admins, _ = s.m.st.AdminNames(ctx)
-					if admins == nil {
-						admins = map[string]string{}
-					}
-				}
-				m.Name = admins[m.Node]
 			}
 		}
 	}

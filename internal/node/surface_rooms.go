@@ -117,7 +117,7 @@ func (s *Surface) createRoom(ctx context.Context, label string) (RoomInfo, error
 		return RoomInfo{}, err
 	}
 	info, err := s.r.Info(ctx, id)
-	s.named(ctx, []RoomInfo{info})
+	s.named([]RoomInfo{info})
 	if s.dialsOnly() {
 		info.Note = RoomOutboundNote
 	}
@@ -127,7 +127,7 @@ func (s *Surface) createRoom(ctx context.Context, label string) (RoomInfo, error
 func (s *Surface) RoomList(ctx context.Context, room string) ([]RoomInfo, error) {
 	if room == "" {
 		rs, err := s.r.List(ctx)
-		s.named(ctx, rs)
+		s.named(rs)
 		return rs, err
 	}
 	id, err := s.ResolveRoom(ctx, room)
@@ -142,7 +142,7 @@ func (s *Surface) RoomList(ctx context.Context, room string) ([]RoomInfo, error)
 	if err != nil {
 		return nil, err
 	}
-	s.named(ctx, []RoomInfo{info})
+	s.named([]RoomInfo{info})
 	return []RoomInfo{info}, nil
 }
 
