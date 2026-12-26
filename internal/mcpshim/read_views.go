@@ -36,24 +36,6 @@ type peekLine struct {
 	Line            string `json:"line"`
 }
 
-// view reads all of a thread that follows one message.
-func (sh *shim) view(ctx context.Context, in inboxIn) (string, error) {
-	var es localapi.Entries
-	var agent string
-	err := sh.call(ctx, func(a string) error {
-		agent = a
-		return sh.c.Call(ctx, "thread", localapi.ThreadReq{Agent: a, ID: in.Thread, After: in.After}, &es)
-	})
-	if err != nil {
-		return "", err
-	}
-	text, err := pageJSON(renderPage(es.Entries, 0, 0))
-	if err == nil {
-		sh.delivered(ctx, localapi.SeenReq{Agent: agent, Entries: es.Completed()})
-	}
-	return text, err
-}
-
 // viewPage reads one page of a thread or of the history, within the budget the
 // unread inbox has by default. An entry larger than that comes whole.
 func (sh *shim) viewPage(ctx context.Context, in inboxIn) (string, error) {
