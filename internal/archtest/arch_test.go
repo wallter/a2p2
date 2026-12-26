@@ -954,6 +954,7 @@ func checkStoreSyncsBlobsBeforeRows(files []parsedFile) []string {
 	}
 	var errs []string
 	for _, r := range rules {
+		found := false
 		for _, pf := range files {
 			if pf.rel != r.file {
 				continue
@@ -963,6 +964,7 @@ func checkStoreSyncsBlobsBeforeRows(files []parsedFile) []string {
 				if !ok || fd.Name.Name != r.fn || fd.Body == nil {
 					continue
 				}
+				found = true
 				pBefore := firstCallPos(pf.fset, fd.Body, r.matchBefore)
 				pAfter := firstCallPos(pf.fset, fd.Body, r.matchAfter)
 				if !pBefore.IsValid() || !pAfter.IsValid() || pBefore >= pAfter {
@@ -972,6 +974,9 @@ func checkStoreSyncsBlobsBeforeRows(files []parsedFile) []string {
 						pf.rel, pos.Line, r.fn, r.before, r.after, r.before, r.after))
 				}
 			}
+		}
+		if !found {
+			errs = append(errs, fmt.Sprintf("[ARCH: stale-guard] %s is not in %s, so the blob-sync rule checks nothing. Fix: give the rule the new name (internal/archtest).", r.fn, r.file))
 		}
 	}
 	return errs
@@ -990,7 +995,7 @@ func (s *Store) putBlob(f interface{ Sync() error }) { defer f.Sync(); _ = os.Re
 func (s *Store) copyApproved(f interface{ Sync() error }) { go f.Sync(); _ = os.Rename("a", "b") }
 func (s *Store) WriteWithFiles() { s.tx(); syncDir("d") }`),
 	})
-	if len(neg) != 3 {
+	if len(neg) != 4 { // the three bad orders, and CommitPart is not there
 		t.Fatalf("negative blob-sync check expected 3 violations, got %d: %v", len(neg), neg)
 	}
 }

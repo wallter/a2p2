@@ -125,6 +125,7 @@ func TestHookSendsItsSessionNameSoSessionsSharingADirectoryAreTold(t *testing.T)
 func TestTheHookOfAFolderThatTwoSessionsShareWithoutNamesNamesNoMailboxAsYours(t *testing.T) {
 	t.Setenv("CLAUDE_PROJECT_DIR", "")
 	t.Setenv("A2P2_NAME", "")
+	t.Setenv("CLAUDE_CODE_ENTRYPOINT", "cli") // only an interactive Claude Code session is woken
 	m := surfacetest.NewMarked(t)
 	hook := func(name, event, label string) string {
 		t.Helper()
