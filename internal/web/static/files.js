@@ -84,30 +84,32 @@ async function download(m, f, redraw) {
     syncFileViews(key);
     const q = "room=" + encodeURIComponent(m.room) + "&msg=" + encodeURIComponent(m.id) + "&sha=" + encodeURIComponent(f.sha384);
     await checkRun(true);
-    const r = await fetch("/api/file?" + q, { headers: { Authorization: "Bearer " + token }, signal: AbortSignal.timeout(FILE_WAIT) });
-    if (r.status === 401) { showAuthFail(SIGNED_OUT); return; }
-    if (!fromRun(r)) throw new Error(signedOut || "request failed (" + r.status + ")");
-    const ct = r.headers.get("Content-Type") || "";
-    if (!r.ok || !ct.startsWith("application/octet-stream")) {
-      let j = null;
-      try { j = await r.json(); } catch (e) {  }
-      const state = j && j.state;
-      fileNotes.set(key, state ? "Not saved: " + (FETCH_STATES[state] || state) + (j.reason ? " (" + j.reason + ")" : "")
-        : "Not saved: " + ((j && j.error) || "request failed (" + r.status + ")"));
-    } else {
-      const blob = await r.blob();
-      if (signedOut) return;
-      const url = URL.createObjectURL(blob);
-      const a = el("a");
-      a.href = url;
-      a.download = escapeDisplay(f.name).replace(/["'\/\\:*?<>|]/g, "_").replace(/^[. ]+|[. ]+$/g, "") || "file";
-      a.hidden = true;
-      document.body.append(a);
-      a.click();
-      a.remove();
-      setTimeout(() => URL.revokeObjectURL(url), 60000);
-      fileNotes.set(key, "Download sent to the browser.");
-    }
+    await within(FILE_WAIT, null, async (signal) => {
+      const r = await fetch("/api/file?" + q, { headers: { Authorization: "Bearer " + token }, signal });
+      if (r.status === 401) { showAuthFail(SIGNED_OUT); return; }
+      if (!fromRun(r)) throw new Error(signedOut || "request failed (" + r.status + ")");
+      const ct = r.headers.get("Content-Type") || "";
+      if (!r.ok || !ct.startsWith("application/octet-stream")) {
+        let j = null;
+        try { j = await r.json(); } catch (e) {  }
+        const state = j && j.state;
+        fileNotes.set(key, state ? "Not saved: " + (FETCH_STATES[state] || state) + (j.reason ? " (" + j.reason + ")" : "")
+          : "Not saved: " + ((j && j.error) || "request failed (" + r.status + ")"));
+      } else {
+        const blob = await r.blob();
+        if (signedOut) return;
+        const url = URL.createObjectURL(blob);
+        const a = el("a");
+        a.href = url;
+        a.download = escapeDisplay(f.name).replace(/["'\/\\:*?<>|]/g, "_").replace(/^[. ]+|[. ]+$/g, "") || "file";
+        a.hidden = true;
+        document.body.append(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 60000);
+        fileNotes.set(key, "Download sent to the browser.");
+      }
+    });
   } catch (e) { fileNotes.set(key, "Not saved: " + e.message); }
   finally {
     pendingFiles.delete(key);

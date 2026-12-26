@@ -178,10 +178,10 @@ func TestAbortDuringStateBodyReadDoesNotSignOut(t *testing.T) {
 	script := `
 const fs = require('node:fs'), vm = require('node:vm');
 const app = fs.readFileSync('static/session.js', 'utf8');
-const source = app.slice(app.indexOf('const skipped'), app.indexOf('async function trade'));
+const source = fs.readFileSync('static/within.js', 'utf8') + app.slice(app.indexOf('const skipped'), app.indexOf('async function trade'));
 const ac = new AbortController();
 let clearSession = false;
-const box = { door: false,
+const box = { door: false, AbortController, setTimeout, clearTimeout,
   far: '', signedOut: '', token: 'tok', run: 'r1', verified: true,
   $: () => ({}),
   sessionStorage: { removeItem: () => { clearSession = true; } },

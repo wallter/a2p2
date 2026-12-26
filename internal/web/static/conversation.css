@@ -62,7 +62,7 @@
 .qcard .txt, .body { white-space: pre-wrap; margin: .18rem 0 0; font-size: 1.025rem; line-height: 1.5; }
 .noteline { padding-block: .5rem; }
 /* Message text drawn by markdown.js: heading levels stay local to the message. */
-.collapsed { max-height: 12em; overflow: clip; mask-image: linear-gradient(black 70%, transparent); }
+.collapsed { max-height: 12em; overflow: hidden; overflow: clip; mask-image: linear-gradient(black 70%, transparent); }
 .expand { display: block; margin-top: .25rem; }
 .qcard .txt.md, .md { white-space: normal; }
 .md p { margin: .48rem 0; white-space: pre-wrap; overflow-wrap: anywhere; }

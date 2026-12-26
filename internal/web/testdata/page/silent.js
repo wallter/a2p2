@@ -2,9 +2,9 @@
 // Calls that get no answer end, and the page says so; what the page draws of an alert.
 
 module.exports = ({ win, stored, $, inPage, preferences, idle }) => {
-  const room = "1".repeat(64), limits = [], asked = [];
+  const room = "1".repeat(64), limits = [], asked = [], open = new Map();
   const status = { node: "a".repeat(64), local: room, human: "human@a", rooms: [{ id: room, label: "team" }], agents: [] };
-  let alerts = [], mode = "up", controllers = [];
+  let alerts = [], mode = "up";
   const answer = (body, more = {}) => new Response(JSON.stringify(body), { headers: { "A2P2-Run": "r" }, ...more });
   const never = (signal) => new Promise((_, no) => signal.addEventListener("abort", () => no(signal.reason)));
   function before() {
@@ -13,12 +13,13 @@ module.exports = ({ win, stored, $, inPage, preferences, idle }) => {
     preferences.set("a2p2.room", room);
     win.location.hash = "";
     // The clock of the limits: a test ends them, not the time.
-    win.AbortSignal = { any: (all) => AbortSignal.any(all), timeout: (ms) => {
-      const c = new AbortController();
+    win.setTimeout = (end, ms) => {
+      if (ms < 10000) return setTimeout(end, ms);
       limits.push(ms);
-      controllers.push(c);
-      return c.signal;
-    } };
+      open.set(limits.length, end);
+      return limits.length;
+    };
+    win.clearTimeout = (id) => { if (!open.delete(id)) clearTimeout(id); };
     win.fetch = async (path, o) => {
       asked.push(path);
       if (mode === "held" || mode === "send held" && path === "/api/send") return never(o.signal);
@@ -28,18 +29,19 @@ module.exports = ({ win, stored, $, inPage, preferences, idle }) => {
       return answer(path.startsWith("/api/state") ? { run: "r", status, room_versions: { [room]: 1 }, alerts } : { entries: [], sessions: [] });
     };
   }
+  const endAll = () => { for (const end of [...open.values()]) end(); };
   const settle = () => new Promise((r) => setTimeout(r, 5));
   async function run() {
     const assert = require("node:assert/strict");
     await idle("the first load");
     for (mode of ["held", "cut"]) {
-      controllers = [];
+      assert.equal(open.size, 0, "the limit of a call that has ended runs on");
       limits.length = 0;
       const refresh = inPage("refresh()");
       await settle();
       assert.deepEqual(limits, [15000]);
       assert.ok(inPage("busy"));
-      controllers[0].abort();
+      endAll();
       await refresh;
       assert.deepEqual([$("connection").hidden, $("connection").textContent], [false, "a2p2 is not answering. Retrying."], mode);
     }
@@ -49,14 +51,27 @@ module.exports = ({ win, stored, $, inPage, preferences, idle }) => {
 
     // Nobody knows whether a write that got no answer was done.
     mode = "send held";
-    controllers = [];
     $("text").value = "hello";
     $("compose").dispatch("submit");
     await settle();
-    for (const c of controllers) c.abort();
+    endAll();
     await settle();
     assert.match($("failed-send").textContent, /Send unconfirmed/);
     assert.equal($("text").value, "hello");
+
+    // Who asked can end a call too, before it begins and later, and is let go of after it.
+    for (const early of [true, false]) {
+      const asker = new AbortController(), s = asker.signal, why = new Error("room switched");
+      let listeners = 0;
+      const add = s.addEventListener.bind(s), remove = s.removeEventListener.bind(s);
+      s.addEventListener = (...a) => { listeners++; add(...a); };
+      s.removeEventListener = (...a) => { listeners--; remove(...a); };
+      if (early) asker.abort(why);
+      const call = inPage("within")(20000, s, (ends) => ends.aborted ? Promise.reject(ends.reason) : never(ends));
+      if (!early) asker.abort(why);
+      await assert.rejects(call, why);
+      assert.deepEqual([listeners, open.size], [0, 0]);
+    }
 
     // Another computer has longer, but for the status that is asked first.
     assert.deepEqual(["status", "history", "send"].map((op) => inPage("waitFor")("/api/remote/b/" + op)), [15000, 35000, 35000]);

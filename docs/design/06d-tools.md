@@ -431,6 +431,9 @@ questions and replies of all.
 the page says "a2p2 is not answering. Retrying." and asks again. A write that ends this
 way is "Send unconfirmed", as after any lost answer.
 
+**Oldest browsers.** The page and the sign-in of the door need Safari 15.4, Chrome or Edge
+88, or Firefox 98, for `<dialog>` and `:is()`. Only a current Chrome is tested.
+
 **Errors.** When a request fails for a reason that is not the person's to correct, the
 daemon log gets one line with the route and the error, never the query, a header or a
 body. The page says to try again, then to run `a2p2 doctor` and read `daemon.log`. A
