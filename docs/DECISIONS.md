@@ -785,7 +785,7 @@ as read, not in an agent's shell or a script. `allow dismiss` is gone. The word 
 ## D246. Each open session of a folder has its own name (2026-12-26)
 **What.** Claude Code and Codex: a session without a name whose folder name another open session holds gets that name and the last 4
 characters of its session ID, more if taken. "Open" is what the session list says (asked for at most 2 seconds) or a name used in the last
-10 seconds; without the list the plain name stays. A hook of an unnamed session is silent if the folder's agent is another open session's.
+10 seconds; without the list only such a use counts. Two that share a name are told so. A hook of an unnamed session is silent if the folder's agent is another open session's.
 **Why.** Sessions that shared a name could not be written to from the page, and took each other's mail.
 **Rejected.** A suffix always (mail to the plain name reaches nobody); a memory of 12 hours in place of the list; the session title as the
 name (a hook or a program sets it too, so an equal title would hand over a mailbox).

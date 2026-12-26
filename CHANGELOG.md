@@ -8,6 +8,8 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
 
 ## [Unreleased]
 
+## [0.25.0] - 2026-12-26
+
 **v0.25.0: a2p2 tells the truth about its state, uses less, and is easier to work on.**
 Messages go on working with v0.19.0 and later. The database changes (schema 31): an older a2p2
 refuses it after the upgrade, and the copy `before-upgrade-30.db` is the way back.
@@ -574,7 +576,8 @@ Also removed:
 
 0.19.0 and older are in [the changelog at v0.24.0](https://github.com/wallter/a2p2/blob/v0.24.0/CHANGELOG.md).
 
-[Unreleased]: https://github.com/wallter/a2p2/compare/v0.24.0...HEAD
+[Unreleased]: https://github.com/wallter/a2p2/compare/v0.25.0...HEAD
+[0.25.0]: https://github.com/wallter/a2p2/compare/v0.24.0...v0.25.0
 [0.24.0]: https://github.com/wallter/a2p2/compare/v0.23.0...v0.24.0
 [0.23.0]: https://github.com/wallter/a2p2/compare/v0.22.0...v0.23.0
 [0.22.0]: https://github.com/wallter/a2p2/compare/v0.21.1...v0.22.0

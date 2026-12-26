@@ -36,7 +36,7 @@
 .prompt-state { min-height: 3em; margin-top: .8rem; font-weight: 650; }
 
 /* Details, threads and delivery reports */
-dialog { background: var(--panel); color: var(--fg); border: 1px solid var(--line); border-radius: 1rem; padding: 1.4rem; width: min(40rem, 100% - 1.5rem); max-height: 85dvh; }
+dialog { background: var(--panel); color: var(--fg); border: 1px solid var(--line); border-radius: 1rem; padding: 1.4rem; width: min(40rem, 100% - 1.5rem); max-height: 85vh; max-height: 85dvh; }
 dialog::backdrop { background: var(--scrim); }
 dialog h2 { margin-bottom: .65rem; }
 dialog * + h2 { margin-top: 1rem; }
@@ -77,7 +77,7 @@ dialog td, dialog th { text-align: left; border-bottom: 1px solid var(--line); p
 #panels button { display: inline-flex; align-items: center; gap: .42rem; flex-direction: row-reverse; border: 0; background: var(--bg); padding: .45rem .75rem; }
 #panels button[aria-pressed=true] { background: var(--fg); color: var(--panel); }
 #panels button:hover { text-decoration: underline; text-underline-offset: .2rem; }
-#info { width: min(35rem, 100% - 1.25rem); height: min(34rem, 85dvh); }
+#info { width: min(35rem, 100% - 1.25rem); height: min(34rem, 85vh); height: min(34rem, 85dvh); }
 #info[open] { display: flex; flex-direction: column; padding: 0; background: var(--bg); }
 #info header, #panels { position: static; flex: none; padding: .75rem 1rem; background: var(--panel); }
 #panels { margin: 0; border-bottom: 1px solid var(--line); }
