@@ -1,13 +1,15 @@
 package harness
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
 )
 
 var piServers = jsonServers{
-	at: []string{"mcpServers"},
+	name: "pi",
+	at:   []string{"mcpServers"},
 	entry: func(o Options) map[string]any {
 		return map[string]any{"command": o.Binary, "args": []any{"mcp", "--harness", "pi"}}
 	},
@@ -16,7 +18,6 @@ var piServers = jsonServers{
 var piAdapter = fileAdapter{
 	cli:    "pi",
 	path:   func(o Options) (string, error) { return piFile(o, "mcp.json") },
-	what:   "MCP server",
 	add:    piServers.add,
 	del:    piServers.del,
 	prior:  piServers.prior,
@@ -25,7 +26,7 @@ var piAdapter = fileAdapter{
 	same:   same,
 	find:   piFind,
 	plugin: []pluginFile{{"pi/a2p2.js", "extensions/a2p2.js"}},
-	notes:  []string{restartNote, "tool approval: Pi runs every tool, a2p2's send included, without asking"},
+	notes:  []string{"tool approval: Pi runs every tool, a2p2's send included, without asking"},
 }
 
 func piFile(o Options, name ...string) (string, error) {
@@ -42,7 +43,11 @@ func piFind(o Options) (bool, string, error) {
 	if err != nil {
 		return false, "", err
 	}
-	return piServers.find(b, o)
+	found, command, err := piServers.find(b, o)
+	if err != nil {
+		err = fmt.Errorf("%s: %w", path, err)
+	}
+	return found, command, err
 }
 
 // ofPiSkill reports whether a record is that of the skill that a2p2 gave Pi

@@ -179,17 +179,24 @@ version is upgraded as usual.
 
 ## Removing a2p2
 
-1. In your own terminal, run `a2p2 uninstall NAME` for each harness you
-   connected (`claude`, `codex`, `agy`, `opencode`, `hermes`, `pi`).
-2. For each shared room, ask an admin to run `a2p2 room remove ROOM MACHINE`
+1. For each shared room, ask an admin to run `a2p2 room remove ROOM MACHINE`
    for this machine.
-3. Run `a2p2 stop`. If you made a service, run
-   `systemctl --user disable --now a2p2` first and delete its unit file.
+2. Close the agent sessions that use a2p2 (their a2p2 server starts the daemon
+   again). If you made a service, run
+   `systemctl --user disable --now a2p2` and delete its unit file.
+3. In your own terminal, run `a2p2 uninstall --all` (`--dry-run` shows what it
+   would do). It takes a2p2 out of every harness, stops the daemon and prints
+   the two paths that are left. It deletes neither. `a2p2 uninstall NAME` takes
+   one harness and leaves the daemon alone.
 4. Delete the binary (`~/.local/bin/a2p2`; on Windows
    `%LOCALAPPDATA%\a2p2\bin\a2p2.exe`).
 5. Delete the home, `~/.a2p2` (or `A2P2_HOME`). This removes the machine's
    identity key, its memberships and all messages and files. It cannot be
    undone. Other members keep their copies.
+
+If `uninstall --all` says that something stays, do what it says and run it
+again before you delete anything. If the home is already gone, `uninstall`
+still finds a2p2's hooks and entries by the program they run.
 
 ## Run a2p2 with systemd
 
@@ -518,8 +525,9 @@ version that can share the room.
 a2p2 runs on Windows 10 (1803 or later) and 11; its tests pass on Windows
 Server 2025 amd64 (2026-11-24). arm64 is built, not run; the page in a Windows
 browser and another Windows user's access to your daemon are not tried.
-`a2p2 install` is not supported there: it says so and sets up no harness
-(`a2p2 uninstall` still removes what an earlier version installed).
+`a2p2 install` and `a2p2 uninstall NAME` are not supported there: they say so
+and change no harness. `a2p2 uninstall --all` stops the daemon and names the
+paths to delete.
 
 - Keep `a2p2.exe` in a directory only you can change. If your user name has a
   space, let `install.ps1` make it (`$env:A2P2_INSTALL_DIR = 'C:\a2p2'`, a

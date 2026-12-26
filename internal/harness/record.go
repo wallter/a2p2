@@ -80,6 +80,10 @@ func (r *record) check(file string, o Options) error {
 	if filepath.IsAbs(r.File) && real(r.File) == real(file) {
 		return nil
 	}
+	// The file was renamed to another beside it.
+	if _, err := os.Lstat(r.File); errors.Is(err, os.ErrNotExist) && real(filepath.Dir(r.File)) == real(filepath.Dir(file)) {
+		return nil
+	}
 	p, _ := recordPath(r.Harness, o, false)
 	return fmt.Errorf("a2p2 installed into %s, but %s uses %s here; nothing was changed. Run uninstall with the settings folder "+
 		"that install had, or, if that is gone, move %s aside", r.File, r.Harness, file, p)
@@ -107,12 +111,6 @@ func dropRecord(name string, o Options) error {
 	}
 	_ = os.Remove(filepath.Dir(p))
 	return nil
-}
-
-func noRecord(name string, o Options) string {
-	p, _ := recordPath(name, o, false)
-	return "no install record at " + p + ": a2p2 did not install into " + name +
-		" from this state directory, so it removed nothing. Remove an entry named a2p2 yourself if it is a2p2's"
 }
 
 func cliEntry(name string, o Options) (path string, had bool, prior string, err error) {

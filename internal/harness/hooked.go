@@ -44,10 +44,12 @@ func installHooked(name string, o Options) (string, error) {
 	if _, err := h.place(h.spec.first, true, o); err != nil {
 		return "", err
 	}
-	if path, _ := codexConfig(o); name == "codex" {
-		if _, err := resolve(path); err != nil {
-			return "", err
-		}
+	mcpFile, err := configFile(o, h.spec.mcpFile)
+	if err != nil {
+		return "", err
+	}
+	if err := writable(name, o, h.path, mcpFile); err != nil {
+		return "", err
 	}
 	p := prefix(o)
 	rep := []string{fmt.Sprintf("%sregister MCP server: %s mcp add a2p2 (%s)", p, cli, o.Binary)}
@@ -55,21 +57,22 @@ func installHooked(name string, o Options) (string, error) {
 		rep = []string{"would run: " + cli + " " + quoteAll(mcpAdd(name, o))}
 	}
 
+	// What is there now is put back if the add fails.
+	file, had, now, err := cliEntry(name, o)
+	if err != nil {
+		return "", err
+	}
 	rec, err := loadRecord(name, o)
 	if err != nil {
 		return "", err
 	}
-	if rec == nil {
-		file, had, prior, err := cliEntry(name, o)
-		if err != nil {
-			return "", err
-		}
-		rec = &record{Harness: name, File: file, Had: had, Prior: prior}
+	first := rec == nil
+	if first {
 		if had {
 			rep = append(rep, p+"replace the entry named a2p2 already in "+file+"; uninstall puts it back")
 		}
 		if !o.DryRun {
-			if err := saveRecord(rec, o); err != nil {
+			if err := saveRecord(&record{Harness: name, File: file, Had: had, Prior: now}, o); err != nil {
 				return "", err
 			}
 		}
@@ -77,7 +80,7 @@ func installHooked(name string, o Options) (string, error) {
 	if !o.DryRun {
 		_ = o.run(cli, mcpRemove(name)...)
 		if err := o.run(cli, mcpAdd(name, o)...); err != nil {
-			return strings.Join(rep, "\n"), fmt.Errorf("%s mcp add failed: %w", cli, err)
+			return "", addFailed(name, o, &record{Harness: name, File: file, Had: had, Prior: now}, first, err)
 		}
 	}
 	if name == "codex" {
@@ -130,36 +133,84 @@ func installHooked(name string, o Options) (string, error) {
 				" until uninstall restores it")
 		}
 	}
-	if warn := h.rejection(); warn != "" {
-		rep = append(rep, warn+"; "+rejectionFix)
-	}
+	rep = append(rep, hooksOff(h, o)...)
 	if name == "codex" {
 		rep = append(rep, "Codex runs a new or changed hook only after you approve it: open Codex and type /hooks. Until then mail wakes no idle session")
 	}
 	return strings.Join(rep, "\n"), nil
 }
 
-func uninstallHooked(name string, o Options) (string, error) {
-	h, err := loadHooks(name, o)
+// addFailed puts back the entry that was there before this install removed it
+// for its mcp add, and says what happened. A first install then leaves no
+// record.
+func addFailed(name string, o Options, was *record, first bool, cause error) error {
+	cli, state := specs[name].name, "no a2p2 entry was there before, so none is lost"
+	if was.Had {
+		state = "the a2p2 entry that was in " + was.File + " is back"
+		if err := putBackCLIEntry(name, was); err != nil {
+			state, first = "the a2p2 entry that was in "+was.File+" could not be put back ("+err.Error()+
+				"); add it yourself:\n"+was.Prior, false
+		}
+	}
+	if first {
+		if err := dropRecord(name, o); err != nil {
+			return LinedError{err}
+		}
+	}
+	return LinedError{fmt.Errorf("%s mcp add failed: %w\n%s.\nFix what %s reports, then run: a2p2 install %s", cli, cause, state, cli, name)}
+}
+
+// hooksOff says which setting of the person keeps the installed hooks from
+// running.
+func hooksOff(h *hookFile, o Options) []string {
+	if warn := h.rejection(); warn != "" {
+		return []string{warn + "; " + rejectionFix}
+	}
+	if h.spec.named {
+		if _, problem, fix := h.namedHook(); problem != "" {
+			return []string{"warning: " + problem + ". " + fix}
+		}
+	}
+	if h.spec.name == "claude" {
+		if path := hooksDisabled(claudeSettings(o)); path != "" {
+			return []string{`warning: "disableAllHooks" is on in ` + path + ", so Claude Code runs no hook: none tells of mail or wakes a session. Remove it there"}
+		}
+	}
+	return nil
+}
+
+// uninstallHooked returns what it did, or "" where the harness has nothing of
+// a2p2, and whether something of a2p2 stays.
+func uninstallHooked(name string, o Options) (string, bool, error) {
+	mcpFile, err := configFile(o, specs[name].mcpFile)
 	if err != nil {
-		return "", err
+		return "", false, err
+	}
+	hooks, err := configFile(o, specs[name].file)
+	if err != nil {
+		return "", false, err
 	}
 	rec, err := loadRecord(name, o)
 	if err != nil {
-		return "", err
+		return "", false, err
 	}
-	if rec == nil {
-		return noRecord(name, o), nil
+	// Without a record, what runs a2p2 is still a2p2's.
+	recorded := rec != nil
+	if !recorded {
+		if !mentionsA2p2(hooks, mcpFile) {
+			return "", false, nil
+		}
+		rec = &record{Harness: name, File: mcpFile}
+	}
+	h, err := loadHooks(name, o)
+	if err != nil {
+		return "", false, err
 	}
 	if _, err := resolve(h.path); err != nil {
-		return "", err
+		return "", false, err
 	}
-	expected, err := configFile(o, specs[name].mcpFile)
-	if err != nil {
-		return "", err
-	}
-	if err := rec.check(expected, o); err != nil {
-		return "", err
+	if err := rec.check(mcpFile, o); err != nil {
+		return "", false, err
 	}
 
 	p := prefix(o)
@@ -167,64 +218,78 @@ func uninstallHooked(name string, o Options) (string, error) {
 	for _, ev := range hookEvents(h.spec) {
 		c, err := h.place(ev, false, o)
 		if err != nil {
-			return "", err
+			return "", false, err
 		}
 		if c {
 			changed = append(changed, ev)
 		}
 	}
 	var rep []string
-	if len(changed) == 0 {
-		rep = append(rep, "no a2p2 hooks found in "+h.path)
-	} else {
+	done := func(left bool, err error) (string, bool, error) { return strings.Join(rep, "\n"), left, err }
+	if len(changed) > 0 {
 		if !o.DryRun {
 			if err := h.write(false); err != nil {
-				return "", err
+				return "", false, err
 			}
 		}
 		rep = append(rep, fmt.Sprintf("%sremove hook(s) %s from %s", p, strings.Join(changed, ", "), h.path))
+	} else if recorded {
+		rep = append(rep, "no a2p2 hooks found in "+h.path)
 	}
 	more, err := h.restore(o.DryRun)
 	if err != nil {
-		return "", err
+		return "", false, err
 	}
 	rep = append(rep, more...)
-	cli := h.spec.name
-	var mcp []string
-	if _, err := o.lookPath(cli); err != nil {
-		mcp = append(mcp, cli+" is not on PATH; skipped mcp remove. The install record is kept: run uninstall again once "+cli+" is back")
-		return strings.Join(append(rep, mcp...), "\n"), nil
+	if !recorded {
+		found, command, err := registered(name, o)
+		switch {
+		case !found:
+			return done(false, err)
+		case !isA2p2(command):
+			rep = append(rep, "kept the entry named a2p2 in "+mcpFile+": it does not run a2p2")
+			return done(false, nil)
+		}
 	}
+	cli := h.spec.name
 	remove := cli + " " + strings.Join(mcpRemove(name), " ")
-	mcp = append(mcp, p+"unregister MCP server: "+remove)
+	keptRecord, again := "", "run a2p2 uninstall "+name+" again"
+	if recorded {
+		keptRecord, again = "The install record is kept: ", "run uninstall again"
+	}
+	if _, err := o.lookPath(cli); err != nil {
+		rep = append(rep, cli+" is not on PATH; skipped mcp remove. "+keptRecord+again+" once "+cli+" is back")
+		return done(true, nil)
+	}
+	rep = append(rep, p+"unregister MCP server: "+remove)
 	if !o.DryRun {
 		if err := o.run(cli, mcpRemove(name)...); err != nil {
-			mcp = append(mcp, "mcp remove reported: "+err.Error())
+			rep = append(rep, "mcp remove reported: "+err.Error())
 
 			still, _, rerr := registered(name, o)
 			switch {
 			case still:
-				mcp = append(mcp, "the a2p2 MCP server is still registered with "+name+
-					". The install record is kept: run uninstall again once "+remove+" works")
-				return strings.Join(append(rep, mcp...), "\n"), nil
+				rep = append(rep, "the a2p2 MCP server is still registered with "+name+
+					". "+keptRecord+again+" once "+remove+" works")
+				return done(true, nil)
 			case rerr != nil:
-				return strings.Join(append(rep, mcp...), "\n"), fmt.Errorf("could not read whether a2p2 is still registered with %s (%w); "+
-					"the install record is kept: run uninstall again", name, rerr)
+				return done(true, fmt.Errorf("could not read whether a2p2 is still registered with %s (%w); "+
+					"%s%s", name, rerr, strings.ToLower(keptRecord), again))
 			}
 		}
 	}
 	if rec.Had {
-		mcp = append(mcp, p+"put back the entry named a2p2 that install replaced, in "+rec.File)
+		rep = append(rep, p+"put back the entry named a2p2 that install replaced, in "+rec.File)
 		if !o.DryRun {
 			if err := putBackCLIEntry(name, rec); err != nil {
-				return strings.Join(append(rep, mcp...), "\n"), err
+				return done(true, err)
 			}
 		}
 	}
 	if !o.DryRun {
 		if err := dropRecord(name, o); err != nil {
-			return strings.Join(append(rep, mcp...), "\n"), err
+			return done(false, err)
 		}
 	}
-	return strings.Join(append(rep, mcp...), "\n"), nil
+	return done(false, nil)
 }

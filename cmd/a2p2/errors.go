@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/wallter/a2p2/internal/display"
+	"github.com/wallter/a2p2/internal/harness"
 	"github.com/wallter/a2p2/internal/localapi"
 	"github.com/wallter/a2p2/internal/members"
 	"github.com/wallter/a2p2/internal/node"
@@ -21,6 +22,13 @@ func errorText(err error) string {
 	var m misuse
 	if errors.As(err, &m) { // its own lines stay lines; what was typed is escaped
 		return errUsage.Error() + ": " + display.EscapeDisplay(m.what) + m.ways()
+	}
+	if errors.As(err, new(harness.LinedError)) { // escaped line by line, and indented so that none passes for one of a2p2's
+		lines := strings.Split(err.Error(), "\n")
+		for i := range lines {
+			lines[i] = display.EscapeDisplay(strings.TrimSuffix(lines[i], "\r"))
+		}
+		return strings.Join(lines, "\n  ")
 	}
 	return display.EscapeDisplay(err.Error())
 }

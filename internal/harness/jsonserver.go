@@ -5,13 +5,16 @@ package harness
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"slices"
+	"strings"
 )
 
 // jsonServers says where a settings file lists its MCP servers: at is the
 // place a2p2 writes, and old one that an earlier form of the file used.
 type jsonServers struct {
+	name    string // of the harness
 	at, old []string
 	entry   func(o Options) map[string]any
 	envKey  string // the entry's variables, where the server needs A2P2_HOME in them
@@ -24,17 +27,44 @@ func (s jsonServers) places() [][]string {
 	return [][]string{s.at, s.old}
 }
 
+// jsonDoc reads a settings file, which may have comments and trailing commas.
 func jsonDoc(b []byte) (map[string]any, error) {
 	doc := map[string]any{}
-	if len(bytes.TrimSpace(b)) == 0 {
+	plain := blank(b)
+	if len(bytes.TrimSpace(plain)) == 0 {
 		return doc, nil
 	}
-	d := json.NewDecoder(bytes.NewReader(b))
+	d := json.NewDecoder(bytes.NewReader(plain))
 	d.UseNumber()
-	if err := d.Decode(&doc); err != nil || doc == nil || !json.Valid(b) {
-		return nil, fmt.Errorf("the settings file is not a plain JSON object (%v); a2p2 will not touch it. Add the a2p2 server yourself, or move the file", err)
+	if err := d.Decode(&doc); err != nil {
+		return nil, fmt.Errorf("it is not a JSON object (%w), so a2p2 will not touch it", err)
+	}
+	if doc == nil || !json.Valid(plain) {
+		return nil, errors.New("it is not a JSON object, so a2p2 will not touch it")
 	}
 	return doc, nil
+}
+
+var errKeepsComments = errors.New("a2p2 cannot edit it without losing something you wrote there")
+
+// rewrite puts doc into the text b. Where b has comments or trailing commas, it
+// refuses what would drop one.
+func rewrite(b []byte, doc map[string]any) ([]byte, error) {
+	out, ok := merged(b, encodeJSON(doc))
+	switch {
+	case ok && sameComments(b, out):
+		return out, nil
+	case json.Valid(b) || len(bytes.TrimSpace(b)) == 0:
+		return encodeJSON(doc), nil
+	}
+	return nil, errKeepsComments
+}
+
+// byHand is err with what the person can do instead.
+func (s jsonServers) byHand(err error, o Options) error {
+	entry, _ := json.Marshal(s.entry(o))
+	return Lines(fmt.Errorf("%w\nFix that, or add this under %q yourself:\n  \"a2p2\": %s\nThen run: a2p2 install %s (it adds the plugin)",
+		err, strings.Join(s.at, "."), entry, s.name))
 }
 
 // object finds the object at a path. With make it adds what is missing.
@@ -55,9 +85,10 @@ func object(doc map[string]any, path []string, add bool) (map[string]any, error)
 	return doc, nil
 }
 
-// take removes the a2p2 entries and the objects that this leaves empty. It
-// returns them as a document that holds nothing else.
-func (s jsonServers) take(doc map[string]any) (taken map[string]any, err error) {
+// take removes the a2p2 entries and the objects that this leaves empty, but for
+// those keep names. It returns the entries as a document that holds nothing
+// else.
+func (s jsonServers) take(doc map[string]any, keep func(path []string) bool) (taken map[string]any, err error) {
 	taken = map[string]any{}
 	for _, place := range s.places() {
 		servers, err := object(doc, place, false)
@@ -72,7 +103,7 @@ func (s jsonServers) take(doc map[string]any) (taken map[string]any, err error) 
 		to["a2p2"] = entry
 		delete(servers, "a2p2")
 		for n := len(place); n > 0; n-- {
-			if in, _ := object(doc, place[:n], false); len(in) > 0 {
+			if in, _ := object(doc, place[:n], false); len(in) > 0 || keep != nil && keep(place[:n]) {
 				break
 			}
 			parent, _ := object(doc, place[:n-1], false)
@@ -83,11 +114,19 @@ func (s jsonServers) take(doc map[string]any) (taken map[string]any, err error) 
 }
 
 func (s jsonServers) add(b []byte, o Options) ([]byte, error) {
+	out, err := s.added(b, o)
+	if err != nil {
+		return nil, s.byHand(err, o)
+	}
+	return out, nil
+}
+
+func (s jsonServers) added(b []byte, o Options) ([]byte, error) {
 	doc, err := jsonDoc(b)
 	if err != nil {
 		return nil, err
 	}
-	if _, err := s.take(doc); err != nil {
+	if _, err := s.take(doc, nil); err != nil {
 		return nil, err
 	}
 	servers, err := object(doc, s.at, true)
@@ -95,7 +134,7 @@ func (s jsonServers) add(b []byte, o Options) ([]byte, error) {
 		return nil, err
 	}
 	servers["a2p2"] = s.entry(o)
-	return keepLayout(b, encodeJSON(doc)), nil
+	return rewrite(b, doc)
 }
 
 func (s jsonServers) del(b []byte) ([]byte, bool, error) {
@@ -103,11 +142,15 @@ func (s jsonServers) del(b []byte) ([]byte, bool, error) {
 	if err != nil {
 		return nil, false, err
 	}
-	taken, err := s.take(doc)
+	taken, err := s.take(doc, func(path []string) bool { return holdsComments(b, path) })
 	if err != nil || len(taken) == 0 {
 		return b, false, err
 	}
-	return keepLayout(b, encodeJSON(doc)), true, nil
+	out, err := rewrite(b, doc)
+	if err != nil {
+		err = fmt.Errorf("%w: remove the a2p2 entry yourself, then run: a2p2 uninstall %s", err, s.name)
+	}
+	return out, true, err
 }
 
 func (s jsonServers) prior(b []byte) (bool, string, error) {
@@ -115,7 +158,7 @@ func (s jsonServers) prior(b []byte) (bool, string, error) {
 	if err != nil {
 		return false, "", err
 	}
-	taken, err := s.take(doc)
+	taken, err := s.take(doc, nil)
 	if err != nil || len(taken) == 0 {
 		return false, "", err
 	}
@@ -155,14 +198,15 @@ func (s jsonServers) put(b []byte, prior string) ([]byte, error) {
 			to["a2p2"] = entry
 		}
 	}
-	return keepLayout(b, encodeJSON(doc)), nil
+	return rewrite(b, doc)
 }
 
 // empty reports whether nothing of the person's is in the file.
 func (s jsonServers) empty(b []byte) bool {
 	doc, err := jsonDoc(b)
 	delete(doc, "$schema") // OpenCode adds it
-	return err == nil && len(doc) == 0
+	_, comments := scanJSONC(b)
+	return err == nil && len(doc) == 0 && len(comments) == 0
 }
 
 // find reads the entry in one text.

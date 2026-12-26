@@ -4,33 +4,42 @@ import (
 	"bytes"
 	"encoding/json"
 	"reflect"
+	"slices"
 	"strings"
 )
 
 // keepLayout returns a text that holds the value of the JSON text updated in
-// the layout of orig: whatever did not change keeps its bytes, since harness
-// settings are other people's files. It returns updated when it cannot.
+// the layout of orig: whatever did not change keeps its bytes, comments
+// included, since harness settings are other people's files. It returns updated
+// when it cannot.
 func keepLayout(orig, updated []byte) []byte {
-	old, val := bytes.TrimSpace(orig), bytes.TrimSpace(updated)
-	if !json.Valid(old) || !json.Valid(val) {
-		return updated
+	if out, ok := merged(orig, updated); ok {
+		return out
+	}
+	return updated
+}
+
+// merged is keepLayout, and says whether it could.
+func merged(orig, updated []byte) ([]byte, bool) {
+	plain := blank(orig)
+	at := len(plain) - len(bytes.TrimLeft(plain, space))
+	n := len(bytes.TrimSpace(plain))
+	old, val := orig[at:at+n], bytes.TrimSpace(updated)
+	if !json.Valid(plain[at:at+n]) || !json.Valid(val) {
+		return nil, false
 	}
 	l := layout{nl: "\n", unit: "  "}
 	if bytes.Contains(orig, []byte("\r\n")) {
 		l.nl = "\r\n"
 	}
-	for _, line := range strings.Split(string(old), "\n")[1:] {
-		if ws := line[:len(line)-len(strings.TrimLeft(line, " \t"))]; ws != "" {
+	for _, line := range strings.Split(string(plain[at:at+n]), "\n")[1:] {
+		if ws := line[:len(line)-len(strings.TrimLeft(line, " \t"))]; ws != "" && strings.TrimSpace(line) != "" {
 			l.unit = ws
 			break
 		}
 	}
-	at := bytes.Index(orig, old)
-	out := append(append(append([]byte{}, orig[:at]...), l.merge(old, val)...), orig[at+len(old):]...)
-	if !sameJSON(out, val) {
-		return updated
-	}
-	return out
+	out := slices.Concat(orig[:at], l.merge(old, val), orig[at+n:])
+	return out, sameJSON(out, val)
 }
 
 type layout struct{ nl, unit string }
@@ -40,10 +49,12 @@ type layout struct{ nl, unit string }
 type part struct {
 	lead, val, trail []byte
 	key              string
+	added            bool // was not there before
 }
 
 func split(b []byte) (parts []part, tail []byte) {
-	d := json.NewDecoder(bytes.NewReader(b))
+	plain := blank(b)
+	d := json.NewDecoder(bytes.NewReader(plain))
 	_, _ = d.Token()
 	from := int(d.InputOffset())
 	for d.More() {
@@ -58,8 +69,8 @@ func split(b []byte) (parts []part, tail []byte) {
 		}
 		end := int(d.InputOffset())
 		p.lead, p.val = b[from:end-len(v)], b[end-len(v):end]
-		next := len(b) - len(bytes.TrimLeft(b[end:], " \t\r\n"))
-		if b[next] == ',' {
+		next := len(plain) - len(bytes.TrimLeft(plain[end:], space))
+		if plain[next] == ',' {
 			p.trail, from = b[end:next], next+1
 		} else {
 			tail = b[end:next]
@@ -82,16 +93,26 @@ func (l layout) merge(old, val []byte) []byte {
 	was, tail := split(old)
 	now, _ := split(val)
 	var out []part
+	var gone []byte // the comments of parts that are not in val
 	if old[0] == '{' {
-		out = l.members(was, now)
+		out, gone = l.members(was, now)
 	} else {
 		out = l.elements(was, now)
 	}
+	comma, said, after := ending(tail)
+	said = slices.Concat(gone, said)
 	switch {
 	case len(out) == 0:
-		tail = nil
+		comma, after = nil, []byte(l.nl)
+		if len(said) == 0 {
+			after = nil
+		}
 	case len(was) == 0:
-		tail = []byte(l.nl)
+		after = []byte(l.nl)
+	}
+	// A new last part comes after what was said before the closing bracket.
+	if i := slices.IndexFunc(out, func(p part) bool { return p.added }); i >= 0 {
+		out[i].lead, said = l.before(said, out[i].lead), nil
 	}
 	b := []byte{old[0]}
 	for i, p := range out {
@@ -100,10 +121,19 @@ func (l layout) merge(old, val []byte) []byte {
 		}
 		b = append(append(append(b, p.lead...), p.val...), p.trail...)
 	}
-	return append(append(b, tail...), old[len(old)-1])
+	return slices.Concat(b, comma, l.before(said, after), old[len(old)-1:])
 }
 
-func (l layout) members(was, now []part) (out []part) {
+// before puts what was said before next, with a line break between them where a
+// line comment would else take next into it.
+func (l layout) before(said, next []byte) []byte {
+	if bytes.Contains(said, []byte("//")) && !bytes.ContainsRune(next, '\n') {
+		return slices.Concat(said, []byte(l.nl), next)
+	}
+	return slices.Concat(said, next)
+}
+
+func (l layout) members(was, now []part) (out []part, gone []byte) {
 	want, last := map[string][]byte{}, map[string]int{}
 	for _, p := range now {
 		want[p.key] = p.val
@@ -115,11 +145,13 @@ func (l layout) members(was, now []part) (out []part) {
 		v, ok := want[p.key]
 		switch {
 		case !ok:
+			gone = slices.Concat(gone, notes(p.lead), bytes.TrimRight(p.trail, space))
 			continue
 		case last[p.key] != i: // a repeated key: only its last value counts
 		default:
 			p.val = l.merge(p.val, v)
 		}
+		p.lead, gone = l.before(gone, p.lead), nil
 		out = append(out, p)
 	}
 	for _, p := range now {
@@ -128,7 +160,7 @@ func (l layout) members(was, now []part) (out []part) {
 			out = append(out, l.added(was, append(key, ':'), p.val))
 		}
 	}
-	return out
+	return out, gone
 }
 
 func (l layout) elements(was, now []part) (out []part) {
@@ -166,7 +198,15 @@ func (l layout) added(was []part, key, val []byte) part {
 	lead := l.nl + l.unit
 	if len(was) > 0 {
 		s := was[len(was)-1].lead
-		lead = string(s[:len(s)-len(bytes.TrimLeft(s, " \t\r\n"))])
+		plain := blank(s)
+		n := len(plain) - len(bytes.TrimLeft(plain, space))
+		lead = string(s[:n])
+		if len(notes(s)) > 0 { // only the indentation, not the comment
+			lead = " "
+			if i := bytes.LastIndexByte(s[:n], '\n'); i >= 0 {
+				lead = l.nl + string(s[i+1:n-len(bytes.TrimLeft(s[i+1:n], " \t"))])
+			}
+		}
 	}
 	var v bytes.Buffer
 	if i := strings.LastIndexByte(lead, '\n'); i >= 0 {
@@ -177,11 +217,12 @@ func (l layout) added(was []part, key, val []byte) part {
 	if key != nil && strings.Contains(lead, "\n") {
 		key = append(key, ' ')
 	}
-	return part{lead: []byte(lead), val: append(key, bytes.ReplaceAll(v.Bytes(), []byte("\n"), []byte(l.nl))...)}
+	return part{added: true, lead: []byte(lead), val: append(key, bytes.ReplaceAll(v.Bytes(), []byte("\n"), []byte(l.nl))...)}
 }
 
 func sameJSON(a, b []byte) bool {
 	parse := func(b []byte) (v any, ok bool) {
+		b = blank(b)
 		d := json.NewDecoder(bytes.NewReader(b))
 		d.UseNumber()
 		return v, json.Valid(b) && d.Decode(&v) == nil

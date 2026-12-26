@@ -95,6 +95,38 @@ func unchanged(path string, was []byte, existed bool) error {
 	return fmt.Errorf("%s %w, so a2p2 left it as it is; run the command again", path, errChanged)
 }
 
+// writable refuses, before the first change of an install, a settings file
+// that a2p2 could not replace: it makes a file in its folder, or in the nearest
+// one that is there, and removes it.
+func writable(name string, o Options, files ...string) error {
+	if o.DryRun {
+		return nil
+	}
+	for _, path := range files {
+		path, err := resolve(path)
+		if err != nil {
+			return err
+		}
+		dir := filepath.Dir(path)
+		for dir != filepath.Dir(dir) {
+			if _, err := os.Stat(dir); !errors.Is(err, os.ErrNotExist) {
+				break
+			}
+			dir = filepath.Dir(dir)
+		}
+		f, err := os.CreateTemp(dir, ".a2p2-*.tmp")
+		if err != nil {
+			return fmt.Errorf("a2p2 cannot write in %s, so it changed nothing (%w). Make that folder writable, then run: a2p2 install %s",
+				dir, errors.Unwrap(err), name)
+		}
+		_ = f.Close()
+		if err := os.Remove(f.Name()); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 func writeOwn(path string, b []byte) error {
 	return replaceFile(path, b, nil)
 }

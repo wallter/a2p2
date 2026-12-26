@@ -102,10 +102,13 @@ func commands(entry json.RawMessage) []string {
 	return cs
 }
 
+// isA2p2 reports whether a program is a file named a2p2.
+func isA2p2(path string) bool { return strings.TrimSuffix(filepath.Base(path), ".exe") == "a2p2" }
+
 func isOurs(name, cmd string) bool {
 	cmd = strings.TrimPrefix(cmd, wakeExec)
 	path, rest, ok := firstWord(cmd)
-	if !ok || strings.TrimSuffix(filepath.Base(path), ".exe") != "a2p2" {
+	if !ok || !isA2p2(path) {
 		return false
 	}
 	for _, ev := range append(hookEvents(specs[name]), WakeEvent) {

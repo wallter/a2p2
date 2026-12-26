@@ -3,13 +3,13 @@ package harness
 import (
 	"bytes"
 	"fmt"
+	"path/filepath"
 	"strings"
 )
 
 type fileAdapter struct {
 	cli   string
 	path  func(o Options) (string, error)
-	what  string
 	add   func(b []byte, o Options) ([]byte, error)
 	del   func(b []byte) ([]byte, bool, error)
 	prior func(b []byte) (bool, string, error)
@@ -22,8 +22,6 @@ type fileAdapter struct {
 	plugin []pluginFile
 	todo   func(o Options) string // what the person must do before the plugin runs, or ""
 }
-
-const restartNote = "start a new session: one that is open has neither the tools nor the wake"
 
 var adapters = map[string]fileAdapter{
 	"opencode": opencodeAdapter,
@@ -49,13 +47,24 @@ func (a fileAdapter) install(name string, o Options) (string, error) {
 	if _, _, err := a.pluginState(o); err != nil { // before anything changes
 		return "", err
 	}
+	files := []string{path}
+	for _, p := range a.plugin {
+		file, err := a.pluginPath(p, o)
+		if err != nil {
+			return "", err
+		}
+		files = append(files, file)
+	}
+	if err := writable(name, o, files...); err != nil {
+		return "", err
+	}
 	orig, existed, err := readMaybe(path)
 	if err != nil {
 		return "", err
 	}
 	b, err := a.add(orig, o)
 	if err != nil {
-		return "", err
+		return "", fmt.Errorf("%s: %w", path, err)
 	}
 	p := prefix(o)
 	rec, err := loadRecord(name, o)
@@ -80,9 +89,9 @@ func (a fileAdapter) install(name string, o Options) (string, error) {
 	}
 	same := existed && bytes.Equal(b, orig)
 	if same {
-		rep = append(rep, fmt.Sprintf("%s already up to date in %s", a.what, path))
+		rep = append(rep, fmt.Sprintf("MCP server already up to date in %s", path))
 	} else {
-		rep = append(rep, fmt.Sprintf("%swrite %s in %s (%s)", p, a.what, path, o.Binary))
+		rep = append(rep, fmt.Sprintf("%swrite MCP server in %s (%s)", p, path, o.Binary))
 		if !o.DryRun {
 			if err := saveRecorded(path, existed, orig, b, true); err != nil {
 				return "", err
@@ -110,13 +119,11 @@ func (a fileAdapter) install(name string, o Options) (string, error) {
 	return strings.Join(append(rep, a.notes...), "\n"), nil
 }
 
+// uninstall returns what it did, or "" where the harness has nothing of a2p2.
 func (a fileAdapter) uninstall(name string, o Options) (string, error) {
 	rec, err := loadRecord(name, o)
 	if err != nil {
 		return "", err
-	}
-	if rec == nil {
-		return noRecord(name, o), nil
 	}
 	path, err := a.path(o)
 	if err != nil {
@@ -124,6 +131,25 @@ func (a fileAdapter) uninstall(name string, o Options) (string, error) {
 	}
 	if path, err = resolve(path); err != nil {
 		return "", err
+	}
+	// Without a record, what runs a2p2 is still a2p2's.
+	recorded := rec != nil
+	if !recorded {
+		files, made := []string{path}, []string{}
+		for _, p := range a.plugin {
+			file, err := a.pluginPath(p, o)
+			if err != nil {
+				return "", err
+			}
+			files = append(files, file)
+			if dir := filepath.Dir(file); filepath.Base(dir) == "a2p2" {
+				made = append(made, dir)
+			}
+		}
+		if !mentionsA2p2(files...) {
+			return "", nil
+		}
+		rec = &record{Harness: name, File: path, Made: made}
 	}
 	if err := rec.check(path, o); err != nil {
 		return "", err
@@ -134,13 +160,23 @@ func (a fileAdapter) uninstall(name string, o Options) (string, error) {
 	}
 	var rep []string
 	disk, onDisk := cur, existed
-	if existed {
+	ours := existed
+	if existed && !recorded {
+		switch found, command, err := a.find(o); {
+		case !found && err != nil:
+			return "", err
+		case found && !isA2p2(command):
+			ours = false
+			rep = append(rep, "kept the entry named a2p2 in "+path+": it does not run a2p2")
+		}
+	}
+	if ours {
 		b, had, err := a.del(cur)
 		if err != nil {
-			return "", err
+			return "", fmt.Errorf("%s: %w", path, err)
 		}
 		if had {
-			rep = append(rep, prefixed(o.DryRun, "remove "+a.what+" from "+path))
+			rep = append(rep, prefixed(o.DryRun, "remove MCP server from "+path))
 		}
 		if rec.Had {
 			if b, err = a.put(b, rec.Prior); err != nil {
@@ -166,15 +202,15 @@ func (a fileAdapter) uninstall(name string, o Options) (string, error) {
 	if !existed && rec.Had {
 		rep = append(rep, path+" is gone, so the entry named a2p2 that install replaced was not put back; it was: "+rec.Prior)
 	}
-	if len(rep) == 0 {
-		rep = append(rep, "no "+a.what+" found in "+path)
+	if len(rep) == 0 && recorded {
+		rep = append(rep, "no MCP server found in "+path)
 	}
 	gone, err := a.removePlugin(rec, o)
 	if err != nil {
 		return "", err
 	}
 	rep = append(rep, gone...)
-	more, err := restoreRecorded(path, cur, disk, onDisk, existed && a.empty(cur), a.same, o.DryRun)
+	more, err := restoreRecorded(path, cur, disk, onDisk, ours && a.empty(cur), a.same, o.DryRun)
 	if err != nil {
 		return "", err
 	}

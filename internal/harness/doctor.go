@@ -7,14 +7,18 @@ import (
 )
 
 func (a fileAdapter) doctor(name string, o Options) Check {
-	c := Check{Name: name + " " + a.what, Fix: "a2p2 install " + name}
+	c := Check{Name: name + " MCP server", Fix: "a2p2 install " + name}
 	found, command, err := a.find(o)
 	if !found && err == nil {
-		c.OK, c.Info, c.Fix, c.NotConnected = true, "not connected (to connect: a2p2 install "+name+")", "", true
-	} else {
-		c.checkLaunch(command, o.Binary, err, a.what+" in place for "+name)
+		return notConnected(name)
 	}
+	c.checkLaunch(command, o.Binary, err, "MCP server registered with "+name)
 	return c
+}
+
+// notConnected is the one row of a harness that a2p2 is not in.
+func notConnected(name string) Check {
+	return Check{Name: name, OK: true, NotConnected: true, Info: "not connected (to connect: a2p2 install " + name + ")"}
 }
 
 func (c *Check) checkLaunch(command, binary string, err error, success string) {
@@ -101,8 +105,7 @@ func Doctor(o Options) []Check {
 		isReg, command, regErr := registered(name, o)
 		if err == nil && regErr == nil && found == "" && project == "" && !isReg {
 
-			// One line for a harness that is not connected.
-			out = append(out, Check{Name: name, OK: true, NotConnected: true, Info: "not connected (to connect: a2p2 install " + name + ")"})
+			out = append(out, notConnected(name))
 			continue
 		}
 		switch want := hookCmd(name, specs[name].first, o); {

@@ -223,7 +223,7 @@ func same(a, b []byte) bool {
 		}
 		return b
 	}
-	return sameJSON(orEmpty(a), orEmpty(b))
+	return sameJSON(orEmpty(a), orEmpty(b)) && sameComments(a, b)
 }
 
 // entry is what a2p2 writes into the array of event, and its command.

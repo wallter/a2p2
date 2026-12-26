@@ -1,13 +1,14 @@
 package harness
 
 import (
-	"bytes"
+	"fmt"
 	"path/filepath"
 
 	"github.com/wallter/a2p2/internal/core"
 )
 
 var opencodeServers = jsonServers{
+	name:   "opencode",
 	at:     []string{"mcp", "servers"},
 	old:    []string{"mcp"},
 	envKey: "environment",
@@ -22,8 +23,7 @@ var opencodeServers = jsonServers{
 
 var opencodeAdapter = fileAdapter{
 	cli:    "opencode",
-	path:   func(o Options) (string, error) { return opencodeFile(o, "opencode.json") },
-	what:   "MCP server",
+	path:   opencodeSettings,
 	add:    opencodeServers.add,
 	del:    opencodeServers.del,
 	prior:  opencodeServers.prior,
@@ -32,13 +32,51 @@ var opencodeAdapter = fileAdapter{
 	same:   same,
 	find:   opencodeFind,
 	plugin: []pluginFile{{"opencode/index.js", "plugins/a2p2/index.js"}, {"opencode/tui.js", "plugins/a2p2/tui.js"}},
-	notes: []string{restartNote,
-		"tool approval: a2p2 approves none, but OpenCode's default agent runs every tool, a2p2's send included, without asking; its \"permission\" setting decides"},
+	notes:  []string{"tool approval: a2p2 approves none, but OpenCode's default agent runs every tool, a2p2's send included, without asking; its \"permission\" setting decides"},
 }
 
 func opencodeFile(o Options, file string) (string, error) {
 	dir, err := envOr(o, "XDG_CONFIG_HOME", ".config")
 	return filepath.Join(dir, "opencode", file), err
+}
+
+// opencodeSettings is the file a2p2 edits: the one its record names, else the
+// one with an entry named a2p2, else opencode.json, or opencode.jsonc where only
+// that is there.
+func opencodeSettings(o Options) (string, error) {
+	main, err := opencodeFile(o, "opencode.json")
+	if err != nil {
+		return "", err
+	}
+	other := main + "c"
+	rec, err := loadRecord("opencode", o)
+	if err != nil {
+		return "", err
+	}
+	var there, entry []string
+	for _, p := range []string{main, other} {
+		b, ok, err := readMaybe(p)
+		if err != nil {
+			return "", err
+		}
+		if !ok {
+			continue
+		}
+		there = append(there, p)
+		if real, err := resolve(p); rec != nil && err == nil && rec.File == real {
+			return p, nil
+		}
+		if found, _, _ := opencodeServers.find(b, o); found {
+			entry = append(entry, p)
+		}
+	}
+	switch {
+	case len(entry) > 0:
+		return entry[0], nil
+	case len(there) > 0:
+		return there[0], nil
+	}
+	return main, nil
 }
 
 func encodeJSON(v any) []byte {
@@ -56,54 +94,13 @@ func opencodeFind(o Options) (bool, string, error) {
 		if err != nil {
 			return false, "", err
 		}
-		if found, command, err := opencodeServers.find(stripJSONC(b), o); found || err != nil {
+		found, command, err := opencodeServers.find(b, o)
+		if err != nil {
+			err = fmt.Errorf("%s: %w", path, err)
+		}
+		if found || err != nil {
 			return found, command, err
 		}
 	}
 	return false, "", nil
-}
-
-func stripJSONC(b []byte) []byte {
-	var out []byte
-	for i := 0; i < len(b); i++ {
-		c := b[i]
-		switch {
-		case c == '"':
-			j := i + 1
-			for j < len(b) && b[j] != '"' {
-				if b[j] == '\\' {
-					j++
-				}
-				j++
-			}
-			if j >= len(b) {
-				j = len(b) - 1
-			}
-			out = append(out, b[i:j+1]...)
-			i = j
-		case c == '/' && i+1 < len(b) && b[i+1] == '/':
-			for i < len(b) && b[i] != '\n' {
-				i++
-			}
-			i--
-		case c == '/' && i+1 < len(b) && b[i+1] == '*':
-			end := bytes.Index(b[i+2:], []byte("*/"))
-			if end < 0 {
-				return out
-			}
-			i += end + 3
-		case c == '}' || c == ']':
-			k := len(out) - 1
-			for k >= 0 && (out[k] == ' ' || out[k] == '\t' || out[k] == '\n' || out[k] == '\r') {
-				k--
-			}
-			if k >= 0 && out[k] == ',' {
-				out = append(out[:k], out[k+1:]...)
-			}
-			out = append(out, c)
-		default:
-			out = append(out, c)
-		}
-	}
-	return out
 }

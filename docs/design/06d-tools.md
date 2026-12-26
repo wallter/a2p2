@@ -205,7 +205,9 @@ room.
   an admin".
 - **Harnesses.** `doctor` reads each MCP registration without running it, and compares
   plugins with the ones this version writes. A broken or disabled registration still
-  counts as present for uninstall. A harness whose command is not on `PATH` is
+  counts as present for uninstall. Without its install record, `uninstall` removes what
+  runs a file named `a2p2`; `uninstall --all` also stops the daemon and deletes neither
+  the program nor the home. A harness whose command is not on `PATH` is
   `not_checked`. One line per harness says whether mail wakes its idle agent
   (`wakecheck.go`). Lines with a `status` (`no`, `not_checked`) do not make the command
   fail. Failed lines are printed last and named by the final error.

@@ -34,8 +34,9 @@ func seedFile(t *testing.T, name string, o Options) {
 	t.Helper()
 	switch name {
 	case "opencode":
-		writeFile(t, filepath.Join(filepath.Dir(adapterPath(t, name, o)), "opencode.jsonc"), opencodeJSONC)
-		writeFile(t, adapterPath(t, name, o), `{"theme":"dark","n":1.50,"mcp":{"other":{"type":"remote","url":"https://x"}}}`)
+		main := adapterPath(t, name, o)
+		writeFile(t, main+"c", opencodeJSONC)
+		writeFile(t, main, `{"theme":"dark","n":1.50,"mcp":{"other":{"type":"remote","url":"https://x"}}}`)
 	case "hermes":
 		writeFile(t, adapterPath(t, name, o), hermesSeed)
 	case "pi":

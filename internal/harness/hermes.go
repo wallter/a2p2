@@ -11,7 +11,6 @@ import (
 var hermesAdapter = fileAdapter{
 	cli:  "hermes",
 	path: hermesPath,
-	what: "MCP server",
 	add: func(b []byte, o Options) ([]byte, error) {
 		b, err := hermesAdd(b, o)
 		if err != nil {
@@ -34,7 +33,7 @@ var hermesAdapter = fileAdapter{
 	find:   hermesFind,
 	todo:   hermesTodo,
 	plugin: []pluginFile{{"hermes/plugin.yaml", "plugins/a2p2/plugin.yaml"}, {"hermes/__init__.py", "plugins/a2p2/__init__.py"}},
-	notes:  []string{restartNote, "its tools appear as mcp_a2p2_<tool>, and it needs a model context of at least 64K tokens"},
+	notes:  []string{"its tools appear as mcp_a2p2_<tool>, and it needs a model context of at least 64K tokens"},
 }
 
 func hermesDir(o Options) (string, error) {
