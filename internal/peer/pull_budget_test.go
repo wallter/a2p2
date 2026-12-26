@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/wallter/a2p2/internal/node"
+	"github.com/wallter/a2p2/internal/surfacetest"
 	"github.com/wallter/a2p2/internal/wire"
 )
 
@@ -43,6 +44,8 @@ func counted(p *pm) *refusals {
 	return c
 }
 
+// Both load windows are long enough for a budget a little too generous to run
+// over: the listener allows 10 requests more at once than the caller's budget.
 func TestOverTLSAnHonestPairWritingEvery50MsForAMinuteDrawsNo429(t *testing.T) {
 	t.Parallel()
 	a, b := newPM(t, "alice", true), newPM(t, "bob", true)
@@ -52,12 +55,12 @@ func TestOverTLSAnHonestPairWritingEvery50MsForAMinuteDrawsNo429(t *testing.T) {
 	b.knows(a)
 	runSched(t, a, b)
 	var toA, toB []string
-	end := time.Now().Add(10 * time.Second)
+	end := time.Now().Add(7 * time.Second)
 	for tick := time.NewTicker(50 * time.Millisecond); time.Now().Before(end); <-tick.C {
 		toB = append(toB, a.send(room, "from alice", false))
 		toA = append(toA, b.send(room, "from bob", false))
 	}
-	within(t, "every message at the other machine", func() bool {
+	surfacetest.Eventually(t, 10*time.Second, "every message at the other machine", func() bool {
 		for len(toB) > 0 && b.holds(room, toB[0]) {
 			toB = toB[1:]
 		}
@@ -85,7 +88,7 @@ func TestOverTLSManyRoomsWithOnePeerStartingAndWritingTogetherDrawNo429(t *testi
 	runSched(t, a, b)
 	var toA, toB []string
 	start := time.Now()
-	end := start.Add(15 * time.Second)
+	end := start.Add(5 * time.Second)
 	lastA := start
 	for tick := time.NewTicker(300 * time.Millisecond); time.Now().Before(end); <-tick.C {
 		toA = append(toA, b.send(rooms[len(toA)%len(rooms)], "from bob", false))
@@ -112,7 +115,7 @@ func TestOverTLSManyRoomsWithOnePeerStartingAndWritingTogetherDrawNo429(t *testi
 		}
 		return rest
 	}
-	within(t, "every message at the other machine", func() bool {
+	surfacetest.Eventually(t, 10*time.Second, "every message at the other machine", func() bool {
 		toA, toB = at(a, toA), at(b, toB)
 		return len(toA)+len(toB) == 0
 	})

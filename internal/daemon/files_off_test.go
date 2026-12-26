@@ -6,6 +6,7 @@ import (
 
 	"github.com/wallter/a2p2/internal/localapi"
 	"github.com/wallter/a2p2/internal/node"
+	"github.com/wallter/a2p2/internal/surfacetest"
 )
 
 func TestAFetchWithNetworkingOffDialsNobodyAndTheFileComesWhenItIsOnAgain(t *testing.T) {
@@ -20,7 +21,7 @@ func TestAFetchWithNetworkingOffDialsNobodyAndTheFileComesWhenItIsOnAgain(t *tes
 	bea := b.agent("bea")
 	data := "asked for while off\n"
 	msg, sha := sendFile(t, a, ann, room, "notes.txt", data)
-	within(t, fileDeadline, "the file list", func() bool {
+	surfacetest.Eventually(t, fileDeadline, "the file list", func() bool {
 		for _, e := range call[localapi.Entries](b, "history", localapi.HistoryReq{Room: room, Agent: bea}).Entries {
 			if e.ID == msg && !e.FilesPending && len(e.Files) == 1 {
 				return true
@@ -40,7 +41,7 @@ func TestAFetchWithNetworkingOffDialsNobodyAndTheFileComesWhenItIsOnAgain(t *tes
 	}
 	b.setNet(node.NetworkOn)
 
-	within(t, 90*time.Second, "the wanted file", func() bool {
+	surfacetest.Eventually(t, 90*time.Second, "the wanted file", func() bool {
 		for _, e := range call[localapi.Entries](b, "history", localapi.HistoryReq{Room: room, Agent: bea}).Entries {
 			if e.ID == msg && len(e.Files) == 1 && e.Files[0].State == node.FileStateHere {
 				return true

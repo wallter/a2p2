@@ -44,7 +44,7 @@ func TestANetworkingDecisionIsAppliedByTheDaemonItself(t *testing.T) {
 	if st.Network.Applied != "" || len(st.Listen) != 1 || st.Listen[0] != addr {
 		t.Fatalf("on: %+v %v", st.Network, st.Listen)
 	}
-	eventually(t, "the listener to accept", func() bool { return accepts(addr) })
+	surfacetest.Eventually(t, 60*time.Second, "the listener to accept", func() bool { return accepts(addr) })
 	st = m.decide(localapi.NetReq{State: node.NetworkOff})
 	if len(st.Listen) != 0 || st.PID != pid {
 		t.Fatalf("off: listen %v pid %d (was %d)", st.Listen, st.PID, pid)
@@ -87,7 +87,7 @@ func TestAnAddressThatCannotBeBoundLeavesAWorkingDaemonThatSaysSo(t *testing.T) 
 	if st := m.decide(localapi.NetReq{State: node.NetworkOn, Listen: addr}); st.Network.Applied != "" {
 		t.Fatalf("on once the port is free: %+v", st.Network)
 	}
-	eventually(t, "the listener to accept", func() bool { return accepts(addr) })
+	surfacetest.Eventually(t, 60*time.Second, "the listener to accept", func() bool { return accepts(addr) })
 
 	m.stop()
 	again, err := net.Listen("tcp4", addr)

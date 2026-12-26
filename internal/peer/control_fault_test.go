@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/wallter/a2p2/internal/remote"
+	"github.com/wallter/a2p2/internal/surfacetest"
 )
 
 func quick(l *controlLimits) {
@@ -45,7 +46,7 @@ func TestCallsOverAFaultyLineEndOnceAndWritesAreDoneOnce(t *testing.T) {
 			} else {
 				p = newProxy(t, a.addr)
 				b.hold(a, p.addr)
-				waitFor(t, 10*time.Second, "a link", a.linked(b))
+				surfacetest.Eventually(t, 10*time.Second, "a link", a.linked(b))
 			}
 			p.faults.Store(40)
 			var failed, ok atomic.Int64
@@ -96,10 +97,10 @@ func TestALinkComesBackWithinSecondsAfterACutARestartOrSilence(t *testing.T) {
 	a, b := newCComp(t, true, quick), newCComp(t, false, quick)
 	p := newProxy(t, a.addr)
 	b.hold(a, p.addr)
-	waitFor(t, 10*time.Second, "a link", a.linked(b))
+	surfacetest.Eventually(t, 10*time.Second, "a link", a.linked(b))
 	again := func(what string) {
 		t.Helper()
-		took := waitFor(t, 15*time.Second, "a link after "+what, func() bool {
+		took := surfacetest.Eventually(t, 15*time.Second, "a link after "+what, func() bool {
 			_, err := a.ctl.Call(bg, b.node(), remote.Request{Op: "say"})
 			return err == nil
 		})
@@ -146,7 +147,7 @@ func TestALinkComesBackWithinSecondsAfterACutARestartOrSilence(t *testing.T) {
 
 	// Asleep, or a line that swallows everything: nobody is told that the connection ended.
 	inFlight(func() { p.silent.Store(true) })
-	waitFor(t, 5*time.Second, "that the silent link is given up", func() bool { return !a.linked(b)() })
+	surfacetest.Eventually(t, 5*time.Second, "that the silent link is given up", func() bool { return !a.linked(b)() })
 	p.silent.Store(false)
 	again("silence")
 }
@@ -160,7 +161,7 @@ func TestAnIdleLinkOutlivesTheTimeLimitsOfItsRequests(t *testing.T) {
 	a, b := newCComp(t, true, lm), newCComp(t, false, lm)
 	p := newProxy(t, a.addr)
 	b.hold(a, p.addr)
-	waitFor(t, 10*time.Second, "a link", a.linked(b))
+	surfacetest.Eventually(t, 10*time.Second, "a link", a.linked(b))
 	for range 3 {
 		ask(t, a, b, `1`)
 		time.Sleep(1500 * time.Millisecond)
@@ -177,10 +178,10 @@ func TestANewLinkReplacesTheOldOneAndTheOldOnesEndDoesNotTouchIt(t *testing.T) {
 	ctx, cancel := context.WithCancel(bg)
 	ended := make(chan error, 2)
 	go func() { ended <- b.ctl.Hold(ctx, a.node()) }()
-	waitFor(t, 10*time.Second, "a link", a.linked(b))
+	surfacetest.Eventually(t, 10*time.Second, "a link", a.linked(b))
 	first := a.ctl.linkTo(b.node())
 	go func() { ended <- b.ctl.Hold(ctx, a.node()) }()
-	waitFor(t, 10*time.Second, "the second link", func() bool { l := a.ctl.linkTo(b.node()); return l != nil && l != first })
+	surfacetest.Eventually(t, 10*time.Second, "the second link", func() bool { l := a.ctl.linkTo(b.node()); return l != nil && l != first })
 	if err := <-ended; !errors.Is(err, remote.ErrUnreachable) {
 		t.Fatal(err)
 	}
@@ -195,7 +196,7 @@ func TestAnIdleLinkCostsOnlyAPingNowAndThen(t *testing.T) {
 	a, b := newCComp(t, true, func(l *controlLimits) { l.ping, l.pingBack = 100*time.Millisecond, time.Second }), newCComp(t, false, nil)
 	p := newProxy(t, a.addr)
 	b.hold(a, p.addr)
-	waitFor(t, 10*time.Second, "a link", a.linked(b))
+	surfacetest.Eventually(t, 10*time.Second, "a link", a.linked(b))
 	time.Sleep(200 * time.Millisecond)
 	before := p.bytes.Load()
 	time.Sleep(2 * time.Second) // at most 20 pings
@@ -240,14 +241,14 @@ func TestLinksOfferedAtTheSameTimeKeepToTheLimit(t *testing.T) {
 		}
 		return n
 	}
-	waitFor(t, 5*time.Second, "the links that fit", func() bool { return held() == places })
+	surfacetest.Eventually(t, 5*time.Second, "the links that fit", func() bool { return held() == places })
 	cancel()
-	waitFor(t, 5*time.Second, "their end", func() bool { return held() == 0 })
+	surfacetest.Eventually(t, 5*time.Second, "their end", func() bool { return held() == 0 })
 	// Every place is free again, also those of the offers that were refused.
 	for _, c := range all[:places] {
 		c.hold(a, a.addr)
 	}
-	waitFor(t, 5*time.Second, "new links", func() bool { return held() == places })
+	surfacetest.Eventually(t, 5*time.Second, "new links", func() bool { return held() == places })
 }
 
 func TestAnOfferTakesAPlaceBeforeItsLinkIsThere(t *testing.T) {

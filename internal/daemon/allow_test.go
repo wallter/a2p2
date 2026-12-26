@@ -9,6 +9,7 @@ import (
 
 	"github.com/wallter/a2p2/internal/localapi"
 	"github.com/wallter/a2p2/internal/node"
+	"github.com/wallter/a2p2/internal/surfacetest"
 	"github.com/wallter/a2p2/internal/wire"
 )
 
@@ -31,7 +32,7 @@ func (m *machine) allowedNet(want string) {
 
 func (m *machine) applied(state string) {
 	m.t.Helper()
-	eventually(m.t, "networking to be "+state, func() bool {
+	surfacetest.Eventually(m.t, 60*time.Second, "networking to be "+state, func() bool {
 		var st localapi.Status
 		err := m.c.Call(context.Background(), "status", localapi.Empty{}, &st)
 		return err == nil && st.Network.State == state && st.Network.Reason != "being applied"
@@ -79,7 +80,7 @@ func TestAllowTwoDaemonsAreConnectedWithNobodyPresent(t *testing.T) {
 	}
 	from, to := b.agent("codex-lab"), a.agent("claude-gpu")
 	call[localapi.SendResp](b, "send", localapi.SendReq{Agent: from, Room: room, Text: "connected", To: []string{to}})
-	eventually(t, "b's text on a", func() bool {
+	surfacetest.Eventually(t, 60*time.Second, "b's text on a", func() bool {
 		in := call[localapi.InboxResp](a, "inbox", localapi.InboxReq{Agent: to, Room: room})
 		return slices.ContainsFunc(in.Entries, func(e localapi.Entry) bool { return e.Text == "connected" })
 	})

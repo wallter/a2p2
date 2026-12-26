@@ -4,6 +4,9 @@ import (
 	"fmt"
 	"slices"
 	"testing"
+	"time"
+
+	"github.com/wallter/a2p2/internal/surfacetest"
 )
 
 func entryIDs(t *testing.T, s string) []string {
@@ -32,7 +35,7 @@ func TestWorkerThatJoinsAfterAKickoffReadsItWithRecentAndAnswersIt(t *testing.T)
 				t.Fatalf("the kickoff reached the inbox of an agent registered after it: %+v", es)
 			}
 			var recent []string
-			until(t, "the room's history to arrive", func() bool {
+			surfacetest.Eventually(t, 60*time.Second, "the room's history to arrive", func() bool {
 				s := ok(t, worker, "inbox", map[string]any{"room": "team", "recent": 5})
 				recent = entryIDs(t, s)
 				return !history || slices.Contains(recent, kick)
@@ -65,7 +68,7 @@ func TestAgentAtNoneReadsWhatItSkippedPageByPageThroughTheTool(t *testing.T) {
 		args["room"], args["skipped"] = "team", true
 		return entryIDs(t, ok(t, worker, "inbox", args))
 	}
-	until(t, "the tasks to arrive", func() bool { return len(skipped(map[string]any{"recent": 50})) == len(sent) })
+	surfacetest.Eventually(t, 60*time.Second, "the tasks to arrive", func() bool { return len(skipped(map[string]any{"recent": 50})) == len(sent) })
 	var got []string
 	for before := ""; ; {
 		args := map[string]any{"recent": 2}

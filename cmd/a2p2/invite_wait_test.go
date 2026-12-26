@@ -13,6 +13,7 @@ import (
 
 	"github.com/wallter/a2p2/internal/localapi"
 	"github.com/wallter/a2p2/internal/node"
+	"github.com/wallter/a2p2/internal/surfacetest"
 )
 
 // typed gives one line to each read, as a terminal does.
@@ -87,7 +88,7 @@ func TestInviteAtATerminalWaitsForTheOtherComputerAndAsks(t *testing.T) {
 		!strings.Contains(r.out, " joined ") || strings.Contains(r.errOut, "Then run a2p2 confirm here") {
 		t.Fatalf("%q %q %v", r.out, r.errOut, r.err)
 	}
-	waitUntil(t, "the room", func() bool { return b.hasRoom(t, "design") })
+	surfacetest.Eventually(t, 20*time.Second, "the room", func() bool { return b.hasRoom(t, "design") })
 }
 
 // Only a yes given to the question counts, not one typed while waiting.
@@ -162,7 +163,7 @@ func TestTheWaitEndsWhenTheRequestIsDecidedElsewhere(t *testing.T) {
 			t.Fatalf("decided elsewhere, %v: %v %v %v", approve, q, over, err)
 		}
 	}
-	waitUntil(t, "the room", func() bool { return b.hasRoom(t, "design") })
+	surfacetest.Eventually(t, 20*time.Second, "the room", func() bool { return b.hasRoom(t, "design") })
 	token := invite("")
 	join(token)
 	if q, over, err := look(token); q != nil || !over || err != nil {

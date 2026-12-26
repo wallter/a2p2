@@ -11,6 +11,7 @@ import (
 
 	"github.com/wallter/a2p2/internal/localapi"
 	"github.com/wallter/a2p2/internal/node"
+	"github.com/wallter/a2p2/internal/surfacetest"
 )
 
 func TestAPhoneStaysSignedInOverARestartUntilItIsStopped(t *testing.T) {
@@ -75,7 +76,7 @@ func TestAPhoneStaysSignedInOverARestartUntilItIsStopped(t *testing.T) {
 	if again := call[localapi.DoorResp](m, "remote/door", localapi.DoorReq{}); again.Listen != st.Listen || again.Devices != 1 {
 		t.Fatalf("after the restart %+v, before %+v", again, st)
 	}
-	within(t, 10*time.Second, "the door after the restart", func() bool {
+	surfacetest.Eventually(t, 10*time.Second, "the door after the restart", func() bool {
 		r, err := http.Get("http://" + st.Listen + "/")
 		if err == nil {
 			r.Body.Close()

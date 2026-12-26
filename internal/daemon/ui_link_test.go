@@ -7,9 +7,11 @@ import (
 	"os"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/wallter/a2p2/internal/localapi"
 	"github.com/wallter/a2p2/internal/node"
+	"github.com/wallter/a2p2/internal/surfacetest"
 )
 
 func pageState(t *testing.T, host, session string) int {
@@ -87,7 +89,7 @@ func TestARunningDaemonRotatesItsLog(t *testing.T) {
 		}
 	})
 
-	eventually(t, "the log to be rotated", func() bool {
+	surfacetest.Eventually(t, 60*time.Second, "the log to be rotated", func() bool {
 		fi, err := os.Stat(logPath(m.home) + ".1")
 		cur, cerr := os.Stat(logPath(m.home))
 		return err == nil && fi.Size() == logMax && cerr == nil && cur.Size() < 1<<20

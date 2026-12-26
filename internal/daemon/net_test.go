@@ -528,7 +528,7 @@ func TestListenerRetryRecoversAfterRuntimeAcceptError(t *testing.T) {
 	failCh <- errors.New("socket broken")
 
 	// Fault must appear AND advertised addresses must stop advertising the dead listener.
-	eventually(t, "dead listener to stop advertising and report fault", func() bool {
+	surfacetest.Eventually(t, 60*time.Second, "dead listener to stop advertising and report fault", func() bool {
 		var cur localapi.Status
 		return a.c.Call(context.Background(), "status", localapi.Empty{}, &cur) == nil &&
 			strings.Contains(cur.Network.Reason, "not listening") && len(cur.Listen) == 0
@@ -536,7 +536,7 @@ func TestListenerRetryRecoversAfterRuntimeAcceptError(t *testing.T) {
 
 	// Allow recovery and verify fault clears and a peer joins end-to-end.
 	close(allowRecover)
-	eventually(t, "listener to recover after runtime accept error", func() bool {
+	surfacetest.Eventually(t, 60*time.Second, "listener to recover after runtime accept error", func() bool {
 		var cur localapi.Status
 		return a.c.Call(context.Background(), "status", localapi.Empty{}, &cur) == nil &&
 			cur.Network.State == node.NetworkOn && cur.Network.Applied == "" && cur.Network.Reason == "" && len(cur.Listen) == 1

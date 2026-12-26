@@ -14,6 +14,7 @@ import (
 
 	"github.com/wallter/a2p2/internal/addrbook"
 	"github.com/wallter/a2p2/internal/remote"
+	"github.com/wallter/a2p2/internal/surfacetest"
 )
 
 // ccomp is a computer with Remote Control. It listens if addr is set.
@@ -103,18 +104,6 @@ func (c *ccomp) hold(to *ccomp, addr string) (stop func()) {
 	return stop
 }
 
-func waitFor(t *testing.T, d time.Duration, what string, cond func() bool) time.Duration {
-	t.Helper()
-	began := time.Now()
-	for !cond() {
-		if time.Since(began) > d {
-			t.Fatalf("not within %s: %s", d, what)
-		}
-		time.Sleep(5 * time.Millisecond)
-	}
-	return time.Since(began)
-}
-
 func (c *ccomp) linked(to *ccomp) func() bool {
 	return func() bool { return c.ctl.linkTo(to.node()) != nil }
 }
@@ -145,7 +134,7 @@ func TestControlReachesAComputerThatOnlyConnectsOutOverTheLinkItHolds(t *testing
 		t.Fatalf("before the link: %v", err)
 	}
 	stop := b.hold(a, a.addr)
-	waitFor(t, 10*time.Second, "a link", a.linked(b))
+	surfacetest.Eventually(t, 10*time.Second, "a link", a.linked(b))
 	var wg sync.WaitGroup
 	for i := range 60 {
 		wg.Go(func() {
@@ -165,7 +154,7 @@ func TestControlReachesAComputerThatOnlyConnectsOutOverTheLinkItHolds(t *testing
 	}
 	wg.Wait()
 	stop()
-	waitFor(t, 2*time.Second, "the end of the link", func() bool { return !a.linked(b)() })
+	surfacetest.Eventually(t, 2*time.Second, "the end of the link", func() bool { return !a.linked(b)() })
 	if _, err := a.ctl.Call(bg, b.node(), remote.Request{Op: "say"}); !errors.Is(err, remote.ErrUnreachable) {
 		t.Fatalf("after the grant ended: %v", err)
 	}
@@ -204,7 +193,7 @@ func TestControlTakesNothingFromAComputerThatSharesNoRoom(t *testing.T) {
 	// Over a link that was open when the last shared room was left.
 	b.member.Store(true)
 	b.hold(a, a.addr)
-	waitFor(t, 10*time.Second, "a link", a.linked(b))
+	surfacetest.Eventually(t, 10*time.Second, "a link", a.linked(b))
 	b.member.Store(false)
 	if r, err := a.ctl.Call(bg, b.node(), remote.Request{Op: "say"}); err != nil || r.Code != "not_allowed" {
 		t.Fatalf("a call over the link: %+v %v", r, err)
@@ -254,7 +243,7 @@ func TestOneComputerCannotTakeTheRemoteControlOfAnother(t *testing.T) {
 			}
 		})
 	}
-	waitFor(t, 10*time.Second, "refusals", func() bool { return busy.Load() == 22 })
+	surfacetest.Eventually(t, 10*time.Second, "refusals", func() bool { return busy.Load() == 22 })
 	ask(t, other, b, `1`)
 	close(goOn)
 	wg.Wait()
@@ -273,7 +262,7 @@ func TestABigReplyDoesNotHoldUpASmallOne(t *testing.T) {
 		return echo(ctx, from, q)
 	})
 	b.hold(a, p.addr)
-	waitFor(t, 10*time.Second, "a link", a.linked(b))
+	surfacetest.Eventually(t, 10*time.Second, "a link", a.linked(b))
 	began := time.Now()
 	var wg sync.WaitGroup
 	for range 3 {

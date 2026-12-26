@@ -100,7 +100,7 @@ func realDaemon(t *testing.T, name string, listen bool) *daemonForCLI {
 		req = localapi.NetReq{State: node.NetworkOn, Listen: ln.Addr().String()}
 	}
 	callOf[localapi.NetResp](t, d, "net", req)
-	waitUntil(t, "the network", func() bool {
+	surfacetest.Eventually(t, 20*time.Second, "the network", func() bool {
 		var st localapi.Status // refused while the daemon applies the change
 		err := d.cl.Call(t.Context(), "status", localapi.Empty{}, &st)
 		return err == nil && st.Network.State == req.State && st.Network.Reason != "being applied"
@@ -116,15 +116,6 @@ func callOf[T any](t *testing.T, d *daemonForCLI, name string, req any) (out T) 
 	return out
 }
 
-func waitUntil(t *testing.T, what string, ok func() bool) {
-	t.Helper()
-	for end := time.Now().Add(20 * time.Second); !ok(); time.Sleep(50 * time.Millisecond) {
-		if time.Now().After(end) {
-			t.Fatal("timed out: " + what)
-		}
-	}
-}
-
 // The terminal at one computer reads and writes at another over the real link.
 func TestTheTerminalUsesAnotherComputer(t *testing.T) {
 	if testing.Short() {
@@ -138,6 +129,7 @@ func TestTheTerminalUsesAnotherComputer(t *testing.T) {
 	callOf[localapi.AcceptResp](t, b, "room/join/accept", localapi.AcceptReq{Token: token, Preview: pv.Preview})
 	q := callOf[localapi.RequestsResp](t, a, "requests", localapi.Empty{}).Requests[0]
 	callOf[localapi.ConfirmResp](t, a, "confirm", localapi.ConfirmReq{ID: q.ID, Text: q.Text, Approve: true})
+	callOf[localapi.AcceptResp](t, b, "room/join/accept", localapi.AcceptReq{Token: token, Preview: pv.Preview})
 	alpha := callOf[localapi.Status](t, a, "status", localapi.Empty{}).Node
 	bea := callOf[store.Agent](t, b, "register", localapi.RegisterReq{Harness: "test", Label: "bea", Cwd: "/w"}).ID
 	callOf[localapi.SendResp](t, b, "send", localapi.SendReq{Agent: bea, Room: "local", Text: "which one?", Choices: []string{"left", "right"}, To: []string{"human"}, Names: true})
@@ -149,16 +141,16 @@ func TestTheTerminalUsesAnotherComputer(t *testing.T) {
 		}
 		return out
 	}
-	waitUntil(t, "the computer in the list", func() bool { return strings.Contains(list(), "beta") })
+	surfacetest.Eventually(t, 20*time.Second, "the computer in the list", func() bool { return strings.Contains(list(), "beta") })
 	if out := list(); !strings.Contains(out, "cannot be reached") {
 		t.Fatalf("before the permission:\n%s", out)
 	}
 	terms := localapi.AllowRemoteReq{Computer: alpha, May: []string{"see", "write"}}
 	var offer localapi.AllowOfferResp
-	waitUntil(t, "the room at the joiner", func() bool { return b.cl.Call(t.Context(), "allow/remote/offer", terms, &offer) == nil })
+	surfacetest.Eventually(t, 20*time.Second, "the room at the joiner", func() bool { return b.cl.Call(t.Context(), "allow/remote/offer", terms, &offer) == nil })
 	terms.Expires, terms.Text = offer.Expires, offer.Text
 	callOf[localapi.Permission](t, b, "allow/remote", terms)
-	waitUntil(t, "the computer to be ready", func() bool { return strings.Contains(list(), "ready: you can read and write there") })
+	surfacetest.Eventually(t, 20*time.Second, "the computer to be ready", func() bool { return strings.Contains(list(), "ready: you can read and write there") })
 
 	there := func(args ...string) string {
 		t.Helper()

@@ -3,9 +3,11 @@ package daemon
 import (
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/wallter/a2p2/internal/localapi"
 	"github.com/wallter/a2p2/internal/node"
+	"github.com/wallter/a2p2/internal/surfacetest"
 )
 
 func TestMembersCatchUpAndExchangeMailWithAllAdminsOffline(t *testing.T) {
@@ -33,7 +35,7 @@ func TestMembersCatchUpAndExchangeMailWithAllAdminsOffline(t *testing.T) {
 
 	route := call[localapi.Room](c, "room/create", localapi.RoomReq{Room: "other"}).ID
 	join(t, c, b, route, member, true)
-	eventually(t, "beta to learn gamma's admission", func() bool { return len(roster(b).Members) == 3 })
+	surfacetest.Eventually(t, 60*time.Second, "beta to learn gamma's admission", func() bool { return len(roster(b).Members) == 3 })
 	b.stop()
 	d := newMachine(t, "delta")
 	join(t, admin, d, room, member, true)
@@ -41,12 +43,12 @@ func TestMembersCatchUpAndExchangeMailWithAllAdminsOffline(t *testing.T) {
 		r := roster(m)
 		return len(r.Members) == 4 && slices.ContainsFunc(r.Members, func(x localapi.Member) bool { return x.Node == d.node })
 	}
-	eventually(t, "gamma to learn delta's admission", func() bool { return knowsDelta(c) })
+	surfacetest.Eventually(t, 60*time.Second, "gamma to learn delta's admission", func() bool { return knowsDelta(c) })
 
 	admin.stop()
 	d.stop()
 	b.start()
-	eventually(t, "beta to learn delta's admission from gamma", func() bool { return knowsDelta(b) })
+	surfacetest.Eventually(t, 60*time.Second, "beta to learn delta's admission from gamma", func() bool { return knowsDelta(b) })
 
 	for _, op := range []struct {
 		route string
@@ -76,7 +78,7 @@ func TestMembersCatchUpAndExchangeMailWithAllAdminsOffline(t *testing.T) {
 		es[0].FromNode != c.node || es[0].Text != "reviewed" {
 		t.Fatalf("reply: %+v", es)
 	}
-	eventually(t, "handled report to reach beta", func() bool {
+	surfacetest.Eventually(t, 60*time.Second, "handled report to reach beta", func() bool {
 		tr := call[localapi.TraceResp](b, "trace", localapi.IDReq{ID: sent.ID})
 		return tr.Room == room && len(tr.Handled) == 1 && tr.Handled[0].Agent == cid
 	})

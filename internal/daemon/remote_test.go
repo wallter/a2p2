@@ -14,6 +14,7 @@ import (
 	"github.com/wallter/a2p2/internal/localapi"
 	"github.com/wallter/a2p2/internal/node"
 	"github.com/wallter/a2p2/internal/remote"
+	"github.com/wallter/a2p2/internal/surfacetest"
 )
 
 // remoteTest is a stand-in for the permissions of one daemon.
@@ -79,13 +80,13 @@ func TestTwoDaemonsControlEachOtherAlthoughOneOnlyDialsOut(t *testing.T) {
 		}
 	}
 	// To the one that listens, by dialling it.
-	within(t, 10*time.Second, "an answer of the listening computer", answered(rb, b.node, a.node))
+	surfacetest.Eventually(t, 10*time.Second, "an answer of the listening computer", answered(rb, b.node, a.node))
 	// To the one that only dials out, once it allows it.
 	if _, err := ra.call(b.node, "who"); !errors.Is(err, remote.ErrUnreachable) {
 		t.Fatalf("without a permission: %v", err)
 	}
 	rb.allow(a.node)
-	within(t, 10*time.Second, "an answer over the link", answered(ra, a.node, b.node))
+	surfacetest.Eventually(t, 10*time.Second, "an answer over the link", answered(ra, a.node, b.node))
 
 	// Messages pass while the link is busy.
 	ctx, cancel := context.WithCancel(t.Context())
@@ -104,7 +105,7 @@ func TestTwoDaemonsControlEachOtherAlthoughOneOnlyDialsOut(t *testing.T) {
 		as, in   string
 	}{{a, b, ann, bea}, {b, a, bea, ann}} {
 		msg := call[localapi.SendResp](s.from, "send", localapi.SendReq{Agent: s.as, Room: room, Text: "meanwhile"}).Message
-		within(t, 10*time.Second, "a message during remote control", func() bool {
+		surfacetest.Eventually(t, 10*time.Second, "a message during remote control", func() bool {
 			h := call[localapi.Entries](s.to, "history", localapi.HistoryReq{Room: room, Agent: s.in})
 			for _, e := range h.Entries {
 				if e.ID == msg {
@@ -119,12 +120,12 @@ func TestTwoDaemonsControlEachOtherAlthoughOneOnlyDialsOut(t *testing.T) {
 
 	a.stop()
 	a.start()
-	within(t, 20*time.Second, "an answer after a restart of the caller", answered(ra, a.node, b.node))
+	surfacetest.Eventually(t, 20*time.Second, "an answer after a restart of the caller", answered(ra, a.node, b.node))
 	b.stop()
 	b.start()
-	within(t, 20*time.Second, "an answer after a restart of the controlled computer", answered(ra, a.node, b.node))
+	surfacetest.Eventually(t, 20*time.Second, "an answer after a restart of the controlled computer", answered(ra, a.node, b.node))
 	rb.allow()
-	within(t, 10*time.Second, "the end of the link", func() bool {
+	surfacetest.Eventually(t, 10*time.Second, "the end of the link", func() bool {
 		_, err := ra.call(b.node, "who")
 		return errors.Is(err, remote.ErrUnreachable)
 	})
@@ -160,7 +161,7 @@ func TestAnotherComputerSeesAndWritesUnderAPermissionUntilItIsStopped(t *testing
 	given := call[localapi.Permission](b, "allow/remote", terms)
 
 	var st localapi.RemoteStatus
-	within(t, 15*time.Second, "the state of the other computer", func() bool {
+	surfacetest.Eventually(t, 15*time.Second, "the state of the other computer", func() bool {
 		r, err := ask("status", "", struct{}{})
 		return err == nil && r.Code == "" && json.Unmarshal(r.Result, &st) == nil && st.Node == b.node && st.Name == "beta"
 	})
@@ -189,7 +190,7 @@ func TestAnotherComputerSeesAndWritesUnderAPermissionUntilItIsStopped(t *testing
 	if r, err := ask("status", "", struct{}{}); err == nil && r.Code != remote.CodeNotAllowed {
 		t.Fatalf("right after the stop: %+v", r)
 	}
-	within(t, 10*time.Second, "the end of the link", func() bool {
+	surfacetest.Eventually(t, 10*time.Second, "the end of the link", func() bool {
 		_, err := ask("status", "", struct{}{})
 		return errors.Is(err, remote.ErrUnreachable)
 	})
@@ -220,7 +221,7 @@ func TestThePageUsesAnotherComputerThroughItsOwnDaemon(t *testing.T) {
 	offer := call[localapi.AllowOfferResp](b, "allow/remote/offer", terms)
 	terms.Expires, terms.Text = offer.Expires, offer.Text
 	given := call[localapi.Permission](b, "allow/remote", terms)
-	within(t, 20*time.Second, "the page to find the computer", func() bool { return other().State == remote.StateReady })
+	surfacetest.Eventually(t, 20*time.Second, "the page to find the computer", func() bool { return other().State == remote.StateReady })
 
 	path := "/api/remote/" + b.node + "/"
 	var st localapi.RemoteStatus

@@ -5,9 +5,11 @@ import (
 	"errors"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/wallter/a2p2/internal/localapi"
 	"github.com/wallter/a2p2/internal/node"
+	"github.com/wallter/a2p2/internal/surfacetest"
 )
 
 func (d *daemonForCLI) inviteFor(t *testing.T, room string, flags ...string) string {
@@ -45,7 +47,7 @@ func TestAServerJoinsByAScriptAndGetsNoRemoteRights(t *testing.T) {
 	if _, serr, err := a.run(t, true, "yes\n", "confirm"); err != nil {
 		t.Fatalf("confirm: %q %v", serr, err)
 	}
-	waitUntil(t, "the room", func() bool { return bot.hasRoom(t, "incidents") })
+	surfacetest.Eventually(t, 20*time.Second, "the room", func() bool { return bot.hasRoom(t, "incidents") })
 
 	// A restarted container runs its start script again.
 	if out, _, err := bot.run(t, false, token+"\n", "join", "--person"); err != nil || !strings.Contains(out, "joined room") {
@@ -98,7 +100,7 @@ func TestStatusAndDoctorSayWhyAScriptedJoinWasRefused(t *testing.T) {
 		t.Fatalf("decline: %q %v", serr, err)
 	}
 	const why = "the person on the admin machine declined the request"
-	waitUntil(t, "the reason in status", func() bool {
+	surfacetest.Eventually(t, 20*time.Second, "the reason in status", func() bool {
 		out, _, err := bot.run(t, false, "", "status")
 		return err == nil && strings.Contains(out, "could not join incidents: "+why) && !strings.Contains(out, "waiting to join")
 	})

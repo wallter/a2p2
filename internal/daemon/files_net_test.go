@@ -10,6 +10,7 @@ import (
 	"github.com/wallter/a2p2/internal/core"
 	"github.com/wallter/a2p2/internal/localapi"
 	"github.com/wallter/a2p2/internal/node"
+	"github.com/wallter/a2p2/internal/surfacetest"
 )
 
 const fileDeadline = 25 * time.Second
@@ -33,20 +34,10 @@ func sendFile(t *testing.T, m *machine, agent, room, name, data string) (string,
 	return w.Message, core.SHA384Hex([]byte(data))
 }
 
-func within(t *testing.T, d time.Duration, what string, cond func() bool) {
-	t.Helper()
-	for deadline := time.Now().Add(d); !cond(); {
-		if time.Now().After(deadline) {
-			t.Fatalf("%s did not happen within %s", what, d)
-		}
-		time.Sleep(100 * time.Millisecond)
-	}
-}
-
 func listArrives(t *testing.T, reader *machine, agent, room, msg, sha, data string) {
 	t.Helper()
 	start := time.Now()
-	within(t, fileDeadline, "the file list on "+reader.node[:8], func() bool {
+	surfacetest.Eventually(t, fileDeadline, "the file list on "+reader.node[:8], func() bool {
 		h := call[localapi.Entries](reader, "history", localapi.HistoryReq{Room: room, Agent: agent})
 		i := slices.IndexFunc(h.Entries, func(e localapi.Entry) bool { return e.ID == msg })
 		return i >= 0 && !h.Entries[i].FilesPending && len(h.Entries[i].Files) == 1 && h.Entries[i].Files[0].SHA384 == sha
@@ -102,7 +93,7 @@ func TestTwoMachinesThatOnlyDialOutShareAFileThroughTheMemberThatListensAndCarri
 	join(t, a, b, room, localapi.InviteReq{}, false)
 	join(t, a, c, room, localapi.InviteReq{}, false)
 	bea, cy := b.agent("bea"), c.agent("cy")
-	eventually(t, "the outbound machines to know each other as members", func() bool {
+	surfacetest.Eventually(t, 60*time.Second, "the outbound machines to know each other as members", func() bool {
 		var rl localapi.RoomsResp
 		return b.c.Call(t.Context(), "room/list", localapi.RoomListReq{Room: room}, &rl) == nil && len(rl.Rooms) == 1 && len(rl.Rooms[0].Members) == 3
 	})
