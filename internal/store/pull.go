@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -58,7 +59,7 @@ func (rd *Reader) Observed(room, peer string) ([]Observation, error) {
 		if err := rows.Scan(&o.Author, &o.Digest, &detail, &at); err != nil {
 			return nil, err
 		}
-		o.At = fromMS(at)
+		o.At = rd.dates().of(obsKey{room, peer, o.Author}, at)
 		if detail.Valid {
 			if o.Author == "" {
 				o.Log = &PeerLog{}
@@ -77,6 +78,8 @@ func (rd *Reader) Observed(room, peer string) ([]Observation, error) {
 	return out, rows.Err()
 }
 
+func (rd *Reader) dates() *observedDates { return &stateOf(rd.tx).s.dates }
+
 func (rd *Reader) LastHeard(peers ...string) (map[string]time.Time, error) {
 	q, args := `SELECT peer, MAX(at) FROM observed`, make([]any, len(peers))
 	if len(peers) > 0 {
@@ -85,7 +88,11 @@ func (rd *Reader) LastHeard(peers ...string) (map[string]time.Time, error) {
 			args[i] = p
 		}
 	}
-	return times(rd.tx.Query(q+` GROUP BY peer`, args...))
+	out, err := times(rd.tx.Query(q+` GROUP BY peer`, args...))
+	if err == nil {
+		rd.dates().newest(out, func(k obsKey) (string, bool) { return k.peer, len(peers) == 0 || slices.Contains(peers, k.peer) })
+	}
+	return out, err
 }
 
 // RoomContact is when another machine was last in contact about each room, or
@@ -95,7 +102,11 @@ func (rd *Reader) RoomContact(room ...string) (map[string]time.Time, error) {
 	if len(room) > 0 {
 		q, args = q+` WHERE room = ?`, append(args, room[0])
 	}
-	return times(rd.tx.Query(q+` GROUP BY 1`, args...))
+	out, err := times(rd.tx.Query(q+` GROUP BY 1`, args...))
+	if err == nil {
+		rd.dates().newest(out, func(k obsKey) (string, bool) { return k.room, len(room) == 0 || k.room == room[0] })
+	}
+	return out, err
 }
 
 func times(rows *sql.Rows, err error) (map[string]time.Time, error) {
@@ -134,7 +145,7 @@ func (rd *Reader) Copies(room, author, epoch string, seq int64) ([]Copy, error) 
 			return nil, errors.New("stored detail does not parse")
 		}
 		if HoldsText(d, epoch, seq) {
-			out = append(out, Copy{Peer: peer, At: fromMS(at)})
+			out = append(out, Copy{Peer: peer, At: rd.dates().of(obsKey{room, peer, author}, at)})
 		}
 	}
 	return out, rows.Err()
@@ -188,8 +199,10 @@ func (t *Tx) writeStreams(room string) *sql.Tx {
 	return tx
 }
 
-func (t *Tx) execObserved(query string, args ...any) error {
-	_, err := t.read.Exec(query, args...)
+// dropObserved deletes the row, or with allOf every row of the peer in the room.
+func (t *Tx) dropObserved(k obsKey) error {
+	t.state.dates.gone = append(t.state.dates.gone, k)
+	_, err := t.read.Exec(`DELETE FROM observed WHERE room = ? AND peer = ? AND (author = ? OR ?)`, k.room, k.peer, k.author, k.author == allOf)
 	return err
 }
 
@@ -419,7 +432,7 @@ func (t *Tx) DropReports(room string, members []string, before time.Time) error 
 	sort.Strings(peers)
 	for _, p := range peers {
 		if !f.member[p] {
-			if err := t.execObserved(`DELETE FROM observed WHERE room = ? AND peer = ?`, room, p); err != nil {
+			if err := t.dropObserved(obsKey{room, p, allOf}); err != nil {
 				return err
 			}
 		}
@@ -470,13 +483,14 @@ func (t *Tx) ObservePart(room, peer string, at time.Time, obs []Observation) err
 }
 
 func (t *Tx) ObserveLog(room, peer string, at time.Time, log PeerLog) error {
-	return t.execObserved(`INSERT INTO observed (room, peer, author, digest, detail, at) VALUES (?,?,'','',?,?)
-		ON CONFLICT (room, peer, author) DO UPDATE SET detail = excluded.detail, at = excluded.at`,
-		room, peer, jsonText(log), ms(at))
+	if err := t.putObserved(obsKey{room, peer, ""}, "", jsonText(log), at); err != nil {
+		return err
+	}
+	return t.writeDates(at)
 }
 
 func (t *Tx) ForgetLog(room, peer string) error {
-	return t.execObserved(`DELETE FROM observed WHERE room = ? AND peer = ? AND author = ''`, room, peer)
+	return t.dropObserved(obsKey{room, peer, ""})
 }
 
 func (t *Tx) observe(room, peer string, at time.Time, obs []Observation, whole bool) error {
@@ -490,11 +504,12 @@ func (t *Tx) observe(room, peer string, at time.Time, obs []Observation, whole b
 		case o.Detail != nil:
 			detail = jsonText(o.Detail)
 		}
-		if err := t.execObserved(`INSERT INTO observed (room, peer, author, digest, detail, at) VALUES (?,?,?,?,?,?)
-			ON CONFLICT (room, peer, author) DO UPDATE SET digest = excluded.digest, detail = excluded.detail,
-			at = excluded.at`, room, peer, o.Author, o.Digest, detail, ms(at)); err != nil {
+		if err := t.putObserved(obsKey{room, peer, o.Author}, o.Digest, detail, at); err != nil {
 			return err
 		}
+	}
+	if err := t.writeDates(at); err != nil {
+		return err
 	}
 	if !whole {
 		return nil
@@ -519,7 +534,7 @@ func (t *Tx) observe(room, peer string, at time.Time, obs []Observation, whole b
 		return err
 	}
 	for _, a := range gone {
-		if err := t.execObserved(`DELETE FROM observed WHERE room = ? AND peer = ? AND author = ?`, room, peer, a); err != nil {
+		if err := t.dropObserved(obsKey{room, peer, a}); err != nil {
 			return err
 		}
 	}

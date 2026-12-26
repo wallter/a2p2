@@ -251,6 +251,7 @@ func (s *Store) LeaveRoom(ctx context.Context, room string, now time.Time) (int6
 			return err
 		}
 		dropText(tx, room)
+		stateOf(tx).dates.gone = []obsKey{{room: room}}
 		readingChanged(tx, everyAgent, room)
 		streamsChanged(tx, room)
 		for _, q := range []string{

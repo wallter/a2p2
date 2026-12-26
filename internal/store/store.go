@@ -55,6 +55,7 @@ type Store struct {
 	starts streamStarts
 	rooms  roomsKept
 	faults faults
+	dates  observedDates
 }
 
 func (s *Store) Changes() int64 { return s.changes.Load() }
@@ -143,7 +144,7 @@ func fileURI(path string) string {
 
 func (s *Store) Close() error {
 	s.noPendingJoins.Store(-1)
-	return s.db.Close()
+	return errors.Join(s.WriteDates(context.Background()), s.db.Close())
 }
 
 // Scrub empties the write-ahead log, so that no removed text stays in it.
@@ -180,7 +181,7 @@ func (s *Store) tx(ctx context.Context, fn func(*sql.Tx) error) error {
 	return s.fault(s.commit(ctx, fn))
 }
 
-func (s *Store) commit(ctx context.Context, fn func(*sql.Tx) error) error {
+func (s *Store) commit(ctx context.Context, fn func(*sql.Tx) error) (err error) {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
@@ -192,6 +193,11 @@ func (s *Store) commit(ctx context.Context, fn func(*sql.Tx) error) error {
 		tx.Rollback()
 		return endedBy(ctx, err)
 	}
+	defer func() {
+		if err == nil {
+			s.dates.commit(&ts.dates)
+		}
+	}()
 	if ts.nothing {
 		return endedBy(ctx, tx.Commit())
 	}

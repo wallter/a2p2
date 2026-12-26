@@ -145,6 +145,9 @@ func (h *harness) do(o op, variant int) {
 	case opBackup:
 		b := backup{machine: o.machine, model: h.w.Backup(o.machine), path: filepath.Join(h.t.TempDir(), "backup.db"),
 			isReg: h.registered(o.machine, lateAgent)}
+		if err := s.st.WriteDates(context.Background()); err != nil {
+			h.t.Fatal(err)
+		}
 		copyDB(h.t, s.path, b.path)
 		if h.px != nil {
 			b.px = h.px.backup(o.machine)

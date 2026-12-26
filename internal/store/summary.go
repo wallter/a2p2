@@ -22,6 +22,7 @@ type txState struct {
 	s              *Store
 	write          bool
 	notes          []textNote
+	dates          dateChanges
 	drop           map[string]bool
 	deferHeads     bool
 	seenBy         string // SeenWithWrite
