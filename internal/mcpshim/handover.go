@@ -19,7 +19,7 @@ import (
 )
 
 const (
-	// HandoverFormat numbers what Handover means. A program goes over only to
+	// HandoverFormat numbers what handover means. A program goes over only to
 	// one that names the same number in a2p2 version --json.
 	HandoverFormat = 1
 
@@ -31,23 +31,8 @@ const (
 	metaAgain = "a2p2/again" // what a call that is made again carries
 )
 
-// Daemon is what the server needs of the program around it.
-type Daemon struct {
-	Home string
-	Out  io.Writer // to the harness
-	// Ensure is called before each tool call and starts the daemon if it is
-	// stopped. It writes nothing to stdout.
-	Ensure func(context.Context) error
-	// Successor reports whether the installed a2p2 is the version of the running
-	// daemon, not this one, and can take the session over.
-	Successor func(context.Context) bool
-	// Replace starts the installed a2p2 in this process and returns only if that
-	// failed. It is nil where the system cannot do that.
-	Replace func() error
-}
-
-// Handover is what the next program needs to go on with a session.
-type Handover struct {
+// handover is what the next program needs to go on with a session.
+type handover struct {
 	Session agreed `json:"session"`
 	Own     string `json:"own"`
 	Agent   string `json:"agent"`
@@ -58,9 +43,9 @@ type Handover struct {
 	Rest    []byte `json:"rest"`  // of stdin, read but not answered
 }
 
-// Resume reads what the program before this one handed over; nil if this one
+// resume reads what the program before this one handed over; nil if this one
 // was started by a harness. Call it before anything starts another process.
-func Resume() (*Handover, error) {
+func resume() (*handover, error) {
 	v := os.Getenv(envHandover)
 	if v == "" {
 		return nil, nil
@@ -73,15 +58,15 @@ func Resume() (*Handover, error) {
 	f := os.NewFile(uintptr(fd), "handover")
 	defer f.Close()
 	b, err := io.ReadAll(f)
-	h := new(Handover)
+	h := new(handover)
 	if err = errors.Join(err, json.Unmarshal(b, h)); err != nil {
 		return nil, fmt.Errorf("cannot go on with the MCP session, start the agent session again: %w", err)
 	}
 	return h, nil
 }
 
-func (sh *shim) handOver(ctx context.Context, s *mcp.Server, d Daemon, at agreed, rest []byte) error {
-	h := Handover{Session: at, Own: sh.own, Tools: toolsHash(ctx, s), Rest: rest}
+func (sh *shim) handOver(ctx context.Context, s *mcp.Server, d *daemonStarter, at agreed, rest []byte) error {
+	h := handover{Session: at, Own: sh.own, Tools: toolsHash(ctx, s), Rest: rest}
 	sh.mu.Lock()
 	h.Agent, h.In = sh.id, sh.in
 	sh.mu.Unlock()
@@ -99,10 +84,10 @@ func (sh *shim) handOver(ctx context.Context, s *mcp.Server, d Daemon, at agreed
 	defer done()
 	os.Setenv(envHandover, fd)
 	defer os.Unsetenv(envHandover)
-	return d.Replace()
+	return d.replace()
 }
 
-func (sh *shim) goOnFrom(h *Handover) {
+func (sh *shim) goOnFrom(h *handover) {
 	sh.own, sh.id, sh.in = h.Own, h.Agent, h.In
 	sh.local, sh.node = h.Local, h.Node
 	sh.session.Stale = h.In != "" // the harness may have begun another since

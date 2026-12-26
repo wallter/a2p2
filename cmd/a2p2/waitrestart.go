@@ -18,7 +18,6 @@ const (
 	maxRestarts = 5
 
 	exitDaemonUpgraded = 7
-	versionProbeFor    = 2 * time.Second
 )
 
 // errDaemonGone ends a wait whose time ran out while the daemon was away.

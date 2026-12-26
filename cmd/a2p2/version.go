@@ -7,7 +7,6 @@ import (
 	"io"
 	"os"
 	"runtime/debug"
-	"strconv"
 	"strings"
 
 	"github.com/wallter/a2p2/internal/daemon"
@@ -109,19 +108,7 @@ func daemonVersionNote(daemon, binary string) (cmp int, line string) {
 	if daemon == "" || daemon == binary {
 		return 0, ""
 	}
-	d, dok := versionCore(daemon)
-	b, bok := versionCore(binary)
-	if dok && bok {
-		for i := range d {
-			if d[i] != b[i] {
-				cmp = -1
-				if d[i] > b[i] {
-					cmp = 1
-				}
-				break
-			}
-		}
-	}
+	cmp = localapi.CompareVersions(daemon, binary)
 	head := "The running a2p2 daemon is " + display.EscapeDisplay(daemon) + " and this a2p2 is " + binary
 	switch cmp {
 	case -1:
@@ -130,23 +117,4 @@ func daemonVersionNote(daemon, binary string) (cmp int, line string) {
 		return cmp, head + ": the daemon is newer. Update the CLI to match the daemon."
 	}
 	return cmp, head + ": they differ. Check which build you want to run before restarting."
-}
-
-func versionCore(v string) (n [3]int, ok bool) {
-	v = strings.TrimPrefix(v, "v")
-	if i := strings.IndexAny(v, "-+"); i >= 0 {
-		v = v[:i]
-	}
-	parts := strings.Split(v, ".")
-	if len(parts) != 3 {
-		return n, false
-	}
-	for i, p := range parts {
-		x, err := strconv.Atoi(p)
-		if err != nil || x < 0 {
-			return n, false
-		}
-		n[i] = x
-	}
-	return n, true
 }

@@ -129,19 +129,6 @@ func run(ctx context.Context, name string, args []string) (err error) {
 		}
 
 		slog.SetDefault(slog.New(slog.NewTextHandler(os.Stderr, nil)))
-		from, err := mcpshim.Resume()
-		if err != nil {
-			return err
-		}
-		var ready localapi.BriefStatus
-		cl, err := daemon.ConnectWithStatus(ctx, c.home, &ready)
-		if localapi.IsVersion(err) || err != nil && from != nil && ctx.Err() == nil { // a running session does not end for it
-
-			cl, err = daemon.Client(c.home), nil
-		}
-		if err != nil {
-			return err
-		}
 		cwd := os.Getenv("CLAUDE_PROJECT_DIR")
 		if cwd == "" {
 			cwd, _ = os.Getwd()
@@ -156,7 +143,8 @@ func run(ctx context.Context, name string, args []string) (err error) {
 			}
 			return harness.Wakes(*h, cfg.Wake), ""
 		}
-		return mcpshim.Run(ctx, cl, ready, *h, *label, cwd, *lead, version, harness.ServerSession(*h), wakes, newDaemonStarter(ctx, cl, c.home).daemon(), from)
+		return mcpshim.Run(ctx, mcpshim.Opts{Program: mcpProgram(c.home), Harness: *h, Label: *label, Cwd: cwd, Lead: *lead,
+			Session: harness.ServerSession(*h), Out: os.Stdout, HookWakes: wakes})
 
 	case "hook":
 		h := c.fs.String("harness", "", "harness running this hook")

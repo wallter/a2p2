@@ -6,6 +6,8 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/wallter/a2p2/internal/node"
@@ -126,4 +128,34 @@ func (c *Client) unknownCall(ctx context.Context, name string) error {
 	}
 	msg += fmt.Sprintf(": if it is older than this a2p2 (%s), run a2p2 stop, then the command again", Program)
 	return &Error{Msg: msg, User: true, Code: node.ErrorVersion}
+}
+
+// CompareVersions is -1 if a is the older release, 1 if it is the newer one,
+// and 0 if they are of the same release or one of them names none.
+func CompareVersions(a, b string) int {
+	x, xok := versionCore(a)
+	y, yok := versionCore(b)
+	if !xok || !yok {
+		return 0
+	}
+	return slices.Compare(x[:], y[:])
+}
+
+func versionCore(v string) (n [3]int, ok bool) {
+	v = strings.TrimPrefix(v, "v")
+	if i := strings.IndexAny(v, "-+"); i >= 0 {
+		v = v[:i]
+	}
+	parts := strings.Split(v, ".")
+	if len(parts) != 3 {
+		return n, false
+	}
+	for i, p := range parts {
+		x, err := strconv.Atoi(p)
+		if err != nil || x < 0 {
+			return n, false
+		}
+		n[i] = x
+	}
+	return n, true
 }

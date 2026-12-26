@@ -1,4 +1,4 @@
-package main
+package mcpshim
 
 import (
 	"bytes"
@@ -9,12 +9,10 @@ import (
 	"log/slog"
 	"os"
 	"os/exec"
-	"path/filepath"
 	"strings"
 	"time"
 
 	"github.com/wallter/a2p2/internal/localapi"
-	"github.com/wallter/a2p2/internal/mcpshim"
 	"github.com/wallter/a2p2/internal/node"
 )
 
@@ -22,14 +20,27 @@ import (
 // wait_seconds most harnesses get (30 s) it stays under their 60 s per call.
 const daemonStartFor = 20 * time.Second
 
+const versionProbeFor = 2 * time.Second
+
+// Program is the a2p2 command that this server runs as.
+type Program struct {
+	Home    string
+	Version string
+	// Command is the full path of the a2p2 now installed where this one was
+	// started from.
+	Command string
+	// Replace runs Command in this process and returns only if that failed. It
+	// is nil where the system cannot do that.
+	Replace func() error
+}
+
 // daemonStarter starts the daemon for a tool call after a2p2 stop. It runs the
 // a2p2 command now installed where this server was started from, so the start is
 // the CLI's own and an MCP server that outlived an upgrade starts the new one.
 // Its command is also the one that such a server goes over to.
 type daemonStarter struct {
-	cl      *localapi.Client
-	home    string
-	command string
+	Program
+	cl *localapi.Client
 
 	turn chan struct{} // held by the call that looks for the daemon
 	last string        // the version of the daemon last seen
@@ -48,17 +59,12 @@ type keptBy struct {
 	file   os.FileInfo
 }
 
-func (s *daemonStarter) daemon() mcpshim.Daemon {
-	d := mcpshim.Daemon{Home: s.home, Out: os.Stdout, Ensure: s.ensure, Successor: s.successor}
-	if replaces {
-		d.Replace = func() error {
-			if !s.unchanged() && !s.successor(context.Background()) {
-				return errors.New("the installed a2p2 changed again")
-			}
-			return startAgain(s.command, append([]string{s.command}, os.Args[1:]...))
-		}
+// replace starts the installed a2p2 in this process.
+func (s *daemonStarter) replace() error {
+	if !s.unchanged() && !s.successor(context.Background()) {
+		return errors.New("the installed a2p2 changed again")
 	}
-	return d
+	return s.Replace()
 }
 
 // successor reports whether the installed a2p2 is the version the daemon was
@@ -71,10 +77,10 @@ func (s *daemonStarter) successor(ctx context.Context) bool {
 	case <-ctx.Done():
 		return false
 	}
-	if s.last == "" || s.last == version {
+	if s.last == "" || s.last == s.Version {
 		return false
 	}
-	file, err := os.Stat(s.command)
+	file, err := os.Stat(s.Command)
 	if err != nil {
 		return false
 	}
@@ -88,7 +94,7 @@ func (s *daemonStarter) successor(ctx context.Context) bool {
 		slog.Warn("cannot ask the installed a2p2 for its version", "err", err)
 		return false
 	}
-	if next.Version == s.last && next.Handover == mcpshim.HandoverFormat {
+	if next.Version == s.last && next.Handover == HandoverFormat {
 		s.next = file
 		return true
 	}
@@ -100,7 +106,7 @@ func (s *daemonStarter) successor(ctx context.Context) bool {
 func (s *daemonStarter) unchanged() bool {
 	s.turn <- struct{}{}
 	defer func() { <-s.turn }()
-	file, err := os.Stat(s.command)
+	file, err := os.Stat(s.Command)
 	return err == nil && sameFile(s.next, file)
 }
 
@@ -115,13 +121,13 @@ func (s *daemonStarter) installed(ctx context.Context) (v installedVersion, err 
 		return v, err
 	}
 	if err := json.Unmarshal(out, &v); err != nil {
-		return v, fmt.Errorf("%s does not say its version: %w", s.command, err)
+		return v, fmt.Errorf("%s does not say its version: %w", s.Command, err)
 	}
 	return v, nil
 }
 
-func newDaemonStarter(ctx context.Context, cl *localapi.Client, home string) *daemonStarter {
-	s := &daemonStarter{cl: cl, home: home, command: startedAs(os.Args[0]), turn: make(chan struct{}, 1)}
+func newDaemonStarter(ctx context.Context, cl *localapi.Client, p Program) *daemonStarter {
+	s := &daemonStarter{Program: p, cl: cl, turn: make(chan struct{}, 1)}
 	_ = s.probe(ctx)
 	return s
 }
@@ -134,20 +140,6 @@ func (s *daemonStarter) probe(ctx context.Context) error {
 		s.last = v.Version
 	}
 	return err
-}
-
-// startedAs is the full path of the command this process was started by, its
-// links not followed: os.Executable on Linux names the old file after a link
-// was moved to a new version.
-func startedAs(arg0 string) string {
-	path, err := exec.LookPath(arg0)
-	if err == nil {
-		path, err = filepath.Abs(path)
-	}
-	if err != nil {
-		path, _ = os.Executable()
-	}
-	return path
 }
 
 // ensure returns once a daemon runs. A daemon that is slow to answer runs.
@@ -184,8 +176,8 @@ func (s *daemonStarter) start(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	if newer, _ := daemonVersionNote(s.last, installed.Version); newer > 0 {
-		return fmt.Errorf("the daemon was %s and %s is the older %s. Run a2p2 status with the newer a2p2 to start it", s.last, s.command, installed.Version)
+	if localapi.CompareVersions(s.last, installed.Version) > 0 {
+		return fmt.Errorf("the daemon was %s and %s is the older %s. Run a2p2 status with the newer a2p2 to start it", s.last, s.Command, installed.Version)
 	}
 	// Any command that needs the daemon starts it; this one only reads its id.
 	if _, err = s.run(ctx, "status", "--fingerprint"); err == nil {
@@ -197,8 +189,8 @@ func (s *daemonStarter) start(ctx context.Context) error {
 // run runs the installed a2p2. Its output never reaches this process's stdout,
 // which carries the MCP protocol.
 func (s *daemonStarter) run(ctx context.Context, args ...string) ([]byte, error) {
-	cmd := exec.CommandContext(ctx, s.command, args...)
-	cmd.Env = append(os.Environ(), "A2P2_HOME="+s.home)
+	cmd := exec.CommandContext(ctx, s.Command, args...)
+	cmd.Env = append(os.Environ(), "A2P2_HOME="+s.Home)
 	cmd.WaitDelay = time.Second
 	var errOut bytes.Buffer
 	cmd.Stderr = &errOut

@@ -2,7 +2,7 @@ package mcpshim
 
 import "errors"
 
-// Windows cannot replace a process: Daemon.Replace is nil there and nothing
+// Windows cannot replace a process: Program.Replace is nil there and nothing
 // below runs.
 var errNoReplace = errors.New("not on Windows")
 
