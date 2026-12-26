@@ -28,6 +28,8 @@ cd "$(dirname "$0")/.."
 repo=$(pwd)
 work=$(mktemp -d "${TMPDIR:-/tmp}/a2p2-release-test.XXXXXX")
 trap 'rm -rf "$work"' EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
 fail=0
 ok() { if [ "$2" -eq 0 ]; then :; else echo "FAIL: $1"; fail=1; fi; }
 set +e # assertions are collected by ok

@@ -5,12 +5,18 @@
 # Set A2P2_REQUIRE_PRIVATE_PATTERNS=1 to fail closed when the file is missing or empty.
 #
 # Usage: scripts/public-check.sh [RANGE]     (default: origin/main..HEAD)
+# RANGE "release" means everything since the last v* tag before HEAD, pushed
+# or not; with no such tag, the whole history.
 set -euo pipefail
 
 repo_root=$(git rev-parse --show-toplevel)
 cd "$repo_root"
 
 range=${1:-origin/main..HEAD}
+if [ "$range" = release ]; then
+  prev=$(git describe --tags --abbrev=0 --match 'v*' 'HEAD^' 2>/dev/null || true)
+  range=${prev:+$prev..}HEAD
+fi
 patterns=${A2P2_PRIVATE_PATTERNS:-${XDG_CONFIG_HOME:-$HOME/.config}/a2p2/private-patterns.txt}
 
 if [ ! -f "$patterns" ]; then

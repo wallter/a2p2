@@ -10,11 +10,15 @@
 #
 # A step given as NAME/SECONDS has a budget: past it the step's process
 # group is sent TERM and, 30 seconds later, KILL (also when its first
-# process has ended by then), and it fails as "over budget". Only when some
-# step has a budget does each step get its own process group; otherwise
-# the steps stay in this script's group, so a gate run as a step of
-# another gate is signalled with it.
+# process has ended by then), and it fails as "over budget".
+#
+# The outermost gate gives each step its own process group, so that a TERM to
+# it alone reaches every process of every step; it removes its log folder
+# then. A gate run as a step of another gate keeps its steps in its own group
+# (unless they have budgets), so the outer gate's signals reach them.
+# The steps do not see the variables of an agent session (cleanenv.sh).
 set -u
+. "$(dirname "$0")/cleanenv.sh"
 logdir=""
 if [ "${1:-}" = -l ]; then logdir=$2; shift 2; fi
 [ "$#" -gt 0 ] || { echo "usage: gate.sh [-l DIR] NAME=COMMAND ..." >&2; exit 2; }
@@ -25,6 +29,8 @@ mkdir -p "$logdir" || exit 2
 names=(); pids=(); done_=(); budgets=(); over=()
 t0=$(date +%s)
 groups=0
+[ -n "${A2P2_GATE:-}" ] || groups=1
+export A2P2_GATE=1
 for arg in "$@"; do
   n=${arg%%=*}; case $n in */*) groups=1 ;; esac
 done
@@ -33,16 +39,31 @@ for arg in "$@"; do
   name=${arg%%=*}; cmd=${arg#*=}
   budget=0
   case $name in */*) budget=${name#*/}; name=${name%%/*} ;; esac
-  ( sh -c "$cmd" > "$logdir/$name.log" 2>&1 ) &
+  ( sh -c "$cmd" < /dev/null > "$logdir/$name.log" 2>&1 ) &
   names+=("$name"); pids+=($!); done_+=(0); budgets+=("$budget"); over+=(0)
 done
 set +m  # the groups are made; no job notices from here on
-stop() {
-  # Ctrl-C or a TERM to this script is passed on to every step (its group
-  # when steps have their own).
+alive() { # whether a step, or a process of its group, still runs
   for p in "${pids[@]}"; do
-    if [ "$groups" = 1 ]; then kill -TERM -- "-$p" 2>/dev/null; else kill -TERM "$p" 2>/dev/null; fi
+    if [ "$groups" = 1 ]; then kill -0 -- "-$p" 2>/dev/null && return 0
+    else kill -0 "$p" 2>/dev/null && return 0; fi
   done
+  return 1
+}
+signal() { # signal NAME: to every step (its group when steps have their own)
+  for p in "${pids[@]}"; do
+    if [ "$groups" = 1 ]; then kill -"$1" -- "-$p" 2>/dev/null; else kill -"$1" "$p" 2>/dev/null; fi
+  done
+}
+stop() {
+  # Ctrl-C or a TERM to this script is passed on to every step, which gets
+  # 30 s to clean up (a chaos run removes its containers) before KILL.
+  trap '' INT TERM
+  signal TERM
+  n=0
+  while alive && [ "$n" -lt 30 ]; do sleep 1; n=$((n + 1)); done
+  signal KILL
+  [ "$own" = 1 ] && rm -rf "$logdir"
   echo "gate: interrupted"; exit 130
 }
 trap stop INT TERM

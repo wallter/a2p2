@@ -12,14 +12,19 @@
 # Go driver (modernc.org/sqlite) and all a2p2 packages keep full -race and
 # default checkptr=1.
 #
-# Environment: GO (go), PKGS (./...), RACE (1; 0 leaves the race detector out).
+# The variables of an agent session and of the person's a2p2 are unset first
+# (cleanenv.sh), so the tests give the same answer for everybody.
+#
+# Environment: SKIP (go test -skip; none), GO (go), PKGS (./...), RACE (1; 0 leaves the race detector out).
 set -euo pipefail
 cd "$(dirname "$0")/.."
+. scripts/cleanenv.sh
 GO=${GO:-go}
 PKGS=${PKGS:-./...}
 TIMEOUT=30m
 
 args=(-count=1 -timeout "$TIMEOUT")
+[ -z "${SKIP:-}" ] || args+=(-skip "$SKIP")
 if [ "${RACE:-1}" != 0 ]; then
   args=(
     -race

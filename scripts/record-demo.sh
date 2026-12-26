@@ -13,6 +13,8 @@ BIN=$(pwd)/bin/a2p2
 [ -x "$BIN" ] || { echo "record-demo: run make build VERSION=vX.Y.Z first" >&2; exit 2; }
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
 env -i HOME="$work" PATH="$PATH" A2P2_BIN="$BIN" sh scripts/demo.sh >"$work/demo.log" ||
   { cat "$work/demo.log" >&2; exit 1; }
 python3 -I - "$work" "${CHROME:-google-chrome}" <<'PY'

@@ -1,13 +1,15 @@
 #!/usr/bin/env bash
-# Tests of scripts/gate.sh's budgets (make pipeline-test, in make check):
+# Tests of scripts/gate.sh and its callers (make pipeline-test, in make check):
 # a step past its budget fails even if it exits 0 or prints a skip line,
-# a child left behind by a step that ends on TERM is killed, a step within
+# a child left behind by a step that ends on TERM is killed, an interrupted
+# gate leaves nothing, gotest.sh clears the agent variables, a step within
 # its budget passes, and a gate without budgets keeps its old output.
 set -u
 cd "$(dirname "$0")/.."
 tmp=$(mktemp -d "${TMPDIR:-/tmp}/a2p2gatetest.XXXXXX") || exit 2
 trap 'rm -rf "$tmp"' EXIT
 export TMPDIR="$tmp"  # a gate that is killed or fails here leaves its logs in our folder
+unset A2P2_GATE  # the gates below are the outermost one, as from a shell
 fail=0
 bad() { echo "gate-test: FAIL: $*"; fail=1; }
 
@@ -42,10 +44,41 @@ out=$(scripts/gate.sh a='true' b='exit 3' 2>&1); rc=$?
 echo "$out" | grep -q '^FAIL  b .*(exit 3)' || bad "a failing step was not named: $out"
 echo "$out" | grep -q '^ok    a' || bad "a passing step was not ok: $out"
 
+# 3b. A gate that gets TERM leaves no process of a step, nor of a gate run as
+# a step of it, and removes its log folder.
+for nested in no yes; do
+  step="sleep 300 & echo \$! > $tmp/int.child; wait"
+  [ "$nested" = no ] || step="exec scripts/gate.sh inner='$step'"
+  rm -rf "$tmp/int.child" "$tmp"/a2p2gate.*  # logs of the failed gates above
+  scripts/gate.sh a="$step" >"$tmp/int.out" 2>&1 & gate=$!
+  for _ in $(seq 100); do [ -s "$tmp/int.child" ] && break; sleep 0.1; done
+  kill -TERM "$gate"; wait "$gate"; rc=$?
+  [ "$rc" = 130 ] || bad "nested=$nested: an interrupted gate exited $rc, not 130"
+  child=$(cat "$tmp/int.child" 2>/dev/null)
+  if [ -z "$child" ]; then bad "nested=$nested: the step never started"
+  elif kill -0 "$child" 2>/dev/null; then
+    bad "nested=$nested: a process of an interrupted gate still runs"; kill "$child"
+  fi
+  left=$(find "$tmp" -maxdepth 1 -name 'a2p2gate.*')
+  [ -z "$left" ] || { bad "nested=$nested: the log folder stays: $left"; rm -rf "$left"; }
+done
+
+# 3c. The Go tests see nothing of an agent session or of the person's own
+# a2p2 (every marker of scripts/demo_pty.py among them); test knobs stay.
+printf '#!/bin/sh\nenv\n' > "$tmp/fakego"; chmod +x "$tmp/fakego"
+markers=$(sed -n '/^AGENT_SHELL_VARS/,/^)/s/^ *"\([A-Z_]*\)".*/\1/p' scripts/demo_pty.py)
+[ -n "$markers" ] || bad "no agent markers read from scripts/demo_pty.py"
+set --
+for v in $markers CLAUDE_PID CODEX_HOME A2P2_HOME A2P2_NAME; do set -- "$@" "$v=leak"; done
+out=$(env "$@" A2P2_REQUIRE_NODE=1 GO="$tmp/fakego" scripts/gotest.sh)
+leak=$(echo "$out" | grep '=leak$' | tr '\n' ' ')
+[ -z "$leak" ] || bad "gotest.sh passes on: $leak"
+echo "$out" | grep -q '^A2P2_REQUIRE_NODE=1$' || bad "gotest.sh dropped A2P2_REQUIRE_NODE"
+
 # 4. Exercise the real recursive make calls without running the suite
 # again. Local settings may narrow a targeted run, never the full gate.
 mkdir "$tmp/scripts" || exit 2
-cp Makefile "$tmp/" && cp scripts/gate.sh scripts/heavy.py scripts/prerelease.sh "$tmp/scripts/" || exit 2
+cp Makefile "$tmp/" && cp scripts/cleanenv.sh scripts/gate.sh scripts/heavy.py scripts/prerelease.sh "$tmp/scripts/" || exit 2
 cat > "$tmp/scripts/gotest.sh" <<'EOF'
 #!/bin/sh
 printf '%s %s\n' "$RACE" "$PKGS" > observed
@@ -63,15 +96,16 @@ check_run test '1 ./internal/web'
 # cannot get a passing stamp; normal runs (and -j4) still write the stamp.
 pre_repo="$tmp/pre"
 mkdir -p "$pre_repo/scripts" || exit 2
-cp Makefile .gitignore "$pre_repo/" && cp scripts/gate.sh scripts/heavy.py scripts/prerelease.sh "$pre_repo/scripts/" || exit 2
+cp Makefile .gitignore "$pre_repo/" && cp scripts/cleanenv.sh scripts/gate.sh scripts/heavy.py scripts/prerelease.sh "$pre_repo/scripts/" || exit 2
 cat > "$pre_repo/scripts/stub.sh" <<'EOF'
 #!/bin/sh
 exit 0
 EOF
 chmod +x "$pre_repo/scripts/stub.sh" "$pre_repo/scripts/heavy.py" "$pre_repo/scripts/prerelease.sh"
 cat >> "$pre_repo/Makefile" <<'EOF'
-public-check check lint vuln check-linux model chaos build browser-test:
+public-check check lint vuln check-linux model chaos build browser-test compat offline-test:
 	@scripts/stub.sh
+	@echo "$@ range=$(RANGE) patterns=$$A2P2_REQUIRE_PRIVATE_PATTERNS"
 fuzz-%:
 	@scripts/stub.sh
 EOF
@@ -92,6 +126,13 @@ rm -f "$pre_repo/.prerelease/stamp"
 HEAVY_LOCK= MAKEFLAGS= "${MAKE:-make}" -C "$pre_repo" -j4 prerelease >/dev/null 2>&1
 rc=$?
 [ "$rc" = 0 ] && [ -f "$pre_repo/.prerelease/stamp" ] || bad "make -j4 prerelease failed to write stamp (rc=$rc)"
+# The release gate requires the private patterns file, scans since the last
+# tag, and runs the steps check leaves out.
+grep -q '^public-check range=release patterns=1$' "$pre_repo/.prerelease/public-check.log" ||
+  bad "prerelease public-check: $(cat "$pre_repo/.prerelease/public-check.log")"
+for step in compat offline-test; do
+  [ -f "$pre_repo/.prerelease/$step.log" ] || bad "prerelease does not run $step"
+done
 
 # 5b. On Linux with go.mod's Go, `make check` has already run vet and the
 # race tests, so check-linux is skipped; the stamp says which ran.

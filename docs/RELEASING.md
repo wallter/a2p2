@@ -57,15 +57,17 @@ Most testing runs locally to keep hosted CI small.
 
 The browser step needs Google Chrome and `playwright-core`: run `npm install --prefix ~/.cache/a2p2-browser playwright-core` once and set `NODE_PATH=~/.cache/a2p2-browser/node_modules`. Without them `make prerelease` fails; `make browser-test` alone says that it skips.
 
-For a release expected to share rooms with the previous version, run
-[`make demo-test A2P2_TEST_PREVIOUS=/path/to/previous`](TESTING.md#test-two-versions-on-loopback)
-with the earlier executable. This checks both listener roles on loopback.
+`make prerelease` checks that old and new still exchange messages: `make compat`
+([`scripts/compat.sh`](../scripts/compat.sh), which names the versions and why)
+builds them from their git tags and runs the
+[two-version demo](TESTING.md#test-two-versions-on-loopback) with each, in both
+listener roles.
 
 | Gate | Where | What |
 |---|---|---|
-| `make check` | locally, before every push | fmt, vet, the Windows build gate, licences, the requirement register, the recipes check, the race tests, all at the same time ([TESTING.md](TESTING.md#how-make-check-and-make-test-run)) |
-| `make prerelease` | locally, before every tag | `make public-check`, `make check`, `make lint`, `make vuln`, the same tests on Linux in a container (`make check-linux`; skipped on a Linux host whose Go is go.mod's, where `make check` has run them, unless `A2P2_PRERELEASE_LINUX_DOCKER=1`), the delivery-model tests at full bounds (`make model`), the page in Chrome (`make browser-test`), and two chaos runs at their default length: the mesh (`make chaos`) and the hub deployment (`make chaos TOPOLOGY=hub`: one listening hub, laptops that only dial out), real daemons killed and partitioned in containers. All run at the same time, each to its own log in `.prerelease/` and each within a wall-time budget past which it is stopped and fails ([TESTING.md](TESTING.md#the-release-run) says what each proves and costs). When every step passed on a clean tree it writes `.prerelease/stamp` with the commit and the time |
-| `make public-check` | locally, before a push or tag (also run by `make prerelease` and `make tag`) | scans every commit's patch, changed file paths, and commit message in a range (default `origin/main..HEAD`; `make tag` scans since the previous `v*` tag) against an untracked local regex list (`$A2P2_PRIVATE_PATTERNS`, default `~/.config/a2p2/private-patterns.txt`). Exits non-zero naming only the commit and hit kind (`patch`, `path`, or `message`), never the matched text; skips with a note if the patterns file is absent unless `A2P2_REQUIRE_PRIVATE_PATTERNS=1` is set (which fails closed) |
+| `make check` | locally, before every push | fmt, vet, the Windows build gate, licences, the requirement register, the recipes check, the race tests, the delivery-model comparisons at small bounds without race, all at the same time ([TESTING.md](TESTING.md#how-make-check-and-make-test-run)) |
+| `make prerelease` | locally, before every tag | `make public-check`, `make check`, `make lint`, `make vuln`, the same tests on Linux in a container (`make check-linux`; skipped on a Linux host whose Go is go.mod's, where `make check` has run them, unless `A2P2_PRERELEASE_LINUX_DOCKER=1`), the delivery-model tests at full bounds (`make model`), the two-version demo with earlier releases (`make compat`), the check that a2p2 makes no network call of its own (`make offline-test`; skipped without `strace`), the page in Chrome (`make browser-test`), and two chaos runs at their default length: the mesh (`make chaos`) and the hub deployment (`make chaos TOPOLOGY=hub`: one listening hub, laptops that only dial out), real daemons killed and partitioned in containers. All run at the same time, each to its own log in `.prerelease/` and each within a wall-time budget past which it is stopped and fails ([TESTING.md](TESTING.md#the-release-run) says what each proves and costs). When every step passed on a clean tree it writes `.prerelease/stamp` with the commit and the time |
+| `make public-check` | locally, before a push or tag (also run by `make prerelease` and `make tag`, which require the patterns file and scan everything since the last tag) | scans every commit's patch, changed file paths, and commit message in a range (default `origin/main..HEAD`; `make prerelease` and `make tag` scan since the previous `v*` tag, pushed or not) against an untracked local regex list (`$A2P2_PRIVATE_PATTERNS`, default `~/.config/a2p2/private-patterns.txt`). Exits non-zero naming only the commit and hit kind (`patch`, `path`, or `message`), never the matched text; skips with a note if the patterns file is absent unless `A2P2_REQUIRE_PRIVATE_PATTERNS=1` is set (which fails closed) |
 | `make e2e-local`, `make e2e HARNESS=...` | locally, by hand, before a minor release | real harnesses; these spend model tokens or need local models |
 | CI on GitHub | pull requests that touch code, and on request | one Linux job: `make check` and `make lint`. A run by hand chooses with `what`: `linux` (the default), `installer`, `windows` or `all`. The last three exercise the offline installer in Windows PowerShell and PowerShell Core. The `installer` run stops there. The full Windows job runs `go build`, `go vet` and `go test` on `windows-latest` without the deep `internal/node` schedules, with full output only for a failing package and every skipped test listed |
 | Release workflow on GitHub | a pushed `v*` tag | A build job with a read-only token: `go vet`, the changelog section exists, `make licences`, build, the binary reports the tag, the notices and the SBOM. Then a publish job that holds the write scopes and runs no repository code: the files match `SHA256SUMS`, attest, publish. It does not repeat the tests: they ran in `make prerelease` on the same commit, and `make tag` refuses a commit without that stamp |
@@ -102,7 +104,7 @@ checks the files against `SHA256SUMS`, attests them and publishes the
 binaries and `SHA256SUMS` as a GitHub release with that section as its
 notes (a prerelease when the tag contains a hyphen). Every action is
 pinned to a commit; `scripts/workflows.sh` in `make check` checks it.
-The two-job form has not run yet: it waits for the next tag. It does
+It does
 not run the tests: they ran in `make prerelease` on the same commit,
 which `make tag` checks (DECISIONS, D-cycle).
 
@@ -117,16 +119,17 @@ publish that commit untested. Do not tag by hand.
    compare links at the bottom, commit and push.
 2. For a minor release, or when a harness changed: run the real-harness
    checks by hand and record the versions in [HARNESSES.md](HARNESSES.md).
-3. `make prerelease` (about 17 minutes on the maintainer's Mac, as long
-   as its slowest step, the Linux tests; see the release run in
-   [TESTING](TESTING.md)). Fix what it finds and run it again; a release does not go out on a failure
+3. `make prerelease` (4 minutes on the maintainer's Linux host for 0.24.0, as long
+   as its slowest step, `make check`; on a host where `check-linux` runs, longer;
+   see the release run in [TESTING](TESTING.md)). Fix what it finds and run it again; a release does not go out on a failure
    or on an inconclusive chaos run. The log of each step is in
    `.prerelease/`.
 4. `make tag VERSION=vX.Y.Z`. It refuses unless the stamp names HEAD, the
-   tree is clean, HEAD is on `origin/main`, `scripts/public-check.sh` finds
-   no private-pattern hits since the previous `v*` tag, CHANGELOG.md has the section
+   tree is clean, HEAD is on `origin/main`, the private patterns file is there and
+   `scripts/public-check.sh` finds no hit since the previous `v*` tag, CHANGELOG.md has the section
    (`scripts/changelog.sh`) and the tag exists neither here nor on
-   `origin`. Then it makes the annotated tag and pushes it.
+   `origin`. Then it makes the annotated tag and pushes it. If the push fails,
+   it removes the local tag again: run the same command once more.
    If the publish job fails, re-run that job alone within seven days:
    the build job's files are kept that long as a workflow artifact.
    After that, re-run all jobs; GitHub allows re-runs for about 30
@@ -134,7 +137,7 @@ publish that commit untested. Do not tag by hand.
    stays, and it is true: that workflow built those files from the tag.
    If a release was created in part, delete it with `gh release delete
    vX.Y.Z` (without `--cleanup-tag`, so the tag stays) before the re-run.
-   None of these paths has been run yet.
+   None of these re-run paths has been tried.
 5. `make verify-release VERSION=vX.Y.Z` (needs `gh`, signed in). It waits
    for the release workflow, checks that the release has exactly the six
    binaries, `SHA256SUMS`, `THIRD_PARTY_NOTICES.md`, `sbom.spdx.json` and
