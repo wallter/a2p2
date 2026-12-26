@@ -6,7 +6,7 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/wallter/a2p2/internal/node"
+	"github.com/wallter/a2p2/internal/grants"
 	"github.com/wallter/a2p2/internal/web"
 )
 
@@ -21,7 +21,7 @@ const (
 // guard lets nothing by that does not come to the address of the door, from the
 // page itself if it is a write, and from the owner where one is named. Who is
 // refused does not learn why; a2p2 remote door says it at the computer.
-func (d *Door) guard(set node.Door, next http.Handler) http.Handler {
+func (d *Door) guard(set grants.Door, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		web.Headers(w)
 		if why := refusal(set, r); why != "" {
@@ -33,7 +33,7 @@ func (d *Door) guard(set node.Door, next http.Handler) http.Handler {
 	})
 }
 
-func refusal(set node.Door, r *http.Request) string {
+func refusal(set grants.Door, r *http.Request) string {
 	write := r.Method != http.MethodGet && r.Method != http.MethodHead
 	origins, sites, logins := r.Header.Values("Origin"), r.Header.Values("Sec-Fetch-Site"), r.Header.Values(loginHeader)
 	switch {

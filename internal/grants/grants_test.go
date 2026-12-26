@@ -1,4 +1,4 @@
-package node
+package grants
 
 import (
 	"context"
@@ -14,22 +14,22 @@ import (
 	"github.com/wallter/a2p2/internal/store"
 )
 
-// grantSide is the permissions of one computer, over a store and rooms of its own.
-type grantSide struct {
-	*GrantBook
+// side is the permissions of one computer, over a store and rooms of its own.
+type side struct {
+	*Book
 	t     *testing.T
 	path  string
 	id    string
 	clock *time.Time
 	with  *[]string // the computers that share a room with it
-	told  *int      // calls of GrantBookOpts.Changed
+	told  *int      // calls of Opts.Changed
 }
 
-// sharingBook is a computer that shares a room with other.
-func sharingBook(t *testing.T) (a *grantSide, other string) {
+// sharing is a computer that shares a room with other.
+func sharing(t *testing.T) (a *side, other string) {
 	t.Helper()
 	at := time.Date(2026, 12, 1, 9, 0, 0, 0, time.UTC)
-	a = &grantSide{t: t, path: filepath.Join(t.TempDir(), "a2p2.db"), id: strings.Repeat("a1", 32), clock: &at, with: new([]string), told: new(int)}
+	a = &side{t: t, path: filepath.Join(t.TempDir(), "a2p2.db"), id: strings.Repeat("a1", 32), clock: &at, with: new([]string), told: new(int)}
 	a.open()
 	other = strings.Repeat("b2", 32)
 	a.share(other)
@@ -37,9 +37,9 @@ func sharingBook(t *testing.T) (a *grantSide, other string) {
 }
 
 // open starts the computer, or starts it again.
-func (a *grantSide) open() {
+func (a *side) open() {
 	a.t.Helper()
-	if a.GrantBook != nil {
+	if a.Book != nil {
 		a.o.Store.Close()
 	}
 	st, err := store.OpenTest(a.path)
@@ -47,7 +47,7 @@ func (a *grantSide) open() {
 		a.t.Fatal(err)
 	}
 	a.t.Cleanup(func() { st.Close() })
-	a.GrantBook = NewGrantBook(GrantBookOpts{Store: st, Self: a.id, Now: func() time.Time { return *a.clock }, Rand: func(b []byte) { _, _ = rand.Read(b) },
+	a.Book = New(Opts{Store: st, Self: a.id, Now: func() time.Time { return *a.clock }, Rand: func(b []byte) { _, _ = rand.Read(b) },
 		Shares:  func(id string) bool { return slices.Contains(*a.with, id) },
 		NameOf:  func(string) string { return "" },
 		Rooms:   func(context.Context) (map[string]string, error) { return map[string]string{}, nil },
@@ -55,7 +55,7 @@ func (a *grantSide) open() {
 }
 
 // share makes these the only computers in the room held here.
-func (a *grantSide) share(ids ...string) {
+func (a *side) share(ids ...string) {
 	a.t.Helper()
 	ms := []store.RoomMember{{Node: a.id, Member: true, Admitted: true}}
 	for _, id := range ids {
@@ -67,9 +67,9 @@ func (a *grantSide) share(ids ...string) {
 	*a.with = ids
 }
 
-func (a *grantSide) give(computer string, lasts time.Duration, may ...string) GrantView {
+func (a *side) give(computer string, lasts time.Duration, may ...string) View {
 	a.t.Helper()
-	ask := GrantAsk{Computer: computer, May: may, Lasts: lasts}
+	ask := Ask{Computer: computer, May: may, Lasts: lasts}
 	until, text, err := a.Offer(a.t.Context(), ask)
 	if err != nil {
 		a.t.Fatal(err)
@@ -81,7 +81,7 @@ func (a *grantSide) give(computer string, lasts time.Duration, may ...string) Gr
 	return g
 }
 
-func (a *grantSide) wantRights(what, computer string, want ...remote.Right) {
+func (a *side) wantRights(what, computer string, want ...remote.Right) {
 	a.t.Helper()
 	got, err := a.Rights(a.t.Context(), computer)
 	if err != nil || !slices.Equal(got, want) {
@@ -89,14 +89,14 @@ func (a *grantSide) wantRights(what, computer string, want ...remote.Right) {
 	}
 }
 
-func (a *grantSide) entries(es ...ConfigGrant) {
+func (a *side) entries(es ...Entry) {
 	a.t.Helper()
 	if err := a.UseConfig(a.t.Context(), es); err != nil {
 		a.t.Fatal(err)
 	}
 }
 
-func (a *grantSide) stopAll() {
+func (a *side) stopAll() {
 	a.t.Helper()
 	if gs, err := a.Stop(a.t.Context(), ""); err != nil || len(gs) != 1 {
 		a.t.Fatalf("stopped %v %v", gs, err)
@@ -105,7 +105,7 @@ func (a *grantSide) stopAll() {
 
 func TestSharingARoomGivesAnotherComputerNoRight(t *testing.T) {
 	t.Parallel()
-	a, other := sharingBook(t)
+	a, other := sharing(t)
 	a.wantRights("only a shared room", other)
 	a.give(other, 0, "see")
 	a.wantRights("a grant to see", other, remote.See)
@@ -115,10 +115,10 @@ func TestSharingARoomGivesAnotherComputerNoRight(t *testing.T) {
 
 func TestAGrantNeedsASharedRoomAFullIDAndKnownRights(t *testing.T) {
 	t.Parallel()
-	a, other := sharingBook(t)
+	a, other := sharing(t)
 	a.share()
 	see := []string{"see"}
-	for what, ask := range map[string]GrantAsk{
+	for what, ask := range map[string]Ask{
 		"no shared room":    {Computer: other, May: see},
 		"a short id":        {Computer: other[:12], May: see},
 		"its own id":        {Computer: a.id, May: see},
@@ -127,13 +127,13 @@ func TestAGrantNeedsASharedRoomAFullIDAndKnownRights(t *testing.T) {
 		"no right":          {Computer: other},
 	} {
 		_, text, err := a.Offer(t.Context(), ask)
-		if !errors.As(err, new(*GrantRefusal)) {
+		if !errors.As(err, new(*Refusal)) {
 			t.Errorf("%s: offered %q, %v", what, text, err)
 		}
 	}
 	a.share(other)
-	for _, lasts := range []time.Duration{-time.Hour, GrantMax + time.Hour} {
-		if _, _, err := a.Offer(t.Context(), GrantAsk{Computer: other, May: see, Lasts: lasts}); err == nil {
+	for _, lasts := range []time.Duration{-time.Hour, MaxTime + time.Hour} {
+		if _, _, err := a.Offer(t.Context(), Ask{Computer: other, May: see, Lasts: lasts}); err == nil {
 			t.Errorf("a grant for %v was offered", lasts)
 		}
 	}
@@ -141,9 +141,9 @@ func TestAGrantNeedsASharedRoomAFullIDAndKnownRights(t *testing.T) {
 
 func TestAGrantSaysInWordsWhatTheOtherComputerCanDo(t *testing.T) {
 	t.Parallel()
-	a, other := sharingBook(t)
-	until, text, err := a.Offer(t.Context(), GrantAsk{Computer: other, May: []string{"write", "see"}})
-	if err != nil || !until.Equal(a.clock.Add(GrantDefault).Truncate(time.Millisecond)) {
+	a, other := sharing(t)
+	until, text, err := a.Offer(t.Context(), Ask{Computer: other, May: []string{"write", "see"}})
+	if err != nil || !until.Equal(a.clock.Add(DefaultTime).Truncate(time.Millisecond)) {
 		t.Fatalf("until %v, %v", until, err)
 	}
 	for _, w := range []string{other, "can read all your sessions and messages here and write as you until " + until.Format("2 January 2006"),
@@ -152,17 +152,17 @@ func TestAGrantSaysInWordsWhatTheOtherComputerCanDo(t *testing.T) {
 			t.Errorf("the offer lacks %q:\n%s", w, text)
 		}
 	}
-	if _, err := a.Give(t.Context(), GrantAsk{Computer: other, May: []string{"see", "write"}}, until, text+"x"); err == nil {
+	if _, err := a.Give(t.Context(), Ask{Computer: other, May: []string{"see", "write"}}, until, text+"x"); err == nil {
 		t.Error("given with another text than the one shown")
 	}
-	if _, text, _ := a.Offer(t.Context(), GrantAsk{Computer: other, May: []string{"see"}}); strings.Contains(text, "write as you") || strings.Contains(text, "direct your agents") {
+	if _, text, _ := a.Offer(t.Context(), Ask{Computer: other, May: []string{"see"}}); strings.Contains(text, "write as you") || strings.Contains(text, "direct your agents") {
 		t.Errorf("only see: %s", text)
 	}
 }
 
 func TestAnExpiredGrantGivesNothingAlsoWhenTheClockIsSetBack(t *testing.T) {
 	t.Parallel()
-	a, other := sharingBook(t)
+	a, other := sharing(t)
 	start := *a.clock
 	a.give(other, time.Hour, "see", "write")
 	*a.clock = start.Add(time.Hour - time.Second)
@@ -183,7 +183,7 @@ func TestAnExpiredGrantGivesNothingAlsoWhenTheClockIsSetBack(t *testing.T) {
 func TestLeavingTheLastSharedRoomEndsAGrantAtOnceAndForGood(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()
-	a, other := sharingBook(t)
+	a, other := sharing(t)
 	a.give(other, 0, "see")
 	a.share()
 	a.wantRights("removed from the room", other)
@@ -195,8 +195,8 @@ func TestLeavingTheLastSharedRoomEndsAGrantAtOnceAndForGood(t *testing.T) {
 
 func TestStopBeatsTheConfigFile(t *testing.T) {
 	t.Parallel()
-	a, other := sharingBook(t)
-	entry := ConfigGrant{Computer: other, May: []remote.Right{remote.See, remote.Write}, Until: a.clock.Add(30 * 24 * time.Hour)}
+	a, other := sharing(t)
+	entry := Entry{Computer: other, May: []remote.Right{remote.See, remote.Write}, Until: a.clock.Add(30 * 24 * time.Hour)}
 	a.entries(entry)
 	a.wantRights("an entry", other, remote.See, remote.Write)
 	a.entries(entry)
@@ -220,9 +220,9 @@ func TestStopBeatsTheConfigFile(t *testing.T) {
 
 func TestAConfigEntryCountsWhileItIsThereAndARoomIsShared(t *testing.T) {
 	t.Parallel()
-	a, other := sharingBook(t)
+	a, other := sharing(t)
 	a.share()
-	entry := ConfigGrant{Computer: other, May: []remote.Right{remote.See}, Until: a.clock.Add(30 * 24 * time.Hour)}
+	entry := Entry{Computer: other, May: []remote.Right{remote.See}, Until: a.clock.Add(30 * 24 * time.Hour)}
 	a.entries(entry)
 	a.wantRights("before a room is shared", other)
 	a.share(other)
@@ -235,15 +235,15 @@ func TestAConfigEntryCountsWhileItIsThereAndARoomIsShared(t *testing.T) {
 	a.wantRights("its day is over", other)
 	a.entries(entry) // and is no fault
 	a.wantRights("its day is over, read again", other)
-	if err := a.UseConfig(t.Context(), []ConfigGrant{{Computer: a.id, May: entry.May, Until: entry.Until}}); err == nil {
+	if err := a.UseConfig(t.Context(), []Entry{{Computer: a.id, May: entry.May, Until: entry.Until}}); err == nil {
 		t.Error("an entry for this computer itself was taken")
 	}
 }
 
 func TestANewerGrantTakesThePlaceOfTheOneBefore(t *testing.T) {
 	t.Parallel()
-	a, other := sharingBook(t)
-	entry := ConfigGrant{Computer: other, May: []remote.Right{remote.See, remote.Write}, Until: a.clock.Add(30 * 24 * time.Hour)}
+	a, other := sharing(t)
+	entry := Entry{Computer: other, May: []remote.Right{remote.See, remote.Write}, Until: a.clock.Add(30 * 24 * time.Hour)}
 	a.entries(entry)
 	a.give(other, time.Hour, "see")
 	a.wantRights("less, at a terminal", other, remote.See)
@@ -253,7 +253,7 @@ func TestANewerGrantTakesThePlaceOfTheOneBefore(t *testing.T) {
 
 func TestTheLinkHearsWhenTheComputersThatMayAskChange(t *testing.T) {
 	t.Parallel()
-	a, other := sharingBook(t)
+	a, other := sharing(t)
 	want := func(what string, n int, ids ...string) {
 		t.Helper()
 		got, err := a.Computers(t.Context())
@@ -275,7 +275,7 @@ func TestTheLinkHearsWhenTheComputersThatMayAskChange(t *testing.T) {
 
 func TestARefusedStrangerGetsNoLineInTheLog(t *testing.T) {
 	t.Parallel()
-	a, other := sharingBook(t)
+	a, other := sharing(t)
 	for _, who := range []string{strings.Repeat("ab", 32), other} {
 		if err := a.Note(t.Context(), remote.Line{Computer: who, Op: "send", Result: remote.CodeNotAllowed}); err != nil {
 			t.Fatal(err)
@@ -288,7 +288,7 @@ func TestARefusedStrangerGetsNoLineInTheLog(t *testing.T) {
 
 func TestTheRightToAnswerPromptsIsGivenByNameToAComputerOnly(t *testing.T) {
 	t.Parallel()
-	a, other := sharingBook(t)
+	a, other := sharing(t)
 	may := func(want bool) {
 		t.Helper()
 		if got, err := a.SomebodyMay(t.Context(), remote.Approve); err != nil || got != want {
@@ -297,7 +297,7 @@ func TestTheRightToAnswerPromptsIsGivenByNameToAComputerOnly(t *testing.T) {
 	}
 	a.give(other, 0, "see", "write")
 	may(false)
-	_, text, err := a.Offer(t.Context(), GrantAsk{Computer: other, May: []string{"approve"}})
+	_, text, err := a.Offer(t.Context(), Ask{Computer: other, May: []string{"approve"}})
 	if err != nil || !strings.Contains(text, "read all your sessions and messages here and answer the permission prompts of your agents") ||
 		!strings.Contains(text, grantAnswers) || strings.Contains(text, "write as you") {
 		t.Fatalf("%v\n%s", err, text)
@@ -309,15 +309,15 @@ func TestTheRightToAnswerPromptsIsGivenByNameToAComputerOnly(t *testing.T) {
 	may(false)
 	a.AskDevice("some hash", "phone")
 	code, _, _ := a.WaitingDevice("some hash")
-	if _, _, err := a.Offer(t.Context(), GrantAsk{Code: code, May: []string{"see", "approve"}}); err == nil || !strings.Contains(err.Error(), "phone or tablet") {
+	if _, _, err := a.Offer(t.Context(), Ask{Code: code, May: []string{"see", "approve"}}); err == nil || !strings.Contains(err.Error(), "phone or tablet") {
 		t.Fatalf("a device: %v", err)
 	}
 }
 
 func TestAGrantIsRefusedWhenTheSharedRoomIsLostBeforeTheYes(t *testing.T) {
 	t.Parallel()
-	a, other := sharingBook(t)
-	ask := GrantAsk{Computer: other, May: []string{"see"}}
+	a, other := sharing(t)
+	ask := Ask{Computer: other, May: []string{"see"}}
 	until, text, err := a.Offer(t.Context(), ask)
 	if err != nil {
 		t.Fatal(err)

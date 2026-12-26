@@ -3,6 +3,7 @@ package node
 import (
 	"errors"
 
+	"github.com/wallter/a2p2/internal/grants"
 	"github.com/wallter/a2p2/internal/store"
 	"github.com/wallter/a2p2/internal/wire"
 )
@@ -83,7 +84,7 @@ func AsUserError(err error) (*UserError, bool) {
 	if errors.Is(err, wire.ErrAddrRefused) {
 		return &UserError{wire.ErrAddrRefused.Error(), ErrorNotAllowed}, true
 	}
-	var g *GrantRefusal
+	var g *grants.Refusal
 	if errors.As(err, &g) {
 		return &UserError{g.Msg, g.Code}, true
 	}

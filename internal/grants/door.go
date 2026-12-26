@@ -1,4 +1,4 @@
-package node
+package grants
 
 import (
 	"context"
@@ -43,21 +43,21 @@ func CheckDoor(origin, owner string) (Door, error) {
 	u, err := url.Parse(origin)
 	if err != nil || u.Scheme != "https" || u.Hostname() == "" || origin != "https://"+u.Host || strings.HasSuffix(u.Host, ":") ||
 		strings.ContainsFunc(u.Host, func(r rune) bool { return r <= ' ' || r > '~' }) {
-		return Door{}, grantErr("--origin is the address that the phone opens: https:// and a name, such as https://box.example.ts.net")
+		return Door{}, userErr("--origin is the address that the phone opens: https:// and a name, such as https://box.example.ts.net")
 	}
 	d := Door{On: true, Origin: strings.TrimSuffix(origin, ":443"), Owner: strings.TrimSpace(owner), Port: DefaultDoorPort}
 	if strings.ContainsFunc(d.Owner, func(r rune) bool { return r <= ' ' || r > '~' }) {
-		return Door{}, grantErr("--owner is a login as Tailscale shows it, such as you@example.com")
+		return Door{}, userErr("--owner is a login as Tailscale shows it, such as you@example.com")
 	}
 	if d.Serve() && d.Owner == "" {
-		return Door{}, grantErr("Tailscale says who opens an address of its own, so name yourself: --owner LOGIN, the login that Tailscale shows for you " +
+		return Door{}, userErr("Tailscale says who opens an address of its own, so name yourself: --owner LOGIN, the login that Tailscale shows for you " +
 			"(tailscale whois $(tailscale ip -4) prints it, and the app on the phone names the account)")
 	}
 	return d, nil
 }
 
 // LoadDoor reads the last decision.
-func (b *GrantBook) LoadDoor(ctx context.Context) (Door, error) {
+func (b *Book) LoadDoor(ctx context.Context) (Door, error) {
 	q, ok, err := b.o.Store.LatestDecision(ctx, store.RequestDoor)
 	if err != nil || !ok || q.Action != doorOn {
 		return Door{}, err
@@ -69,7 +69,7 @@ func (b *GrantBook) LoadDoor(ctx context.Context) (Door, error) {
 }
 
 // SaveDoor stores the decision of a person at a terminal.
-func (b *GrantBook) SaveDoor(ctx context.Context, d Door) error {
+func (b *Book) SaveDoor(ctx context.Context, d Door) error {
 	now := b.o.Now()
 	q := store.Request{ID: b.newID("q_"), Kind: store.RequestDoor, Action: doorOff, Created: now, DecidedAt: time.UnixMilli(now.UnixMilli())}
 	if d.On {

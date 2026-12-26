@@ -19,8 +19,8 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/wallter/a2p2/internal/grants"
 	"github.com/wallter/a2p2/internal/localapi"
-	"github.com/wallter/a2p2/internal/node"
 	"github.com/wallter/a2p2/internal/remote"
 	"github.com/wallter/a2p2/internal/web"
 )
@@ -34,7 +34,7 @@ const (
 
 type Opts struct {
 	Self   string // the full id of this computer
-	Grants *node.GrantBook
+	Grants *grants.Book
 	Remote *remote.Door
 	// Listen opens the loopback listener with its cap of connections.
 	Listen func(addr string) (net.Listener, error)
@@ -49,7 +49,7 @@ type Door struct {
 	run string // tells the page that the same daemon answers
 
 	mu    sync.Mutex // of what follows, and held while the door opens or closes
-	set   node.Door
+	set   grants.Door
 	srv   *http.Server
 	fault string
 
@@ -122,7 +122,7 @@ func (d *Door) Run() {
 
 // Set opens the door as set says, or closes it, and remembers that. Unless it is
 // remembered, nothing changes: not the open door and not the codes that wait.
-func (d *Door) Set(ctx context.Context, set node.Door) error {
+func (d *Door) Set(ctx context.Context, set grants.Door) error {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	if d.ctx.Err() != nil {

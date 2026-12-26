@@ -3,6 +3,7 @@ package localapi
 import (
 	"context"
 
+	"github.com/wallter/a2p2/internal/grants"
 	"github.com/wallter/a2p2/internal/node"
 )
 
@@ -37,7 +38,7 @@ type (
 	// Door is the door of the daemon (package door). Two functions and no
 	// interface: with one, deadcode counts every method of package node as used.
 	Door struct {
-		Set    func(context.Context, node.Door) error
+		Set    func(context.Context, grants.Door) error
 		Status func(context.Context) (DoorResp, error)
 	}
 )
@@ -56,13 +57,13 @@ func (d Door) forStatus(ctx context.Context) (*StatusDoor, error) {
 
 func doorRoute(calls CallTable, d Door) {
 	handle(calls, "remote/door", func(ctx context.Context, r DoorReq) (DoorResp, error) {
-		var set node.Door
+		var set grants.Door
 		var err error
 		switch r.Set {
 		case "":
 			return d.Status(ctx)
 		case node.NetworkOn:
-			set, err = node.CheckDoor(r.Origin, r.Owner)
+			set, err = grants.CheckDoor(r.Origin, r.Owner)
 		case node.NetworkOff:
 		default:
 			err = userErr("the door is on or off")

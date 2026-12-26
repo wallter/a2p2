@@ -14,6 +14,7 @@ import (
 
 	"github.com/wallter/a2p2/internal/addrbook"
 	"github.com/wallter/a2p2/internal/core"
+	"github.com/wallter/a2p2/internal/grants"
 	"github.com/wallter/a2p2/internal/localapi"
 	"github.com/wallter/a2p2/internal/node"
 	"github.com/wallter/a2p2/internal/store"
@@ -104,7 +105,7 @@ func start(t *testing.T, seed byte, admin **Machine) *Machine {
 
 // DoorListen keeps a test off the port that the door of this computer may have.
 func DoorListen(addr string) (net.Listener, error) {
-	return net.Listen("tcp", strings.Replace(addr, ":"+strconv.Itoa(node.DefaultDoorPort), ":0", 1))
+	return net.Listen("tcp", strings.Replace(addr, ":"+strconv.Itoa(grants.DefaultDoorPort), ":0", 1))
 }
 
 func SockTemp() string {

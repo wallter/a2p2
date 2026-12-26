@@ -5,6 +5,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/wallter/a2p2/internal/grants"
 	"github.com/wallter/a2p2/internal/remote"
 	"github.com/wallter/a2p2/internal/store"
 )
@@ -42,9 +43,9 @@ func (r *Rooms) nameOf(node string) string {
 }
 
 // Grants are the permissions of Remote Control on this computer.
-func (s *Surface) Grants() *GrantBook { return s.grants }
+func (s *Surface) Grants() *grants.Book { return s.grants }
 
-func grantAlerts(gs []GrantView) []Alert {
+func grantAlerts(gs []grants.View) []Alert {
 	var out []Alert
 	for _, g := range gs {
 		if g.Shown() {

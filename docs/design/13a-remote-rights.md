@@ -15,7 +15,7 @@ Without `--machine` the command lists the computers that share a room, with thei
 the person types the number of one; a name alone never chooses, since a computer picks its own.
 
 **Every request is judged anew.** `remote.Serve` gets the id that the connection proved
-and asks `GrantBook.Rights` before each operation. No grant, a stopped or expired one,
+and asks `grants.Book.Rights` before each operation. No grant, a stopped or expired one,
 no shared room any more and a missing right all get the same answer, "not allowed". An
 operation that began before the grant ended is finished.
 

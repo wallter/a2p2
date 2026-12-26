@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/wallter/a2p2/internal/node"
+	"github.com/wallter/a2p2/internal/grants"
 	"github.com/wallter/a2p2/internal/remote"
 	"github.com/wallter/a2p2/internal/store"
 )
@@ -61,7 +61,7 @@ func TestTheDoorAnswersOnlyItsOwnNameItsPageAndItsOwner(t *testing.T) {
 func TestADoorWithoutAnOwnerStillRefusesFunnelAndOtherNames(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t)
-	set, err := node.CheckDoor("https://a2p2.example.net:8443/", "")
+	set, err := grants.CheckDoor("https://a2p2.example.net:8443/", "")
 	if err != nil || set.Origin != "https://a2p2.example.net:8443" {
 		t.Fatalf("%+v %v", set, err)
 	}
@@ -128,7 +128,7 @@ func TestACodeIsRefusedWhenWrongExpiredOrUsedBefore(t *testing.T) {
 	}
 	refused("wrong", "AAA-AAA")
 	refused("empty but for signs", "--")
-	e.pass(node.DeviceWait)
+	e.pass(grants.DeviceWait)
 	refused("expired", code)
 	if r := p.ask(false); r.State != stateOut {
 		t.Errorf("the phone still shows %+v", r)
@@ -141,7 +141,7 @@ func TestACodeIsRefusedWhenWrongExpiredOrUsedBefore(t *testing.T) {
 
 	// Offered to two terminals: only the first yes counts.
 	q := e.phone()
-	ask := node.GrantAsk{Code: q.ask(true).Code, May: []string{"see"}}
+	ask := grants.Ask{Code: q.ask(true).Code, May: []string{"see"}}
 	until, text, err := e.s.Grants().Offer(t.Context(), ask)
 	if err != nil {
 		t.Fatal(err)
@@ -158,14 +158,14 @@ func TestASixthDeviceDoesNotWait(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t)
 	codes := map[string]bool{}
-	for range node.MaxDevicesWaiting {
+	for range grants.MaxDevicesWaiting {
 		codes[e.phone().ask(true).Code] = true
 	}
 	late := e.phone()
-	if r := late.ask(true); r.State != stateFull || late.cookie != "" || len(codes) != node.MaxDevicesWaiting {
+	if r := late.ask(true); r.State != stateFull || late.cookie != "" || len(codes) != grants.MaxDevicesWaiting {
 		t.Fatalf("%+v, cookie %q, %d codes", r, late.cookie, len(codes))
 	}
-	e.pass(node.DeviceWait)
+	e.pass(grants.DeviceWait)
 	if r := late.ask(true); r.State != stateWaiting {
 		t.Errorf("after ten minutes: %+v", r)
 	}
@@ -202,14 +202,14 @@ func TestTheCookieAloneAndTheTokenOfAnotherDeviceGetNothing(t *testing.T) {
 
 func TestADeviceIsOutOnceStoppedExpiredUnusedOrSignedOut(t *testing.T) {
 	t.Parallel()
-	for what, end := range map[string]func(*env, *phone, node.GrantView) error{
-		"stopped": func(e *env, _ *phone, g node.GrantView) error {
+	for what, end := range map[string]func(*env, *phone, grants.View) error{
+		"stopped": func(e *env, _ *phone, g grants.View) error {
 			_, err := e.s.Grants().Stop(e.t.Context(), g.ID)
 			return err
 		},
-		"expired":            func(e *env, _ *phone, _ node.GrantView) error { e.pass(node.GrantDefault); return nil },
-		"unused for a while": func(e *env, _ *phone, _ node.GrantView) error { e.pass(node.DeviceUnused); return nil },
-		"signed out": func(e *env, p *phone, _ node.GrantView) error {
+		"expired":            func(e *env, _ *phone, _ grants.View) error { e.pass(grants.DefaultTime); return nil },
+		"unused for a while": func(e *env, _ *phone, _ grants.View) error { e.pass(grants.DeviceUnused); return nil },
+		"signed out": func(e *env, p *phone, _ grants.View) error {
 			q := *p
 			if c, b := q.do("POST", "/api/door/out", map[string]any{}); c != 200 || q.cookie != "" {
 				e.t.Errorf("sign out: %d %s, cookie %q", c, b, q.cookie)
@@ -239,7 +239,7 @@ func TestADeviceThatIsUsedStaysInPastThirtyDays(t *testing.T) {
 	e := newEnv(t)
 	p, _ := e.signedIn("see")
 	for range 3 {
-		e.pass(node.DeviceUnused - time.Hour)
+		e.pass(grants.DeviceUnused - time.Hour)
 		if c, b := p.do("GET", e.there("status"), nil); c != 200 {
 			t.Fatalf("%d %s", c, b)
 		}

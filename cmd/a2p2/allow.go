@@ -10,8 +10,8 @@ import (
 	"time"
 
 	"github.com/wallter/a2p2/internal/daemon"
+	"github.com/wallter/a2p2/internal/grants"
 	"github.com/wallter/a2p2/internal/localapi"
-	"github.com/wallter/a2p2/internal/node"
 )
 
 func allowCmd(c *cmd, args []string) error {
@@ -161,7 +161,7 @@ func allowStop(c *cmd, id string) error {
 	var r localapi.PermissionsResp
 	return c.call("allow/stop", localapi.AllowStopReq{ID: id}, &r, func(out io.Writer) {
 		printPermissions(out, r.Permissions)
-		remote := func(p localapi.Permission) bool { return strings.HasPrefix(p.ID, node.GrantPrefix) }
+		remote := func(p localapi.Permission) bool { return strings.HasPrefix(p.ID, grants.IDPrefix) }
 		if slices.ContainsFunc(r.Permissions, remote) {
 			fmt.Fprintln(out, "Stopped. The other computer or device can do nothing here any more; what it wrote stays. a2p2 allow remote or\n"+
 				"a2p2 allow device gives it back; for a computer the same entry in config.json does not, one with another date does.")

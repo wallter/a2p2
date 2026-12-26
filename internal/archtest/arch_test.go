@@ -118,13 +118,14 @@ type listPkg struct {
 	Deps       []string `json:"Deps"`
 }
 
-// mayImport is what the lower layers may import of this module: core <- wire <- store, addrbook <- node, peer.
+// mayImport is what the lower layers may import of this module: core <- wire <- store, addrbook, grants <- node, peer.
 var mayImport = map[string][]string{
 	"internal/members":  {"core"},
 	"internal/wire":     {"core"},
 	"internal/prompts":  {},
 	"internal/store":    {"core", "wire"},
 	"internal/addrbook": {"core", "store", "wire"},
+	"internal/grants":   {"core", "display", "remote", "store"},
 }
 
 func checkImportDAG(pkgs []listPkg) []string {

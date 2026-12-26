@@ -5,13 +5,14 @@ import (
 	"fmt"
 	"testing"
 
+	"github.com/wallter/a2p2/internal/grants"
 	"github.com/wallter/a2p2/internal/wire"
 )
 
 func TestARefusalOfAPermissionIsToldInItsOwnWords(t *testing.T) {
 	t.Parallel()
-	for code, want := range map[string]string{"": ErrorInvalid, GrantNotAllowed: ErrorNotAllowed, GrantNotFound: ErrorNotFound} {
-		if ue, ok := AsUserError(fmt.Errorf("allow: %w", &GrantRefusal{Code: code, Msg: "why"})); !ok || ue.CodeOf() != want || ue.Msg != "why" {
+	for code, want := range map[string]string{"": ErrorInvalid, grants.CodeNotAllowed: ErrorNotAllowed, grants.CodeNotFound: ErrorNotFound} {
+		if ue, ok := AsUserError(fmt.Errorf("allow: %w", &grants.Refusal{Code: code, Msg: "why"})); !ok || ue.CodeOf() != want || ue.Msg != "why" {
 			t.Errorf("%q: %+v %v, want the code %s", code, ue, ok, want)
 		}
 	}

@@ -36,6 +36,7 @@ P is [PROTOCOL](docs/PROTOCOL.md), the numbers are sections.
 | `internal/addrbook` | Addresses of the other machines, and which of them are dialled | D11 |
 | `internal/members` | Members and admins of a room, from signed log entries. Pure | D3, P3 |
 | `internal/store` | SQLite: records, logs, requests, invites, peers, read state | D5, P8 |
+| `internal/grants` | What the person decided about Remote Control: which computers and devices may see and write here, until when, the words for it, and whether the door is open | D13a, D13c |
 | `internal/node` | Behaviour: `Machine`, `Rooms`, `Joiner`, `JoinServer`, `Exchange`, `Scheduler`, `Surface` | pull D4 P4; inbox, views D6 P7; join, invites, permissions D7 P5; addresses D11; files D12 P10 |
 | `internal/peer` | Machine key and pinned mutual TLS for `/p/v3/join`, `/p/v3/pull` and `/p/v3/control` | P4, P5 |
 | `internal/remote` | Remote Control: the closed list of what another computer can ask, `Serve`, which checks the right for each request, the other computers as seen from here, and the keeper of the links; no HTTP, TLS or SQL | D13, P4c |
@@ -50,7 +51,7 @@ P is [PROTOCOL](docs/PROTOCOL.md), the numbers are sections.
 | `internal/model/delivery` | Model of the delivery rules, for tests only | its [FINDINGS](internal/model/delivery/FINDINGS.md) |
 
 Imports point one way: `core`, then `wire` and `members`, then `store`, then
-`addrbook`, then `node`, then the rest. `peer` does not import `node`. `node` knows
+`addrbook` and `grants`, then `node`, then the rest. `peer` does not import `node`. `node` knows
 nothing about HTTP, TLS or MCP. It uses `wire.PullTransport` and
 `wire.JoinTransport`, which tests replace with a network that injects faults
 (`internal/node/memnet_test.go`).

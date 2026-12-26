@@ -1,4 +1,4 @@
-package node
+package grants
 
 import (
 	"context"
@@ -29,7 +29,7 @@ const (
 	codeLength  = 6
 )
 
-var errNoDevice = grantErr("no device waits with this code. A code works once, for 10 minutes: look at the device, which may show a new one, " +
+var errNoDevice = userErr("no device waits with this code. A code works once, for 10 minutes: look at the device, which may show a new one, " +
 	"and see with a2p2 remote door that the door is open")
 
 type deviceWaits struct {
@@ -90,7 +90,7 @@ func newDeviceCode() string {
 }
 
 // WaitingDevice gives the code of the device whose secret has the hash who.
-func (b *GrantBook) WaitingDevice(who string) (code string, until time.Time, ok bool) {
+func (b *Book) WaitingDevice(who string) (code string, until time.Time, ok bool) {
 	w := &b.devices
 	w.mu.Lock()
 	defer w.mu.Unlock()
@@ -104,7 +104,7 @@ func (b *GrantBook) WaitingDevice(who string) (code string, until time.Time, ok 
 }
 
 // AskDevice has a device wait for a person here. It reports false if enough wait.
-func (b *GrantBook) AskDevice(who, name string) bool {
+func (b *Book) AskDevice(who, name string) bool {
 	w := &b.devices
 	w.mu.Lock()
 	defer w.mu.Unlock()
@@ -122,7 +122,7 @@ func (b *GrantBook) AskDevice(who, name string) bool {
 }
 
 // ForgetWaitingDevices ends every code.
-func (b *GrantBook) ForgetWaitingDevices() {
+func (b *Book) ForgetWaitingDevices() {
 	b.devices.mu.Lock()
 	defer b.devices.mu.Unlock()
 	b.devices.waits = nil
@@ -136,7 +136,7 @@ type Device struct {
 }
 
 // Device gives the device whose secret has the hash who, if its grant counts now.
-func (b *GrantBook) Device(ctx context.Context, who string) (Device, bool, error) {
+func (b *Book) Device(ctx context.Context, who string) (Device, bool, error) {
 	open, err := b.o.Store.OpenGrants(ctx)
 	if err != nil {
 		return Device{}, false, err
@@ -150,13 +150,13 @@ func (b *GrantBook) Device(ctx context.Context, who string) (Device, bool, error
 }
 
 // Devices counts the devices that are signed in.
-func (b *GrantBook) Devices(ctx context.Context) (int, error) {
+func (b *Book) Devices(ctx context.Context) (int, error) {
 	all, err := b.granted(ctx)
-	return len(slices.DeleteFunc(all, func(who string) bool { return !strings.HasPrefix(who, GrantPrefix) })), err
+	return len(slices.DeleteFunc(all, func(who string) bool { return !strings.HasPrefix(who, IDPrefix) })), err
 }
 
 // SignOutDevice ends the grant id for the device that has it.
-func (b *GrantBook) SignOutDevice(ctx context.Context, id string) error {
+func (b *Book) SignOutDevice(ctx context.Context, id string) error {
 	ended, err := b.o.Store.SettleGrants(ctx, b.o.Now(), func(g store.Grant) string {
 		if g.Kind == store.GrantDevice && g.ID == id {
 			return store.EndedSignedOut
@@ -171,7 +171,7 @@ func (b *GrantBook) SignOutDevice(ctx context.Context, id string) error {
 }
 
 // deviceNames names the devices of the log by the ids of their grants.
-func (b *GrantBook) deviceNames(ctx context.Context) (map[string]string, error) {
+func (b *Book) deviceNames(ctx context.Context) (map[string]string, error) {
 	gs, err := b.o.Store.Grants(ctx)
 	names := map[string]string{}
 	for _, g := range gs {

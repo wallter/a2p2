@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/wallter/a2p2/internal/core"
+	"github.com/wallter/a2p2/internal/grants"
 	"github.com/wallter/a2p2/internal/remote"
 	"github.com/wallter/a2p2/internal/store"
 )
@@ -23,9 +24,9 @@ func sharing(t *testing.T) (clock *time.Time, a, b *allowSide, room string) {
 	return clock, a, b, room
 }
 
-func (a *allowSide) grant(computer string, lasts time.Duration, may ...string) GrantView {
+func (a *allowSide) grant(computer string, lasts time.Duration, may ...string) grants.View {
 	a.t.Helper()
-	ask := GrantAsk{Computer: computer, May: may, Lasts: lasts}
+	ask := grants.Ask{Computer: computer, May: may, Lasts: lasts}
 	until, text, err := a.s.Grants().Offer(context.Background(), ask)
 	if err != nil {
 		a.t.Fatal(err)
@@ -152,7 +153,7 @@ func TestTheCreatorOfTheRoomNeedsANewGrantTooWhenItComesBack(t *testing.T) {
 func TestAConfigEntryOutlivesTheLossOfTheSharedRoom(t *testing.T) {
 	t.Parallel()
 	a, b, c, room := inOneRoom(t)
-	if err := a.s.Grants().UseConfig(t.Context(), []ConfigGrant{{Computer: b.id, May: []remote.Right{remote.See}, Until: a.clock.Add(30 * 24 * time.Hour)}}); err != nil {
+	if err := a.s.Grants().UseConfig(t.Context(), []grants.Entry{{Computer: b.id, May: []remote.Right{remote.See}, Until: a.clock.Add(30 * 24 * time.Hour)}}); err != nil {
 		t.Fatal(err)
 	}
 	a.wantRights("an entry", b.id, remote.See)
@@ -174,7 +175,7 @@ func TestAGrantIsShownUntilItIsDismissedAndAgainWhenItEndsByItself(t *testing.T)
 		if err != nil {
 			t.Fatal(err)
 		}
-		return len(slices.DeleteFunc(as, func(x Alert) bool { return !strings.HasPrefix(x.ID, GrantPrefix) }))
+		return len(slices.DeleteFunc(as, func(x Alert) bool { return !strings.HasPrefix(x.ID, grants.IDPrefix) }))
 	}
 	g := a.grant(b.id, time.Hour, "see")
 	if shown() != 1 {

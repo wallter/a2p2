@@ -1,4 +1,4 @@
-package node
+package grants
 
 import (
 	"context"
@@ -35,7 +35,7 @@ func grantAllows(may string) string {
 	return does[0]
 }
 
-func (b *GrantBook) grantOffer(g store.Grant) string {
+func (b *Book) grantOffer(g store.Grant) string {
 	var text strings.Builder
 	if g.Kind == store.GrantDevice {
 		fmt.Fprintf(&text, "This device can %s until %s:\n  %s\n%s\nIt ends earlier after 30 days without use.\n",
@@ -70,7 +70,7 @@ func grantWho(g store.Grant) string {
 
 // computerName is the name that a computer gave itself, for people, with the
 // start of its id.
-func (b *GrantBook) computerName(id string) string {
+func (b *Book) computerName(id string) string {
 	name := b.o.NameOf(id)
 	if name == "" {
 		return core.ShortNode(id)
@@ -78,15 +78,15 @@ func (b *GrantBook) computerName(id string) string {
 	return display.Isolate(display.EscapeDisplay(name)) + " (" + core.ShortNode(id) + ")"
 }
 
-// GrantView is a grant with its record in words, names escaped.
-type GrantView struct {
+// View is a grant with its record in words, names escaped.
+type View struct {
 	store.Grant
 	Title string
 	Lines []string
 }
 
-func (b *GrantBook) grantView(g store.Grant) GrantView {
-	v := GrantView{Grant: g}
+func (b *Book) grantView(g store.Grant) View {
+	v := View{Grant: g}
 	add := func(format string, x ...any) { v.Lines = append(v.Lines, fmt.Sprintf(format, x...)) }
 	device := g.Kind == store.GrantDevice
 	who := "computer " + b.computerName(g.Who)
@@ -127,9 +127,9 @@ func (b *GrantBook) grantView(g store.Grant) GrantView {
 	return v
 }
 
-// RemoteLine is a line of the log of Remote Control. Computer and About are
+// Line is a line of the log of Remote Control. Computer and About are
 // escaped for a person.
-type RemoteLine struct {
+type Line struct {
 	At       time.Time
 	Computer string
 	ID       string // the computer's full id, or the id of a device's grant
@@ -139,7 +139,7 @@ type RemoteLine struct {
 }
 
 // Log lists what other computers and devices did here, the newest first.
-func (b *GrantBook) Log(ctx context.Context) ([]RemoteLine, error) {
+func (b *Book) Log(ctx context.Context) ([]Line, error) {
 	ls, err := b.o.Store.RemoteLog(ctx)
 	if err != nil {
 		return nil, err
@@ -153,7 +153,7 @@ func (b *GrantBook) Log(ctx context.Context) ([]RemoteLine, error) {
 		return nil, err
 	}
 	names[b.o.Self] = "this computer"
-	out := make([]RemoteLine, 0, len(ls))
+	out := make([]Line, 0, len(ls))
 	for _, l := range ls {
 		if names[l.Who] == "" {
 			names[l.Who] = b.computerName(l.Who)
@@ -162,7 +162,7 @@ func (b *GrantBook) Log(ctx context.Context) ([]RemoteLine, error) {
 		if label := labels[l.About]; label != "" {
 			about = "room " + display.Isolate(display.EscapeDisplay(label))
 		}
-		out = append(out, RemoteLine{At: l.At, Computer: names[l.Who], ID: l.Who, Op: l.Op, About: about, Result: l.Result})
+		out = append(out, Line{At: l.At, Computer: names[l.Who], ID: l.Who, Op: l.Op, About: about, Result: l.Result})
 	}
 	return out, nil
 }
