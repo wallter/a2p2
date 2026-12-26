@@ -85,7 +85,7 @@ Error body: `{"error":"<code>","detail":"<≤ 200 bytes>"}`.
 | Client, other requests | 30 s; dial 3 s; TLS 5 s |
 | Probe of a rotating anchor | 10 s |
 | Back-off | 1 s doubling to 5 min, ±20 % jitter |
-| Per peer | one waiting pull per room (a new one releases the old); 8 other concurrent, 4 before v0.21.0 (a request counts until it enters a hold); 20 per s, burst 40 |
+| Per peer | one waiting pull per room (a new one releases the old); 8 other concurrent (a request counts until it enters a hold); 20 per s, burst 40 |
 | Requester budget | every pull request to one peer, of every room and anchor (openings, continuations, closing rounds, waiting pulls), is admitted by that peer's budget in this order: a slot (at most 3 requests in flight and not yet admitted, below its limit of concurrent requests: one without `wait_ms` until answered, a waiting pull until answered or twice the peer's recent answer time has passed, at least 50 ms and at most 1 s, by when the listener holds it; on a link slower than that more can be in flight there; after a 429 the slots are kept for the full second until answers come fast again), then a token of its bucket (15 a second, burst 30), then it is prepared, membership checked again; each further address one request tries takes another token. So at most 30 + 60 × 15 = 930 pull requests reach one peer in any minute, 900 a minute sustained, a 25 % margin on the per-peer rate and burst above, within one run of the daemon: a restart or a networking change starts full buckets. Slots and tokens go in the order asked; waiting ends when the room is left or the daemon stops, and costs nothing. Buckets are kept for at most 1,024 peers; past that, while none is full and unused, the others share one bucket. The budget covers pull requests only: joins (5.3), file transfers (10), dial-back (4.7) and dials to unverified addresses (section 0) have their own limits. An exchange sends at most 64 requests; one cut there that stored something or offered records not offered before in that run of cut exchanges is taken up by the next at once, with no wait; one that did not is a spin |
 | Requester batching | a request that carries an offer or log entries carries no `wait_ms` and is not cancelled by a newer write (leaving the room and shutdown still cancel it; its timeout is 30 s, a waiting pull's `wait_ms` + 30 s); changes made while it is on the way, or while it waits for admission, go in the next request, which follows as soon as the answer is back. A waiting pull carries nothing and is abandoned for a local change |
 | Requester spins | an exchange that gave the server nothing new, stored nothing on the requester's side and did not wait (`same` well before its wait, or a round that was not clean) counts as a failure for back-off. One that offered records or log entries changed since the last exchange and stored nothing on the requester's side neither counts nor ends the count; the budget bounds those while the room changes, the back-off once it is quiet |
@@ -103,14 +103,8 @@ a failed handshake or a closed connection and retries under its
 back-off.
 
 The requester's budget, batching and spin rule are the requester's own
-choices: no field, message or server step is new. The server still holds any opening that carries `wait_ms`
-while its answer is `same`, and answers one that stored an offer at once. A 0.2.0 to 0.2.3 server therefore
-sees from a requester of this version fewer requests, with changes made
-close together in one offer, and never more than three quarters of its per-peer limit.
-A server of this version sees from a 0.2.0 to 0.2.3 requester what it saw
-before: that requester has no budget, abandons an offer in flight for a
-newer change, and can still be answered 429 when it writes many times a
-second.
+choices: no field, message or server step depends on them. The server holds any opening that
+carries `wait_ms` while its answer is `same`, and answers one that stored an offer at once.
 
 ### 4.7 Dial-back and `net check`
 
@@ -203,7 +197,7 @@ only, or on and not listening. `connected_in` is `[{"node","ago_s",
 machine's listener completed within the last 10 minutes (kept in memory
 only), most recent first, with the local address it arrived on. While it
 is non-empty `state` is `yes` and `why` says which member connected in
-and that this proves only the address it used. `net/check` (new; request `{}`) tries now every known address
+and that this proves only the address it used. `net/check` (request `{}`) tries now every known address
 of every other member of every room (one probe per node and address, at
 most 64, 8 at a time; each a TCP connection within 3 s and a pinned
 handshake and session proof within 5 s, then closed) and, if one was reached and this

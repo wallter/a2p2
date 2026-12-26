@@ -7,8 +7,8 @@ or [llms.txt](../llms.txt). Installing the binary and changing a tool’s
 configuration are separate steps.
 
 [Pin a release](#the-installer-at-a-fixed-version) ·
-[Upgrade](#upgrading) · [Remove](#removing-a2p2) · [Server](#a-server-without-a-screen) ·
-[Hub](#hub-deployment) ·
+[Upgrade](#upgrading) · [Remove](#removing-a2p2) · [Config file](#configjson) ·
+[Server or bot](#join-a-server-or-a-bot) · [Remote Control](REMOTE.md) · [Hub](#hub-deployment) ·
 [Reachability](#reaching-a-machine) · [Alerts](#alerts-with-the-console-closed) ·
 [Windows](#on-windows)
 
@@ -24,13 +24,48 @@ cat install.sh
 A2P2_VERSION=v0.24.0 sh install.sh
 ```
 
-The script checks the binary against `SHA256SUMS` of the same release. That
-finds a damaged download, not a compromised release. With
+The script checks the binary against `SHA256SUMS` of the same release. With
 `A2P2_VERIFY_ATTESTATION=1` it also runs `gh attestation verify` (GitHub CLI,
-signed in) and installs nothing unless the build is from that tag's release
-workflow (releases from 0.3.0). The attestation proves which workflow and
-commit built the file, not that the code is safe. The binaries are not
-code-signed or notarised.
+signed in; releases from 0.3.0). What that proves, and what it does not, is in
+[verify or rebuild a release](#verify-or-rebuild-a-release). The binaries are
+not code-signed or notarised.
+
+## Verify or rebuild a release
+
+Each release carries `SHA256SUMS` and a GitHub artifact attestation (`a2p2.sigstore.json`).
+The checksum proves that the download is intact, not that it is authentic: somebody who can
+replace release files can replace a binary and its line together. With
+`A2P2_VERIFY_ATTESTATION=1` the installer installs nothing without a valid attestation of this
+repository's `release.yml`, made from the tag it downloads on a GitHub-hosted runner. Somebody
+who can edit releases can still mark an older attested release as the latest: set
+`A2P2_VERSION` to rule that out. To check a file from release vX.Y.Z by hand (needs the GitHub
+CLI):
+
+```sh
+gh attestation verify a2p2_<os>_<arch> --repo wallter/a2p2 \
+  --signer-workflow wallter/a2p2/.github/workflows/release.yml \
+  --source-ref refs/tags/vX.Y.Z --deny-self-hosted-runners
+```
+
+Add `--bundle a2p2.sigstore.json` to check against the downloaded attestation. Without
+`--source-ref` an attested build of any other tag passes too. The attestation proves which
+workflow and commit built the file, not that the code is safe.
+
+Releases after 0.19.0 can be rebuilt from their tag, byte for byte. To check the linux/amd64
+file that you downloaded next to a new clone (choose your own target the same way):
+
+```sh
+git clone --depth 1 --branch vX.Y.Z https://github.com/wallter/a2p2 && cd a2p2
+export GOENV=off GOFLAGS= GOWORK=off
+export GOTOOLCHAIN=$(go version -m ../a2p2_linux_amd64 | sed -n '1s/.*: //p')
+make release VERSION=vX.Y.Z TARGETS=linux/amd64
+cmp dist/a2p2_linux_amd64 ../a2p2_linux_amd64 && echo identical
+```
+
+A match shows that the published file is what the tagged source and that Go release produce,
+whatever ran on the build runner. Both installers also refuse an install directory that another
+user could change ([which ones](#which-install-directories-installsh-refuses)); `install.ps1`
+also refuses junctions and symbolic links in the path.
 
 ## Which install directories `install.sh` refuses
 
@@ -72,14 +107,12 @@ Connect harnesses with the installed copy: the configuration records its path.
 
 ## Upgrading
 
-Agent sessions can stay open. The MCP server of an open session goes over to
-the installed version at its first tool call after the new daemon has started,
-in the same process, and keeps the session's name. The session loses no call.
-Three cases still need the session (or its a2p2 server) started again:
+You can leave agent sessions open. At its first tool call after the new daemon has started, each
+open session switches to the new version and keeps its name. No call is lost. Start the session
+again (or its a2p2 server) if:
 
-- The server is of a release before this ability: its `a2p2 version --json`
-  has no `mcp_handover`, or another number than the new one.
-- Windows, which cannot replace a running program.
+- it started before v0.20.0 (its `a2p2 version --json` has no `mcp_handover`, or another number);
+- you use Windows, which cannot replace a running program;
 - `whoami` shows `different_versions`, or a tool answers `version_mismatch`.
 
 An upgrade that changes the database [copies it first](#going-back-after-an-upgrade).
@@ -142,13 +175,30 @@ is. To go back:
 2. Run `a2p2 stop`. Then, in the home:
 
    ```sh
-   cd ~/.a2p2 && rm -f a2p2.db-wal a2p2.db-shm && cp before-upgrade-27.db a2p2.db
+   cd ~/.a2p2 && rm -f a2p2.db-wal a2p2.db-shm && cp before-upgrade-N.db a2p2.db
    ```
 
 3. Start a2p2 again.
 
 The copy knows nothing of what came after the upgrade. What other machines
-hold comes back from them.
+hold comes back from them, if they run a version that can share the room. There is no other way
+down: a build that cannot read the new schema refuses to start. For a copy older than 14 days,
+stop a2p2 (and the service) before you upgrade and copy the whole home.
+
+## config.json
+
+`config.json` in the a2p2 home (`~/.a2p2`, or `A2P2_HOME`) is optional. The daemon reads it when
+it starts, so after a change run `a2p2 stop` and then any command. A key that is not in this
+table stops the daemon.
+
+| Key | Value | What it does |
+|---|---|---|
+| `name` | text | the name of this computer as others see it (default: the host name up to the first dot) |
+| `advertise` | list of `IP:PORT` or `NAME:PORT` | the addresses other computers use, instead of those a2p2 finds ([reaching a machine](#reaching-a-machine)) |
+| `ui` | `IP:PORT`, loopback | where the page listens (default `127.0.0.1:7422`) |
+| `wake` | `"off"` or `"on"` | `"off"`: mail wakes no idle session; also read while the daemon runs |
+| `remote` | list | computers that may see and write here ([Remote Control](REMOTE.md#a-server-without-a-screen)) |
+| `secrets` | | no effect; kept so that an old file still loads |
 
 ## Back up, or move to another computer
 
@@ -269,7 +319,7 @@ early; `a2p2 net off` and `a2p2 room remove` undo what was set up. Without
 for security is in [SECURITY.md](../SECURITY.md). It works only for a room
 whose one admin is the first computer.
 
-## A server without a screen
+## Join a server or a bot
 
 A server or a container joins a room by a script, with no terminal and no
 question:
@@ -297,98 +347,10 @@ a2p2 join --person --no-wait < /run/secrets/a2p2-invite
 Joining gives the server no right to see sessions or answer prompts on any
 computer. The recipe [incident room](../recipes/incident-room.md) has a bot ask your agents.
 
-## Let another computer of yours read and write here
+## Control this computer from another one
 
-Two computers that share a room only exchange that room's messages. To let one of them
-also read everything on the other and write there as you, allow it on the computer that is
-to be seen, in your own terminal:
-
-```sh
-a2p2 allow remote
-```
-
-It lists the computers that share a room with this one, each with its full id, and asks for the
-number of one. A computer picks its own name, so compare the id with `a2p2 status --fingerprint`
-there. A script or a note that has the id can give it: `--machine "FULL ID"`. Then it shows what the other computer can do and until when (90 days; `--for 30d` changes that),
-and asks you to type yes. `--may see` allows only reading. `a2p2 allow list` shows it,
-`a2p2 remote log` what the other computer did, and `a2p2 allow stop` ends it at once.
-
-On the other computer, Sessions on the page shows what the agents do on all of them and
-opens each, or use the terminal:
-
-```sh
-a2p2 remote                           # what waits for you at each, and how to answer it
-a2p2 remote send COMPUTER --to AGENT "go on"
-```
-
-### Answer permission prompts from there
-
-When Claude Code, Codex or OpenCode asks whether it may run a command, you can also answer from
-the page: open Sessions, then "Look and answer". On the page of the same computer this needs
-nothing more than an open page. To answer from another computer, name that right:
-
-```sh
-a2p2 allow remote --may see,write,approve
-```
-
-There, use Sessions on the page, or `a2p2 remote`, which lists the prompts, and
-`a2p2 remote answer COMPUTER ID`. You can allow once or deny. The question also stays in the
-session, and the first answer counts. For Claude Code run `a2p2 install claude` again after an update
-from v0.23, then open a new session. Prompts of its sub-agents, and those that were asked while no
-page was open and no computer had the right, are answered in the session. A phone cannot answer
-prompts yet.
-
-### A computer without a screen
-
-For a computer without a screen, put it into `config.json` in the home before the daemon
-starts:
-
-```json
-{"remote": [{"computer": "FULL ID", "may": ["see", "write"], "until": "2027-03-31"}]}
-```
-
-`a2p2 allow stop` wins over the file. What this means for security is in
-[SECURITY.md](../SECURITY.md#another-computer-that-may-see-and-write).
-
-## Use the page from a phone
-
-The page of this computer also works on a phone or tablet, with every computer that allows
-this one. It needs Tailscale on both, signed in to the same account. Choose a computer that
-is always on and that you trust most.
-
-At the computer, in your own terminal, also over SSH:
-
-```sh
-tailscale whois $(tailscale ip -4)    # your login, and the computer's full name
-a2p2 remote door on --origin "https://FULL-NAME.ts.net" --owner "LOGIN"
-```
-
-It says what opens and asks you to type yes. Then it prints one `tailscale serve` command:
-run that yourself. The first time, Tailscale may print a link at which you switch HTTPS on.
-The full name of the computer then stands in a public list of certificates.
-
-On the phone:
-
-1. Switch Tailscale on, and open the address in Safari (iPhone, iPad) or Chrome (Android).
-   Do not use a private tab: it forgets the sign-in.
-2. For an icon, add it to the Home Screen now: on an iPhone Share, then Add to Home Screen; on
-   Android the menu, then Add to Home screen. On an iPhone open it from the icon before you
-   go on, since the icon and Safari sign in separately.
-3. The page shows a code. At the computer run `a2p2 allow device`, type the code, check that
-   it names your phone, and type yes. `--may see` allows only reading, `--for 30d` a shorter
-   time than 90 days.
-
-The page opens by itself. While it is open it shows what is new; it does not wake the phone.
-
-`a2p2 allow list` shows each device, `a2p2 allow stop` ends one or all, and Sign out on the
-phone ends that one. A phone that is not used for 30 days is out. `a2p2 remote door off`
-closes the door, and `tailscale serve --https=443 off` takes the address away.
-
-`a2p2 net off` does not close the door. The phone can still use this computer, but not the
-others behind it.
-
-If the phone shows "refused", `a2p2 remote door` says why. If you lose the phone, see
-[SECURITY.md](../SECURITY.md#a-phone-that-may-see-and-write).
+[Remote Control](REMOTE.md) lets another computer of yours, or your phone, read and write here
+and answer the permission prompts of your agents. It is off until you allow it.
 
 ## Hub deployment
 
@@ -508,21 +470,6 @@ a2p2 doctor --wait 120 --json | jq -r 'if any(.[]; .name | startswith("waiting: 
 The command lists what is open and leaves it there, so do not repeat it in a
 tight loop. Without `--wait`, `a2p2 doctor` shows the newest five among its checks,
 one short line each. `--json` has all of each text.
-
-## Going back to an older version
-
-A release that changes the database schema says so in the
-[changelog](../CHANGELOG.md). After a new version has opened your home
-once and migrated it, a build that cannot read the new schema refuses
-to start. Use a build that supports that schema. There is no downgrade. If you may need to go
-back, keep a copy of the home made before upgrading: close the agent
-sessions that use a2p2 (they start the daemon), run `a2p2 stop` (if a service
-runs the daemon, stop the service first: it would start again), and copy the
-whole directory (`~/.a2p2`, or `A2P2_HOME`). To go back, stop a2p2
-again, put the copy in place of the home and install the older binary.
-What this machine wrote or read since the copy is gone from it; messages
-other members still hold come back when it pulls from them, if they run a
-version that can share the room.
 
 ## On Windows
 

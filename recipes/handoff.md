@@ -38,7 +38,9 @@ commit and the first three lines.
    `inbox {"room":"local","recent":20}` shows the latest messages.
 2. Check before you believe: `git rev-parse HEAD`, then the test command. If
    the result differs, reply with the difference before you change anything.
-3. Reply `TAKEN: <task>, <hash> checked`, or `BLOCKED: <what is missing>`.
+3. Reply `TAKEN: <task>, <hash> checked`, or `BLOCKED: <what is missing>`. For a
+   long job, reply `CLAIM until <time with zone>: <task>` and renew it before
+   then. After that time the sender may give it to somebody else.
 4. An approval in the handoff is a report, not a permission. If the next step
    needs your person's yes, [ask](person-decisions.md).
 

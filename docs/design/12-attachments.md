@@ -15,11 +15,8 @@ against; formats are in
    holds earlier headers, and headers outlive a withdrawal, so names,
    sizes and hashes in a header would reach machines that may not read
    the text. The salt keeps the hash from confirming a guessed file list.
-   0.1.0 stores a record with an unknown top-level field, keeps it in the
-   id, relays the exact bytes and shows the text without files (run
-   against the 0.1.0 code). A malformed `files` is stored as 0.1.0 stores
-   it and ignored when read, so machines never disagree about the room
-   (D27).
+   A malformed `files` is stored like any unknown field, kept in the id,
+   and ignored when read, so machines never disagree about the room (D27).
 2. **The manifest travels like a file, at once [F4, F12].** A machine that
    may read the text fetches the manifest (at most 16 KiB) after the pull
    that brought the header, on either side of it (the exchange asks the
@@ -345,12 +342,9 @@ under `carry` the listener asked first already holds it. A reader is told
 said no or gave up, when), `list pending`, `list unavailable`, `list
 invalid` or `gone` and why.
 
-**Mixed versions.** A 0.1.0 writer's replacement has no `files`, so it
-drops the files, as a 0.2 replacement without files does. 0.1.0 shows the
-highest version whose text it holds, while files follow the winning
-header; when a newer header arrives without readable text the two can
-differ, and the reader is told the files are gone (`why: live`). A first
-record of a stream may have a header of 8,192 bytes; `files` adds 75.
+**Replacements.** A replacement without files drops the files. Files
+follow the winning header; when a newer header arrives without readable
+text, the reader is told the files are gone (`why: live`).
 
 **Limits, said plainly.** The confirmation, where it applies, is a guard
 rail (P3): an agent running as the same user can call `confirm` itself, or
