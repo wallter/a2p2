@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"testing"
+	"time"
 
 	"github.com/wallter/a2p2/internal/core"
 )
@@ -59,5 +60,85 @@ func TestEachWriteOfTheReadingStateChangesItsVersion(t *testing.T) {
 		if version("bob", "another room") != other {
 			t.Errorf("%s changed the version of another room", c.name)
 		}
+	}
+}
+
+func TestReceiptsOfAReadAreNotWrittenForARoomLeftMeanwhile(t *testing.T) {
+	t.Parallel()
+	s, _ := openTest(t)
+	ctx := context.Background()
+	if _, err := s.LeaveRoom(ctx, testRoom, t0); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Show(ctx, "alice", testRoom, []Shown{{Key: "k", Version: "v", Msg: "m"}}); err != nil {
+		t.Fatalf("show after leave: %v", err)
+	}
+	var n int
+	if err := s.db.QueryRowContext(ctx, `SELECT count(*) FROM shown`).Scan(&n); err != nil || n != 0 {
+		t.Fatalf("%d receipts for a room left, %v", n, err)
+	}
+}
+
+func TestReceiptsOfAReadAreWrittenForARoomHeld(t *testing.T) {
+	t.Parallel()
+	s, _ := openTest(t)
+	ctx := context.Background()
+	if err := s.Show(ctx, "alice", testRoom, []Shown{{Key: "k", Version: "v", Msg: "m"}}); err != nil {
+		t.Fatal(err)
+	}
+	var got map[string]string
+	if err := s.View(ctx, func(rd *Reader) (err error) { got, err = rd.Receipts("alice", testRoom); return err }); err != nil {
+		t.Fatal(err)
+	}
+	if got["k"] != "v" {
+		t.Fatalf("receipts %v", got)
+	}
+}
+
+func TestReceiptsOfAReadBeforeALeaveAndARejoinAreNotWritten(t *testing.T) {
+	t.Parallel()
+	s, _ := openTest(t)
+	ctx := context.Background()
+	root := testCreate(t)
+	if _, err := s.CreateLogRoom(ctx, logRoom, "team", root, nil, t0); err != nil {
+		t.Fatal(err)
+	}
+	var read int64
+	if err := s.View(ctx, func(rd *Reader) (err error) { read, err = rd.RoomGen(logRoom); return err }); err != nil || read == 0 {
+		t.Fatalf("generation %d, %v", read, err)
+	}
+	if _, err := s.LeaveRoom(ctx, logRoom, t0.Add(time.Minute)); err != nil {
+		t.Fatal(err)
+	}
+	var left int64
+	if err := s.View(ctx, func(rd *Reader) (err error) { left, err = rd.RoomGen(logRoom); return err }); err != nil || left != 0 {
+		t.Fatalf("generation of a room left %d, %v; want 0", left, err)
+	}
+	now, err := s.CreateLogRoom(ctx, logRoom, "team", root, nil, t0.Add(2*time.Minute))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if now == read {
+		t.Fatalf("rejoin kept generation %d", now)
+	}
+	if _, err := s.ShowAt(ctx, "alice", logRoom, read, []Shown{{Key: "k", Version: "v", Msg: "m"}}, nil); err != nil {
+		t.Fatalf("show of an earlier generation: %v", err)
+	}
+	var got map[string]string
+	if err := s.View(ctx, func(rd *Reader) (err error) { got, err = rd.Receipts("alice", logRoom); return err }); err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 0 {
+		t.Fatalf("receipts %v written into the rejoined room from a read before the leave", got)
+	}
+
+	if _, err := s.ShowAt(ctx, "alice", logRoom, now, []Shown{{Key: "k", Version: "v", Msg: "m"}}, nil); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.View(ctx, func(rd *Reader) (err error) { got, err = rd.Receipts("alice", logRoom); return err }); err != nil {
+		t.Fatal(err)
+	}
+	if got["k"] != "v" {
+		t.Fatalf("receipts %v of the current generation", got)
 	}
 }

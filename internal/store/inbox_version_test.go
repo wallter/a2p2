@@ -4,6 +4,7 @@ import (
 	"strconv"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/wallter/a2p2/internal/core"
 )
@@ -61,5 +62,22 @@ func TestInboxVersionCollisionInvalidatesBothLabels(t *testing.T) {
 	}
 	if s.InboxVersion(y) <= before || s.InboxVersion(x) != s.InboxVersion(y) {
 		t.Fatal("a collision must invalidate both inboxes")
+	}
+}
+
+func TestInboxChangesTracksGapHints(t *testing.T) {
+	t.Parallel()
+	s, _ := openTest(t)
+	peer, author := nodeOf(testKey("peer")), nodeOf(testKey("author"))
+	for i, n := range []int64{3, 3, 5, 2, 0} {
+		before := s.InboxChanges()
+		report := map[string]int64{}
+		if n > 0 {
+			report[epochN(0)] = n
+		}
+		noteKnown(t, s, peer, author, report, t0.Add(time.Duration(i)*time.Second))
+		if changed := before != s.InboxChanges(); changed != (i != 1) {
+			t.Fatalf("report %d (position %d): inbox version changed = %t", i, n, changed)
+		}
 	}
 }

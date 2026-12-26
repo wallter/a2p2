@@ -229,3 +229,48 @@ func TestFileStatusAcrossRooms(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestACopyIsNotPublishedWhenItsPermissionEndsWhileItIsWritten(t *testing.T) {
+	t.Parallel()
+	s, _ := openTest(t)
+	ctx := context.Background()
+	tf := newTestFiles(t, s, 1, "", "revoked copy")
+	receive(t, s, tf.msg.ID(), tf.sha, tf.data, nil)
+
+	calls := 0
+	gate := func() Gate {
+		return func(*Reader) (bool, error) { calls++; return calls == 1, nil }
+	}
+	_, err := s.PublishCopy(ctx, CopyReq{Room: testRoom, Msg: tf.msg.ID(), SHA384: tf.sha, Agent: "alice", Name: "a.txt",
+		Size: int64(len(tf.data))}, gate, nil)
+	if !errors.Is(err, ErrCopyRefused) || calls != 2 {
+		t.Fatalf("publish: %v after %d asks", err, calls)
+	}
+	dir := filepath.Join(s.FileRoot(), "files", testRoom)
+	ents, _ := os.ReadDir(dir)
+	if len(ents) != 0 {
+		t.Fatalf("left in the files directory: %v", ents)
+	}
+	var n int
+	if err := s.db.QueryRow(`SELECT count(*) FROM file_copies`).Scan(&n); err != nil || n != 0 {
+		t.Fatalf("copy rows %d %v", n, err)
+	}
+}
+
+func TestStagingReservesTheBudgetBeforeCopying(t *testing.T) {
+	t.Parallel()
+	s, _ := openTest(t)
+	s.SetFileBudgets(100, 0)
+	ctx := context.Background()
+	q1, q2 := "q_"+strings.Repeat("1", 32), "q_"+strings.Repeat("2", 32)
+	if err := s.ReserveStaging(ctx, testRoom, q1, 60); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.ReserveStaging(ctx, testRoom, q2, 60); !errors.Is(err, ErrNoSpace) {
+		t.Fatalf("the second reservation: %v", err)
+	}
+	s.ReleaseStaging(q1)
+	if err := s.ReserveStaging(ctx, testRoom, q2, 60); err != nil {
+		t.Fatalf("after the first ended: %v", err)
+	}
+}
