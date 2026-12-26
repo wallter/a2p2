@@ -61,7 +61,10 @@ async function askComputer(id, parts, signal) {
 
 async function farState(signal) {
   const t = farNow.trouble;
-  if (t && Date.now() < t.next) throw t.error;
+  if (t && Date.now() < t.next) {
+    await localApi("/api/state?check=1", undefined, undefined, signal); // that computer waits, not a daemon here that ended
+    throw t.error;
+  }
   try {
     const { status: st, rooms: list, mail, agents: who, requests: waiting, prompts } =
       await askComputer(far, ["rooms", "mail", "agents", "requests"], signal);

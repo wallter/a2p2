@@ -48,7 +48,8 @@ hidden rooms) has the id in its key.
   seconds. `rooms` gives a version for each room, and the open room's messages are loaded
   again only when that one moved ([6d](06d-tools.md#the-page)). An a2p2 before v0.25.0
   gives none: there every change loads them. After "not allowed" and "too old" it waits a minute, after "not
-  reachable" 10 seconds.
+  reachable" 10 seconds. While it waits it asks this daemon alone whether it still answers,
+  so an end or a restart here shows all the same.
 - A good answer to `status` also proves that the same daemon still answers here, so a look
   is one request. Before a write the page asks for that proof on its own.
 - A `status` has 10 seconds and the page gives up on it after 15, any other call has 30
