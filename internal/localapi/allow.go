@@ -3,7 +3,6 @@ package localapi
 import (
 	"context"
 	"errors"
-	"strings"
 	"time"
 
 	"github.com/wallter/a2p2/internal/node"
@@ -109,10 +108,7 @@ func allowRoutes(calls CallTable, s *node.Surface) {
 		return stopPermissions(ctx, s, r.ID)
 	})
 	handle(calls, "allow/dismiss", func(ctx context.Context, r AllowDismissReq) (Empty, error) {
-		if strings.HasPrefix(r.ID, node.GrantPrefix) {
-			return Empty{}, s.DismissGrant(ctx, r.ID, r.Rev)
-		}
-		return Empty{}, s.DismissAllow(ctx, r.ID, r.Rev)
+		return Empty{}, dismissPermission(ctx, s, r.ID, r.Rev)
 	})
 	handle(calls, "allow/net", func(ctx context.Context, r AllowNetReq) (NetResp, error) {
 		n, err := s.AllowedNet(ctx, r.By, node.Network{State: r.State, Listen: r.Listen})

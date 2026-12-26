@@ -127,7 +127,7 @@ func alertCheck(a localapi.Alert, room string, full bool) harness.Check {
 			ch.Fix = networkFix
 		}
 	case node.AlertPermission:
-		ch.Fix = "mark it as read with a2p2 allow dismiss " + a.ID
+		ch.Fix = "a2p2 allow list shows it and marks it as read. To end it: a2p2 allow stop " + a.ID
 	case node.AlertRemoved:
 	default:
 		text = display.EscapeDisplay(a.Text)

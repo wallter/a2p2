@@ -69,4 +69,4 @@ few seconds neither wears the disk nor pushes the writes out. The last 2,000 lin
 kept. A refused computer that shares no room gets no line, and neither does a refused
 `status`: a computer finds out with it whether it may ask ([13b](13b-remote-use.md)).
 
-Grants show in `a2p2 allow list`, `a2p2 status`, the alerts and the page until dismissed.
+Grants show in `a2p2 allow list`, `a2p2 status`, the alerts and the page until the person has read them. One that the person ended or replaced is not shown again.

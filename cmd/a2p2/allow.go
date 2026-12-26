@@ -17,7 +17,7 @@ import (
 
 // allowFlags are the flags that go with each part of a2p2 allow.
 var allowFlags = map[string]string{"setup": "room join from machine machines for listen", "remote": "computer may for",
-	"device": "may for", "list": "", "stop": "", "dismiss": ""}
+	"device": "may for", "list": "", "stop": ""}
 
 func allowCmd(c *cmd, args []string) error {
 	var machines multi
@@ -39,21 +39,12 @@ func allowCmd(c *cmd, args []string) error {
 	}
 	switch sub {
 	case "list":
-		var r localapi.PermissionsResp
-		return c.call("allow/list", localapi.Empty{}, &r, func(out io.Writer) {
-			if len(r.Permissions) == 0 {
-				fmt.Fprintln(out, "No permissions given.")
-			}
-			printPermissions(out, r.Permissions)
-		})
-	case "stop", "dismiss":
-		if err := c.personAtTerminal("allow " + sub); err != nil {
+		return allowList(c)
+	case "stop":
+		if err := c.personAtTerminal("allow stop"); err != nil {
 			return err
 		}
-		if sub == "stop" {
-			return allowStop(c, c.fs.Arg(1))
-		}
-		return allowDismiss(c, c.fs.Arg(1))
+		return allowStop(c, c.fs.Arg(1))
 	case "remote", "device":
 		if err := c.personAtTerminal("allow " + sub); err != nil {
 			return err
@@ -99,7 +90,7 @@ func allowWritten(c *cmd, sub string, join bool, room, from string, named bool) 
 	flags, known := allowFlags[sub]
 	switch {
 	case sub == "":
-		return wrong("a2p2 allow needs one of setup, remote, device, list, stop or dismiss")
+		return wrong("a2p2 allow needs one of setup, remote, device, list or stop")
 	case !known:
 		return wrong("there is no a2p2 allow %s", sub)
 	}
@@ -110,7 +101,7 @@ func allowWritten(c *cmd, sub string, join bool, room, from string, named bool) 
 		}
 	})
 	most := 1
-	if sub == "stop" || sub == "dismiss" {
+	if sub == "stop" {
 		most = 2
 	}
 	switch {
@@ -202,35 +193,26 @@ func allowStop(c *cmd, id string) error {
 	})
 }
 
-func allowDismiss(c *cmd, id string) error {
-	cl, err := c.client()
-	if err != nil {
-		return err
-	}
+// allowList shows every permission. What it showed a person at a terminal is
+// marked as read.
+func allowList(c *cmd) error {
 	var r localapi.PermissionsResp
-	if err := cl.Call(c.ctx, "allow/list", localapi.Empty{}, &r); err != nil {
+	if err := c.call("allow/list", localapi.Empty{}, &r, func(out io.Writer) {
+		if len(r.Permissions) == 0 {
+			fmt.Fprintln(out, "No permissions given.")
+		}
+		printPermissions(out, r.Permissions)
+	}); err != nil || c.personAtTerminal("allow list") != nil {
 		return err
 	}
-	out := replyOutput{w: c.stdout()}
-	n := 0
 	for _, p := range r.Permissions {
-		if !p.New || id != "" && p.ID != id {
-			continue
+		if p.New {
+			if err := c.cl.Call(c.ctx, "allow/dismiss", localapi.AllowDismissReq{ID: p.ID, Rev: p.Rev}, &localapi.Empty{}); err != nil {
+				return err
+			}
 		}
-		printPermissions(&out, []localapi.Permission{p})
-		if out.err != nil {
-			return out.err
-		}
-		if err := cl.Call(c.ctx, "allow/dismiss", localapi.AllowDismissReq{ID: p.ID, Rev: p.Rev}, &localapi.Empty{}); err != nil {
-			return err
-		}
-		n++
 	}
-	if n == 0 {
-		return errors.New("nothing to dismiss; a2p2 allow list shows every permission")
-	}
-	fmt.Fprintln(&out, "Dismissed. Anything that happens under an open permission is shown again.")
-	return out.err
+	return nil
 }
 
 func printPermissions(out io.Writer, ps []localapi.Permission) {

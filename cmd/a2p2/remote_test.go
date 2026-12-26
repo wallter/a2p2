@@ -79,7 +79,7 @@ func TestAllowRemoteFromTheYesToTheLogAndTheStop(t *testing.T) {
 	if r := send(); r.Code != remote.CodeNotAllowed {
 		t.Errorf("after the stop: %+v", r)
 	}
-	if out, _, err := d.run(t, true, "", "allow", "dismiss"); err != nil || !strings.Contains(out, "a person stopped it") {
-		t.Errorf("dismiss: %q %v", out, err)
+	if out, _, err := d.run(t, true, "", "allow", "list"); err != nil || !strings.Contains(out, "a person stopped it") {
+		t.Errorf("list after the stop: %q %v", out, err)
 	}
 }

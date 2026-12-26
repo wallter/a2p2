@@ -233,10 +233,10 @@ func TestTheLinkHearsWhenTheComputersThatMayAskChange(t *testing.T) {
 	want("stopped", 3)
 }
 
-func TestAGrantIsShownUntilItIsDismissedAndAgainWhenItEnds(t *testing.T) {
+func TestAGrantIsShownUntilItIsDismissedAndAgainWhenItEndsByItself(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
-	_, a, b, _ := sharing(t)
+	clock, a, b, _ := sharing(t)
 	shown := func() int {
 		t.Helper()
 		as, err := a.s.Alerts(ctx, 0)
@@ -245,7 +245,7 @@ func TestAGrantIsShownUntilItIsDismissedAndAgainWhenItEnds(t *testing.T) {
 		}
 		return len(slices.DeleteFunc(as, func(x Alert) bool { return !strings.HasPrefix(x.ID, GrantPrefix) }))
 	}
-	g := a.grant(b.id, 0, "see")
+	g := a.grant(b.id, time.Hour, "see")
 	if shown() != 1 {
 		t.Fatal("a new grant is no alert")
 	}
@@ -255,9 +255,14 @@ func TestAGrantIsShownUntilItIsDismissedAndAgainWhenItEnds(t *testing.T) {
 	if st, err := a.s.Status(ctx); err != nil || len(st.Grants) != 1 {
 		t.Fatalf("status leaves out an open grant: %+v %v", st.Grants, err)
 	}
+	*clock = clock.Add(2 * time.Hour)
+	if err := a.s.SettleGrants(ctx); err != nil || shown() != 1 {
+		t.Fatalf("the end of a grant is no alert: %v", err)
+	}
+	a.grant(b.id, time.Hour, "see")
 	a.stopAll()
 	if shown() != 1 {
-		t.Fatal("the end of a grant is no alert")
+		t.Fatal("what the person stopped is an alert")
 	}
 }
 

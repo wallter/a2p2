@@ -64,12 +64,11 @@ func TestDoctorPrintsFailedChecksLastAndNamesThem(t *testing.T) {
 	}
 }
 
-// allow dismiss without an id clears every notice, also those not shown.
-func TestAWaitingPermissionNamesTheOneNoticeThatItsCommandDismisses(t *testing.T) {
+func TestAWaitingPermissionNamesWhatReadsItAndWhatEndsIt(t *testing.T) {
 	t.Parallel()
 	a := localapi.Alert{Kind: node.AlertPermission, ID: "p_" + strings.Repeat("ab", 16), Text: "used"}
 	for _, full := range []bool{false, true} {
-		if got := alertCheck(a, "", full).Fix; !strings.HasSuffix(got, "a2p2 allow dismiss "+a.ID) {
+		if got := alertCheck(a, "", full).Fix; !strings.Contains(got, "a2p2 allow list") || !strings.HasSuffix(got, "a2p2 allow stop "+a.ID) {
 			t.Errorf("full %v: %q", full, got)
 		}
 	}

@@ -32,7 +32,7 @@ func (d *daemonForCLI) given(t *testing.T) (all, open int) {
 func TestAllowIsRefusedInAnAgentsShellAwayFromATerminalAndWithPerson(t *testing.T) {
 	d := newDaemonForCLI(t)
 	setup := []string{"setup", "--room", "team"}
-	for _, args := range [][]string{setup, {"stop"}, {"dismiss"}} {
+	for _, args := range [][]string{setup, {"stop"}} {
 		inShell(t, nil)
 		if _, _, err := d.run(t, false, "yes\n", "allow", args...); !errors.Is(err, errNoTerminal) {
 			t.Fatalf("%v away from a terminal: %v", args, err)
@@ -85,19 +85,8 @@ func TestAllowSetupShowsWhatItAllowsAndStopSaysWhatStays(t *testing.T) {
 	if _, open := d.given(t); open != 0 {
 		t.Fatal("still open after stop")
 	}
-	if out, _, err := d.run(t, false, "", "status"); err != nil || !strings.Contains(out, "ended") {
-		t.Fatalf("status: %q %v", out, err)
-	}
-	d.brokenOut = true
-	if _, _, err := d.run(t, true, "", "allow", "dismiss"); exitCode(err) != 1 {
-		t.Errorf("dismiss with failed output: %v", err)
-	}
-	d.brokenOut = false
-	if out, _, err := d.run(t, true, "", "allow", "dismiss"); err != nil || !strings.Contains(out, "a person stopped it") {
-		t.Fatalf("dismiss: %q %v", out, err)
-	}
-	if st, _ := d.s.Status(context.Background()); len(st.Allowances) != 0 {
-		t.Fatal("shown after it was dismissed")
+	if out, _, err := d.run(t, false, "", "status"); err != nil || strings.Contains(out, "permission") {
+		t.Fatalf("status shows what the person stopped: %q %v", out, err)
 	}
 	for _, args := range [][]string{{"setup"}, {"setup", "--room", "team", "--join"}, {"setup", "--join", "--machine", otherID},
 		{"setup", "--room", "team", "--from", otherID}, {"setup", "--room", "team", "--for", "soon"}, {"setup", "--room", "team", "--for", "99999999999999d"}, {"give"}} {
@@ -107,6 +96,63 @@ func TestAllowSetupShowsWhatItAllowsAndStopSaysWhatStays(t *testing.T) {
 	}
 	if _, shown, err := d.run(t, true, "yes\n", "allow", "setup", "--join"); err == nil || !strings.Contains(shown, st.Node) {
 		t.Fatalf("a join without --from: %q %v", shown, err)
+	}
+}
+
+func TestReadingTheListOfPermissionsMarksThemReadOnlyForAPerson(t *testing.T) {
+	inShell(t, nil)
+	d := newDaemonForCLI(t)
+	ctx := t.Context()
+	if _, _, err := d.run(t, true, "yes\n", "allow", "setup", "--room", "team"); err != nil {
+		t.Fatal(err)
+	}
+	news := func() int {
+		t.Helper()
+		as, err := d.s.Alerts(ctx, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return len(as)
+	}
+	list := func(terminal bool) error {
+		_, _, err := d.run(t, terminal, "", "allow", "list")
+		return err
+	}
+	if err := list(false); err != nil || news() != 1 {
+		t.Fatalf("a script read it: %v, %d alerts", err, news())
+	}
+	d.brokenOut = true
+	if err := list(true); exitCode(err) != 1 || news() != 1 {
+		t.Fatalf("a list that was not printed: %v, %d alerts", err, news())
+	}
+	d.brokenOut = false
+	if err := list(true); err != nil || news() != 0 {
+		t.Fatalf("the person read it: %v, %d alerts", err, news())
+	}
+}
+
+func TestStoppingAPermissionThatEndedMarksItRead(t *testing.T) {
+	inShell(t, nil)
+	d := newDaemonForCLI(t)
+	if _, _, err := d.run(t, true, "yes\n", "allow", "setup", "--room", "team"); err != nil {
+		t.Fatal(err)
+	}
+	st, err := d.s.Status(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := st.Allowances[0].ID
+	if _, err := d.st.SettleAllowances(t.Context(), time.Now, func(store.Allowance, time.Time) string { return store.EndedTime }); err != nil {
+		t.Fatal(err)
+	}
+	if out, _, err := d.run(t, true, "", "allow", "stop", id); err != nil || !strings.Contains(out, store.EndedTime) {
+		t.Fatalf("stop: %q %v", out, err)
+	}
+	if as, err := d.s.Alerts(t.Context(), 0); err != nil || len(as) != 0 {
+		t.Fatalf("alerts: %+v %v", as, err)
+	}
+	if _, _, err := d.run(t, true, "", "allow", "stop", id); err == nil || !strings.Contains(err.Error(), "a2p2 allow list") {
+		t.Fatalf("a second stop: %v", err)
 	}
 }
 

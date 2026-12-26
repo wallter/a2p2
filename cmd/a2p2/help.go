@@ -79,7 +79,7 @@ var commandGroups = []struct {
 		{"net", "a2p2 net on [ADDR] | on --outbound-only", "on listens (0.0.0.0:7423 without ADDR) and connects out; --outbound-only connects out and listens on nothing; off keeps this machine to itself.\n  on and off are decided at a terminal; net check needs none."},
 		{"net off", "a2p2 net off", "Keep this machine to itself: it connects to nobody and listens on nothing. Decided at a terminal."},
 		{"net check", "a2p2 net check [HOST:PORT | --invite [TOKEN]]", "Can this machine reach its members, can they reach it, and what to do."},
-		{"allow", "a2p2 allow setup --room ROOM [--machine ID]...\na2p2 allow setup --join --from ID\na2p2 allow list | stop [ID] | dismiss [ID]",
+		{"allow", "a2p2 allow setup --room ROOM [--machine ID]...\na2p2 allow setup --join --from ID\na2p2 allow list | stop [ID]",
 			"Let agents on this computer connect two computers while you are away (1 hour;\n" +
 				"  over that, at most 7 days, needs each computer's full id). At a terminal only, but for list."},
 		{"allow remote", "a2p2 allow remote [--computer ID] [--may see,write,approve] [--for TIME]",

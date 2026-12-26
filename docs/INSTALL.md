@@ -255,7 +255,7 @@ here changes that: see [Hub deployment](#hub-deployment).
 
 When you are back, `a2p2 status` or the page shows what happened: which
 computer was let in, the port opened, and what was refused.
-`a2p2 allow dismiss` marks it as read. `a2p2 allow stop` ends a permission
+`a2p2 allow list` marks it as read. `a2p2 allow stop` ends a permission
 early; `a2p2 net off` and `a2p2 room remove` undo what was set up. Without
 `--for` a permission lasts an hour, and only then may you leave out
 `--machine`; anyone who gets the invite could then use it. What this means
