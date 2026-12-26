@@ -237,3 +237,39 @@ func TestExpiredSendRequestsDoNotConsumePendingCap(t *testing.T) {
 		t.Fatalf("pending requests after expiry + new send: %+v %v", qs, err)
 	}
 }
+
+func TestAnApprovalAfterTheRequestExpiredPublishesNothing(t *testing.T) {
+	t.Parallel()
+	ns := filesNet(t, "a", "b")
+	a, b := ns[0], ns[1]
+	room := fileRoom(t, a, b)
+	res, err := a.f.RequestSend(context.Background(), FileSend{Draft: Draft{Room: room, Agent: "alice", Text: "late"},
+		Files: []string{writeSource(t, "x.txt", "too late")}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	*a.clock = a.clock.Add(core.StagingLife + time.Minute)
+	c, err := a.f.ApproveSend(context.Background(), res.Request, res.Terms)
+	if err != nil || c.State == store.RequestApproved {
+		t.Fatalf("%+v %v", c, err)
+	}
+	if len(a.records(room)) != 0 {
+		t.Fatal("an expired request published a record")
+	}
+}
+
+func TestAStagedSendOverTheBudgetIsRefusedBeforeAByteIsCopied(t *testing.T) {
+	t.Parallel()
+	ns := filesNet(t, "a", "b")
+	a, b := ns[0], ns[1]
+	room := fileRoom(t, a, b)
+	a.st.SetFileBudgets(10, 0)
+	_, err := a.f.RequestSend(context.Background(), FileSend{Draft: Draft{Room: room, Agent: "alice", Text: "big"},
+		Files: []string{writeSource(t, "x.txt", "more than ten bytes")}})
+	var ue *UserError
+
+	if !errors.As(err, &ue) || ue.CodeOf() != ErrorInvalid ||
+		!strings.Contains(ue.Msg, "not enough space for files") || !strings.Contains(ue.Msg, "19 bytes") {
+		t.Fatalf("over the budget: %v", err)
+	}
+}

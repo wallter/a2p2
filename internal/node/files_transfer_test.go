@@ -174,3 +174,90 @@ func TestPullsAreAnsweredWhileFilesTransfer(t *testing.T) {
 		t.Fatal("a pull waited for a file transfer")
 	}
 }
+
+func TestAResponseInProgressStopsWhenItsTextExpiresByTheClock(t *testing.T) {
+	t.Parallel()
+	ns := filesNet(t, "a", "b")
+	a, b := ns[0], ns[1]
+	room := fileRoom(t, a, b)
+	msg, res := a.sendFiles(room, "alice", "x", writeSource(t, "x.txt", "a file that expires mid-way"))
+	b.pullAll(room, a)
+	fs, err := a.f.ServeGet(context.Background(), b.id, wire.FileGet{Room: room, Msg: msg, SHA384: res.Files[0].SHA384})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer fs.Body.Close()
+	if _, err := fs.Body.Read(make([]byte, 2)); err != nil {
+		t.Fatal(err)
+	}
+	*a.clock = a.clock.Add(store.Retention + time.Minute)
+	if _, err := io.ReadAll(fs.Body); !errors.Is(err, errRevoked) {
+		t.Fatalf("the response went on after its text expired: %v", err)
+	}
+}
+
+func TestAnUploadInProgressStopsWhenTheWantEnds(t *testing.T) {
+	t.Parallel()
+	ns := filesNet(t, "a", "b")
+	a, b := ns[0], ns[1]
+	a.net.noInbound[a.id] = true
+	room := fileRoom(t, a, b)
+	msg, _ := a.sendFiles(room, "alice", "x", writeSource(t, "x.txt", "upload me"))
+	a.pullAll(room, b)
+	b.tickFiles()
+	var w store.FileWant
+	_ = b.st.View(context.Background(), func(rd *store.Reader) (err error) {
+		ws, err := rd.FileWants(room)
+		if len(ws) == 1 {
+			w = ws[0]
+		}
+		return err
+	})
+	man := a.manifestBytes(room, msg)
+
+	body := &hookReader{data: man, before: func() { _ = b.st.DropWant(context.Background(), room, msg, w.SHA384) }}
+	if _, err := b.f.ServePut(context.Background(), a.id, wire.FilePut{Room: room, Msg: msg, SHA384: w.SHA384,
+		Length: int64(len(man)), Total: int64(len(man))}, body); err != wire.ErrNotHeldFile {
+		t.Fatalf("an upload whose want ended: %v", err)
+	}
+	if listHere(t, b, room, msg) {
+		t.Fatal("bytes nobody wants any more were stored")
+	}
+}
+
+type hookReader struct {
+	data   []byte
+	before func()
+}
+
+func (h *hookReader) Read(p []byte) (int, error) {
+	if h.before != nil {
+		h.before()
+		h.before = nil
+	}
+	if len(h.data) == 0 {
+		return 0, io.EOF
+	}
+	n := copy(p, h.data)
+	h.data = h.data[n:]
+	return n, nil
+}
+
+func TestFileTransfersShareOneCapAcrossBothDirections(t *testing.T) {
+	t.Parallel()
+	tr := newTransfers(core.FileTransfers)
+	for i := 0; i < core.FileTransfers; i++ {
+		dir := dirIn
+		if i%2 == 0 {
+			dir = dirOut
+		}
+		if _, err := tr.take("p"+string(rune('a'+i)), dir); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, dir := range []string{dirIn, dirOut} {
+		if _, err := tr.take("pz", dir); !errors.Is(err, errAllBusy) {
+			t.Fatalf("a ninth transfer %s: %v", dir, err)
+		}
+	}
+}
