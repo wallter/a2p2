@@ -103,7 +103,7 @@ exit 0
 EOF
 chmod +x "$pre_repo/scripts/stub.sh" "$pre_repo/scripts/heavy.py" "$pre_repo/scripts/prerelease.sh"
 cat >> "$pre_repo/Makefile" <<'EOF'
-public-check check lint vuln check-linux model chaos build browser-test compat offline-test:
+public-check check lint vuln check-linux model model-race chaos build browser-test compat offline-test:
 	@scripts/stub.sh
 	@echo "$@ range=$(RANGE) patterns=$$A2P2_REQUIRE_PRIVATE_PATTERNS"
 fuzz-%:
@@ -130,7 +130,7 @@ rc=$?
 # tag, and runs the steps check leaves out.
 grep -q '^public-check range=release patterns=1$' "$pre_repo/.prerelease/public-check.log" ||
   bad "prerelease public-check: $(cat "$pre_repo/.prerelease/public-check.log")"
-for step in compat offline-test; do
+for step in compat offline-test model-race; do
   [ -f "$pre_repo/.prerelease/$step.log" ] || bad "prerelease does not run $step"
 done
 

@@ -15,7 +15,7 @@
 # The variables of an agent session and of the person's a2p2 are unset first
 # (cleanenv.sh), so the tests give the same answer for everybody.
 #
-# Environment: SKIP (go test -skip; none), GO (go), PKGS (./...), RACE (1; 0 leaves the race detector out).
+# Environment: RUN and SKIP (go test -run and -skip; none), GO (go), PKGS (./...), RACE (1; 0 leaves the race detector out).
 set -euo pipefail
 cd "$(dirname "$0")/.."
 . scripts/cleanenv.sh
@@ -24,6 +24,7 @@ PKGS=${PKGS:-./...}
 TIMEOUT=30m
 
 args=(-count=1 -timeout "$TIMEOUT")
+[ -z "${RUN:-}" ] || args+=(-run "$RUN")
 [ -z "${SKIP:-}" ] || args+=(-skip "$SKIP")
 if [ "${RACE:-1}" != 0 ]; then
   args=(

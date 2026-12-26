@@ -168,7 +168,12 @@ check-linux:      ## go vet and the race tests on Linux in a container (needs Do
 model:            ## the delivery-model tests at full bounds, without the race detector (under a minute alone)
 	A2P2_MODEL_FULL=$(FULL) $(GO) test -count=1 -timeout 30m -run '$(MODEL_TESTS)' ./internal/node
 
-# check, lint, vuln, check-linux, model, compat, offline-test, fuzz, browser-test and chaos at the same time, each to its
+# prerelease runs this, since check leaves the race detector out of them.
+.PHONY: model-race
+model-race:       ## the delivery-model tests at small bounds with the race detector
+	GO=$(GO) RACE=1 PKGS=./internal/node RUN='$(MODEL_TESTS)' scripts/gotest.sh
+
+# check, lint, vuln, check-linux, model, model-race, compat, offline-test, fuzz, browser-test and chaos at the same time, each to its
 # own log in .prerelease/; on a pass on a clean tree it writes
 # .prerelease/stamp, which make tag requires (scripts/prerelease.sh).
 prerelease:       ## the local gate before a tag, steps at the same time; writes the stamp make tag needs

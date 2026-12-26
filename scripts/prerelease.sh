@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # The local gate before a tag (make prerelease; docs/RELEASING.md): check,
-# lint, vuln, check-linux, model, compat (scripts/compat.sh), offline-test,
+# lint, vuln, check-linux, model, model-race, compat (scripts/compat.sh), offline-test,
 # fuzz (8 s a target, four at once), the page in Chrome and two chaos runs
 # (mesh and hub) at the same time, each to its own
 # log in .prerelease/. When every step passed and the tree was clean
@@ -54,6 +54,7 @@ scripts/gate.sh -l "$dir" \
   vuln/300="$MAKE --no-print-directory vuln" \
   ${check_linux[@]+"${check_linux[@]}"} \
   model/600="$MAKE --no-print-directory model" \
+  model-race/900="$MAKE --no-print-directory model-race" \
   compat/900="$MAKE --no-print-directory compat" \
   offline-test/300="$MAKE --no-print-directory offline-test" \
   browser/300="$MAKE --no-print-directory browser-test BIN=$dir/a2p2" \
