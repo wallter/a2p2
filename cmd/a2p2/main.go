@@ -248,7 +248,7 @@ func run(ctx context.Context, name string, args []string) (err error) {
 		return allowCmd(c, args)
 	case "remote":
 		return remoteCmd(c, args)
-	case "status", "peers":
+	case "status":
 		return statusCmd(c, args)
 	case "sessions":
 		return sessionsCmd(c, args)

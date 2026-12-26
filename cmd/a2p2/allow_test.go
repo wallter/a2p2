@@ -88,14 +88,14 @@ func TestAllowSetupShowsWhatItAllowsAndStopSaysWhatStays(t *testing.T) {
 	if out, _, err := d.run(t, false, "", "status"); err != nil || strings.Contains(out, "permission") {
 		t.Fatalf("status shows what the person stopped: %q %v", out, err)
 	}
-	for _, args := range [][]string{{"setup"}, {"setup", "--room", "team", "--join"}, {"setup", "--join", "--machine", otherID},
-		{"setup", "--room", "team", "--from", otherID}, {"setup", "--room", "team", "--for", "soon"}, {"setup", "--room", "team", "--for", "99999999999999d"}, {"give"}} {
+	for _, args := range [][]string{{"setup"}, {"setup", "--room", "team", "--join"}, {"setup", "--join", "--machine", otherID, "--machine", otherID}, {"setup", "--join", "--count", "2"},
+		{"setup", "--room", "team", "--from", otherID}, {"stop", "a", "b"}, {"list", "a"}, {"setup", "--room", "team", "--for", "soon"}, {"setup", "--room", "team", "--for", "99999999999999d"}, {"give"}} {
 		if _, _, err := d.run(t, true, "yes\n", "allow", args...); !errors.Is(err, errUsage) {
 			t.Errorf("a2p2 allow %v: %v", args, err)
 		}
 	}
 	if _, shown, err := d.run(t, true, "yes\n", "allow", "setup", "--join"); err == nil || !strings.Contains(shown, st.Node) {
-		t.Fatalf("a join without --from: %q %v", shown, err)
+		t.Fatalf("a join without --machine: %q %v", shown, err)
 	}
 }
 
@@ -234,7 +234,7 @@ func TestAllowJoinTakesTheInviteFromStandardInputOnly(t *testing.T) {
 	d := newDaemonForCLISurface(t, nil, localapi.Info{Version: "t"}, func(r *node.Rooms, o *node.SurfaceOpts) {
 		o.Joiner = node.NewJoiner(r, nil, node.JoinerOpts{Name: "m"})
 	})
-	if _, _, err := d.run(t, true, "yes\n", "allow", "setup", "--join", "--from", otherID); err != nil {
+	if _, _, err := d.run(t, true, "yes\n", "allow", "setup", "--join", "--machine", otherID); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := d.s.CreateRoom(context.Background(), "x"); err != nil {

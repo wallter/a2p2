@@ -87,6 +87,26 @@ func permute(fs *flag.FlagSet, args []string) []string {
 	return args
 }
 
+// verbOf takes the first word off the arguments of a command that has parts, such
+// as a2p2 allow stop. It is empty if a flag comes first.
+func verbOf(args []string) (verb string, rest []string) {
+	if len(args) == 0 || strings.HasPrefix(args[0], "-") {
+		return "", args
+	}
+	return args[0], args[1:]
+}
+
+// parseWords parses the flags of a command that takes at most so many words.
+func (c *cmd) parseWords(args []string, most int) error {
+	if err := c.fs.Parse(permute(c.fs, args)); err != nil {
+		return errUsage
+	}
+	if c.fs.NArg() > most {
+		return misused(c.helpName(), "a2p2 %s does not take %q", c.helpName(), c.fs.Arg(most))
+	}
+	return nil
+}
+
 // reorder is permute, with isText for a command whose last arguments are a
 // text: it says of an argument that is no flag of the command whether it is
 // part of the text. One that is not is returned as unknown.

@@ -31,9 +31,9 @@ func (c *Computers) refused(k Known, q Request, r Reply, err error) *Refused {
 	case err != nil:
 		state = StateUnreachable
 	case r.Code == CodeNotAllowed && op.Needs == Write:
-		return &Refused{CodeNotAllowed, k.Shown() + " does not let this computer write. Allow it there, at a terminal: a2p2 allow remote --computer " + c.self}
+		return &Refused{CodeNotAllowed, k.Shown() + " does not let this computer write. Allow it there, at a terminal: a2p2 allow remote --machine " + c.self}
 	case r.Code == CodeNotAllowed && op.Needs == Approve:
-		return &Refused{CodeNotAllowed, k.Shown() + " does not let this computer answer permission prompts. Allow it there, at a terminal: a2p2 allow remote --may see,write,approve --computer " + c.self}
+		return &Refused{CodeNotAllowed, k.Shown() + " does not let this computer answer permission prompts. Allow it there, at a terminal: a2p2 allow remote --may see,write,approve --machine " + c.self}
 	case r.Code == CodeNotAllowed:
 		state = StateNotAllowed
 	default:
@@ -58,7 +58,7 @@ func (k Known) Shown() string {
 func (c *Computers) why(k Known, state string) string {
 	switch state {
 	case StateNotAllowed:
-		return k.Shown() + " does not allow this computer. If it is yours, allow it there, at a terminal: a2p2 allow remote --computer " + c.self
+		return k.Shown() + " does not allow this computer. If it is yours, allow it there, at a terminal: a2p2 allow remote --machine " + c.self
 	case StateTooOld:
 		return k.Shown() + " needs a2p2 " + since + " or newer for this: update a2p2 there"
 	case StateUnreachable:

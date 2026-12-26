@@ -4,14 +4,14 @@ A person can let another computer of theirs read this one's sessions and message
 write as them (D230). This section is about the rights. How a request arrives is not part
 of it: `internal/remote` knows neither HTTP nor TLS nor SQL.
 
-**A grant.** `a2p2 allow remote --computer ID` stores a row in `grants`: the computer's
+**A grant.** `a2p2 allow remote --machine ID` stores a row in `grants`: the computer's
 full id, what it may do, and the date it ends (90 days unless `--for` says otherwise, at
 most 365). `see` reads; `write` also writes; `approve` answers permission prompts
 ([13d](13d-permission-prompts.md)). Both include `see`, neither the other, and `approve` is given
 only by name, to a computer and not to a phone. Only a person at a terminal can give a grant, and the two
 computers must share a room at that moment. Sharing a room gives no right by itself. A phone
 gets the same kind of row, without a room ([13c](13c-remote-door.md)).
-Without `--computer` the command lists the computers that share a room, with their full ids, and
+Without `--machine` the command lists the computers that share a room, with their full ids, and
 the person types the number of one; a name alone never chooses, since a computer picks its own.
 
 **Every request is judged anew.** `remote.Serve` gets the id that the connection proved

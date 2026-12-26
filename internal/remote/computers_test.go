@@ -89,7 +89,7 @@ func TestTheOtherComputersAreAskedOnlyWhenSomebodyLooks(t *testing.T) {
 		if got := states(cs); got != "berta ready, dora not_reachable, cora too_old, anna not_allowed" {
 			t.Fatalf("second look: %s", got)
 		}
-		if w := cs[3].Why; !strings.Contains(w, "a2p2 allow remote --computer "+fullID("f")) {
+		if w := cs[3].Why; !strings.Contains(w, "a2p2 allow remote --machine "+fullID("f")) {
 			t.Errorf("not allowed: %s", w)
 		}
 		if w := cs[1].Why; !strings.Contains(w, "switched off") || !strings.Contains(w, "older than v0.23.0") {
@@ -213,7 +213,7 @@ func TestARefusedWriteIsNoSignThatReadingIsAllowed(t *testing.T) {
 			}
 			_, err := c.Ask(t.Context(), id, Request{Op: op, Key: "k"})
 			if err == nil || strings.Contains(err.Error(), "read") || !strings.HasPrefix(err.Error(), "anna does not let this computer ") ||
-				!strings.Contains(err.Error(), "a2p2 allow remote ") || !strings.HasSuffix(err.Error(), "--computer "+fullID("f")) {
+				!strings.Contains(err.Error(), "a2p2 allow remote ") || !strings.HasSuffix(err.Error(), "--machine "+fullID("f")) {
 				t.Errorf("%s: %v", op, err)
 			}
 			if k := c.computer(Known{ID: id}); k.State != before || k.May != nil {

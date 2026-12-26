@@ -355,12 +355,12 @@ default.
   comes on stdin only, an invite for an admin is refused, and so is an agent's
   shell (D236). An invite whose join is complete here exits 0.
 - `confirm <id>` also takes the first 8 or more characters of a request ID.
-- `whoami` is `status --agent` for the acting agent, and `peers` is `status`
-  (the names of the MCP tools).
+- `whoami` is `status --agent` for the acting agent. It registers the caller; `status
+  --agent` names another agent and starts no daemon.
 - `sessions` lists the agent sessions open on this computer, a line for each
   ([design](../design/06e-sessions.md)).
-- `allow remote [--computer ID] [--may see] [--for TIME]` lets another computer read here and,
-  without `--may see`, write as the person. Without `--computer` it lists the computers that
+- `allow remote [--machine ID] [--may see] [--for TIME]` lets another computer read here and,
+  without `--may see`, write as the person. Without `--machine` it lists the computers that
   share a room with this one, from `room/list` and `allow/list`, and the person types the number
   of one; with `--json`, or when there is none, it asks nothing and says what to run. Like the other `allow` commands that decide, it
   needs a terminal outside an agent's shell, and `--person` does not override that.
@@ -370,14 +370,19 @@ default.
   the door for a phone, `remote door` shows its state, and `allow device [--may see] [--for TIME]`
   lets in the device whose code is typed. All but the state need a terminal, as `allow remote`
   does ([design](../design/13c-remote-door.md)).
-- `remote` lists the computers that can be used from here. `remote sessions`, `remote mail`,
-  `remote history COMPUTER [TEXT]` (`--room`, `-n`, `--before`) and `remote send COMPUTER TEXT`
-  (`--to`, `--room`, `--reply-to`, `--key`) do there what the commands of the same names do
-  here, and `--json` prints that computer's result. They act as the person: refused in an
-  agent's shell or without a terminal unless `--person` ([design](../design/13b-remote-use.md)).
-- `remote prompts COMPUTER` shows the permission prompts of the sessions there, whole.
-  `remote answer COMPUTER ID` shows one again and asks: `yes` allows it once, `no` denies it, anything
-  else leaves it open. The computer is looked up once and named above the question. For both `--person` is not enough, and `answer` refuses `--json`
+- `remote` shows, for each computer that can be used from here, what waits there: permission
+  prompts, questions, sessions that wait, and how many messages for the person, with the
+  command to answer each; one line for a computer that does not answer. `--json` prints
+  `{"computers":[…]}`: the fields of `remote/list` and, for a ready one, `mail`, `prompts`,
+  `sessions` (those that wait), `no_prompts` (why the prompts are left out) and `failed`.
+  `remote sessions COMPUTER`, `remote history COMPUTER [TEXT]` (`--room`, `-n`, `--before`) and
+  `remote send COMPUTER TEXT` (`--to`, `--room`, `--reply-to`, `--client-ref`) do there what the
+  commands of the same names do here, and `--json` prints that computer's result. They act as
+  the person: refused in an agent's shell or without a terminal unless `--person`
+  ([design](../design/13b-remote-use.md)).
+- `remote answer COMPUTER ID` shows one permission prompt whole and asks: `yes` allows it once, `no` denies it, anything
+  else leaves it open. The computer is looked up once and named above the question. `--person` is not enough, neither
+  for `answer` nor to see prompts in `remote`, and `answer` refuses `--json`
   ([design](../design/13d-permission-prompts.md)).
 - `send` supports `--to A,B` (repeatable), `--reply-to`, `--replaces` and
   `--choice TEXT` (repeatable, at most 8: offered answers, as `choices`).

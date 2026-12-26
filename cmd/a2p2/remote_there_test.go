@@ -20,7 +20,7 @@ import (
 
 func TestRemoteActsAsThePersonAndForNoAgent(t *testing.T) {
 	d := newDaemonForCLI(t)
-	commands := [][]string{{}, {"sessions", "box"}, {"mail", "box"}, {"history", "box"}, {"send", "box", "hi"}}
+	commands := [][]string{{}, {"sessions", "box"}, {"history", "box"}, {"send", "box", "hi"}}
 	inShell(t, map[string]string{"CLAUDECODE": "1"})
 	for _, args := range commands {
 		if _, _, err := d.run(t, true, "", "remote", args...); err == nil || !strings.Contains(err.Error(), "belongs to an agent") {
@@ -49,11 +49,11 @@ func TestRemoteActsAsThePersonAndForNoAgent(t *testing.T) {
 	if _, _, err := d.run(t, false, "", "remote", "--person"); err != nil || unattended() != 1 {
 		t.Errorf("--person in a script: %v, counted %d", err, unattended())
 	}
-	if _, _, err := d.run(t, true, "", "remote", "mail", "nobody"); err == nil || !strings.Contains(err.Error(), "a2p2 remote lists them") {
+	if _, _, err := d.run(t, true, "", "remote", "history", "nobody"); err == nil || !strings.Contains(err.Error(), "a2p2 remote lists them") {
 		t.Errorf("an unknown computer: %v", err)
 	}
-	for _, args := range [][]string{{"sessions"}, {"send"}, {"confirm", "box"}, {"log", "box"}, {"mail", "box", "x"}, {"mail", "box", "--room", "r"},
-		{"history", "box", "--to", "bob"}, {"send", "box", "x", "--before", "1"}, {"--room", "r"}} {
+	for _, args := range [][]string{{"sessions"}, {"send"}, {"confirm", "box"}, {"log", "box"}, {"sessions", "box", "x"}, {"sessions", "box", "--room", "r"},
+		{"mail", "box"}, {"prompts", "box"}, {"history", "box", "--to", "bob"}, {"send", "box", "x", "--before", "1"}, {"--room", "r"}} {
 		if _, _, err := d.run(t, true, "", "remote", args...); !errors.Is(err, errUsage) {
 			t.Errorf("%v: %v", args, err)
 		}
@@ -168,17 +168,23 @@ func TestTheTerminalUsesAnotherComputer(t *testing.T) {
 		}
 		return out
 	}
-	if out := there("mail", "Beta"); !strings.Contains(out, "Questions (1)") || !strings.Contains(out, "which one?") {
-		t.Errorf("mail:\n%s", out)
+	out := there()
+	_, answer, ok := strings.Cut(out, "a2p2 remote send ")
+	if !ok || !strings.Contains(out, "which one?") || !strings.Contains(out, "choices: left | right") {
+		t.Fatalf("what waits:\n%s", out)
 	}
-	one := there("send", "beta", "--to", "bea", "--key", "k1", "the left one")
-	if two := there("send", "beta", "--to", "bea", "--key", "k1", "the left one"); one != two {
+	there(append([]string{"send"}, strings.Fields(strings.ReplaceAll(strings.SplitN(answer, "\n", 2)[0], "TEXT", "left"))...)...)
+	if out := there(); !strings.Contains(out, "Nothing waits for you there.") {
+		t.Errorf("after the answer:\n%s", out)
+	}
+	one := there("send", "beta", "--to", "bea", "--client-ref", "k1", "the left one")
+	if two := there("send", "beta", "--to", "bea", "--client-ref", "k1", "the left one"); one != two {
 		t.Errorf("sent twice: %q %q", one, two)
 	}
 	if out := there("history", "beta"); strings.Count(out, "the left one") != 1 || !strings.Contains(out, "which one?") {
 		t.Errorf("history:\n%s", out)
 	}
-	if out := there("history", "beta", "LEFT"); !strings.Contains(out, "the left one") || strings.Contains(out, "which") {
+	if out := there("history", "beta", "LEFT ONE"); !strings.Contains(out, "the left one") || strings.Contains(out, "which") {
 		t.Errorf("search:\n%s", out)
 	}
 	var res localapi.Entries
@@ -186,7 +192,7 @@ func TestTheTerminalUsesAnotherComputer(t *testing.T) {
 		t.Errorf("--json: %+v %v", res, err)
 	}
 	there("sessions", "beta")
-	if in := callOf[localapi.InboxResp](t, b, "inbox", localapi.InboxReq{Agent: bea}); len(in.Entries) != 1 || in.Entries[0].Text != "the left one" {
+	if in := callOf[localapi.InboxResp](t, b, "inbox", localapi.InboxReq{Agent: bea}); len(in.Entries) != 2 || in.Entries[0].Text != "left" || in.Entries[1].Text != "the left one" {
 		t.Errorf("the agent there has %+v", in.Entries)
 	}
 }

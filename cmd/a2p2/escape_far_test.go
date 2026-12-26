@@ -10,6 +10,7 @@ import (
 
 	"github.com/wallter/a2p2/internal/localapi"
 	"github.com/wallter/a2p2/internal/node"
+	"github.com/wallter/a2p2/internal/prompts"
 	"github.com/wallter/a2p2/internal/remote"
 )
 
@@ -28,6 +29,10 @@ func fill(v reflect.Value, on bool) {
 		v.SetBool(on)
 	case reflect.Int, reflect.Int64:
 		v.SetInt(1)
+	case reflect.Pointer:
+		if !v.IsNil() {
+			fill(v.Elem(), on)
+		}
 	case reflect.Slice:
 		if v.Len() == 0 {
 			v.Set(reflect.MakeSlice(v.Type(), 1, 1))
@@ -58,16 +63,18 @@ func TestNothingFromAnotherComputerReachesTheTerminalUnescaped(t *testing.T) {
 		prints := map[string]func(io.Writer){
 			"sessions": func(w io.Writer) { printSessions(w, filled(node.LiveSessions{}, on), time.Now()) },
 			"the list": func(w io.Writer) {
-				var cs []localapi.Computer
+				var cs []waitsThere
 				for _, state := range []string{"", remote.StateReady, remote.StateUnreachable} {
-					cs = append(cs, localapi.Computer{ID: strings.Repeat("ab", 32), Why: "off", State: state}) // these two are the daemon's
+					o := waitsThere{NoPrompts: "off", Mail: &localapi.RemoteMail{Questions: entries}, Prompts: &localapi.PromptsResp{Prompts: make([]prompts.Card, 2)}, Sessions: make([]node.LiveSession, 1)}
+					o.Computer = localapi.Computer{ID: strings.Repeat("ab", 32), Why: "off", State: state} // these two are the daemon's
+					o.Prompts.Prompts[0].ID = strings.Repeat("G", 26)
+					cs = append(cs, o)
 				}
-				printComputers(w, filled(cs, on))
+				printOverview(w, filled(cs, on))
 			},
 			"the log": func(w io.Writer) {
 				printRemoteLog(w, filled(localapi.RemoteLogResp{Lines: []localapi.RemoteLogLine{{Computer: "beta", About: "bea"}}}, on))
 			},
-			"mail":     func(w io.Writer) { printMail(w, filled(localapi.RemoteMail{Questions: entries}, on)) },
 			"history":  func(w io.Writer) { printFar(w, filled(localapi.Entries{Entries: entries}, on), true) },
 			"a send":   func(w io.Writer) { printSent(w, w, filled(localapi.SendResp{}, on)) },
 			"raw JSON": func(w io.Writer) { _ = writeRaw(w, []byte(`{"a":"`+"\u009b2J\x7f"+`"}`)) },
