@@ -124,3 +124,13 @@ func (s *Store) RoomMembers(ctx context.Context, room string) (out []RoomMember,
 	})
 	return out, err
 }
+
+func (s *Store) RoomGen(ctx context.Context, room string) (gen int64, held bool, err error) {
+	var leftAt int64
+	var create string
+	err = s.db.QueryRowContext(ctx, `SELECT gen, left_at, create_id FROM rooms WHERE id = ?`, room).Scan(&gen, &leftAt, &create)
+	if errors.Is(err, sql.ErrNoRows) {
+		return 0, false, nil
+	}
+	return gen, err == nil && leftAt == 0 && create != "", err
+}

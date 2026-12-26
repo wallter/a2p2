@@ -1,3 +1,6 @@
+// Whether other computers can connect to this one. Whether this one can reach
+// them is netcheck.go.
+
 package node
 
 import (

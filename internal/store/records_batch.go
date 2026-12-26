@@ -1,3 +1,5 @@
+// Reading state asked for many messages or many agents in one query.
+
 package store
 
 import "strings"

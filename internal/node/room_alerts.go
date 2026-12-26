@@ -1,3 +1,6 @@
+// The alerts that come from the rooms, such as requests, forks and missing text.
+// The full list of alerts is made in surface_alerts.go.
+
 package node
 
 import (

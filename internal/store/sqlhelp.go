@@ -52,3 +52,16 @@ func queryStrings(q sqlQuerier, query string, args ...any) ([]string, error) {
 		return s, err
 	}, args...)
 }
+
+type queryRower interface {
+	QueryRow(string, ...any) *sql.Row
+}
+
+type dbCtx struct {
+	ctx context.Context
+	db  *sql.DB
+}
+
+func (d dbCtx) QueryRow(q string, args ...any) *sql.Row {
+	return d.db.QueryRowContext(d.ctx, q, args...)
+}

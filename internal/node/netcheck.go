@@ -1,3 +1,6 @@
+// Whether this computer can reach each member of its rooms, at which address, and
+// if not, why.
+
 package node
 
 import (

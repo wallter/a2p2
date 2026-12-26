@@ -221,3 +221,10 @@ func (r *Rooms) ingestChecked(ctx context.Context, rl *roomLog, gen int64, entri
 		return out, nil
 	}
 }
+
+func refusalCodeOr(err error, def string) string {
+	if c := core.RefusalCode(err); c != "" {
+		return c
+	}
+	return def
+}

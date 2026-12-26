@@ -1,3 +1,6 @@
+// The file settings of a room, what each computer answered about a file, how much
+// is stored, and whether one more file fits.
+
 package store
 
 import (
