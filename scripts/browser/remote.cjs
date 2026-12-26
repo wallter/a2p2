@@ -36,7 +36,7 @@ module.exports = async function remote(s) {
     await choose();
     await list.getByText("Nothing waits for you.").waitFor();
     await list.getByText("Other computers (1)").click();
-    await list.getByText(/cannot be reached/).waitFor();
+    await list.getByText(/has not let this computer in/).waitFor();
     await fits(page, "the list without a permission");
     await shot(s, "41-other-computers");
 
@@ -137,7 +137,7 @@ module.exports = async function remote(s) {
     await fits(page, "after the end of the permission");
     await shot(s, "27-ended");
     await page.reload(); // nothing is filled yet: the whole sentence
-    await where.getByText(/cannot be reached|does not allow/).waitFor();
+    await where.getByText(/allowed this computer when it last answered/).waitFor();
     await reachable(where.getByRole("button", { name: "Back to this computer" }), "the way back");
     await fits(page, "a computer that cannot be opened");
     await shot(s, "28-empty");

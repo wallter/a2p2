@@ -62,7 +62,7 @@ module.exports = async function write(s, browser) {
   // A question arrives while something is being written.
   await ui.message.pressSequentially("Keep my draft");
   const question = host.send("reviewer", "--to", "human", "--choice", "Run tests", "What next?");
-  host.send("reviewer", "--to", "human", "And after that?");
+  host.send("reviewer", "--to", "human", "--choice", "Stop", "And after that?");
   await ui.updates.filter({ hasText: "(2)" }).waitFor();
   await focused(ui.message, "the message box when a question arrives");
   await ui.openUpdates();

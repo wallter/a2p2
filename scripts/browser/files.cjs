@@ -25,7 +25,7 @@ module.exports = async function files(s) {
 
   // Polling draws the panel again and leaves the focus where it is.
   await approve.focus();
-  host.send("reviewer", "--to", "human", "Is it safe?");
+  host.send("reviewer", "--to", "human", "--choice", "Yes", "Is it safe?");
   await ui.panel.getByText("Is it safe?").waitFor();
   await focused(approve, "Approve after a poll");
   await page.keyboard.press("Enter");
