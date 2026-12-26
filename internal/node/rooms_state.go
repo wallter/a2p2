@@ -3,6 +3,7 @@ package node
 import (
 	"context"
 	"maps"
+	"runtime"
 	"slices"
 	"sort"
 
@@ -28,9 +29,18 @@ func (r *Rooms) load(ctx context.Context, lr store.LogRoom) (*roomLog, error) {
 		parsed[i] = e
 	}
 	keys := r.keysOf(nil, parsed...)
+	verified := make([]*core.VerifiedEntry, len(rows))
+	jobs := make([]func(), len(rows))
+	for i := range rows {
+		jobs[i] = func() { verified[i], _ = parsed[i].Verified(keys) }
+	}
+	n := runtime.GOMAXPROCS(0) - 1
+	if err := (&verifyHelpers{most: n, each: n}).run("", jobs, ctx.Err); err != nil {
+		return nil, err
+	}
 	for i, row := range rows {
-		v, err := parsed[i].Verified(keys)
-		if err != nil {
+		v := verified[i]
+		if v == nil {
 			return nil, faultf("stored entry %s does not verify", short(row.ID))
 		}
 		row.Header, row.Sig = nil, nil
