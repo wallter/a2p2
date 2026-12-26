@@ -151,6 +151,11 @@ hook gets (`session_id`, in Antigravity `conversationId`). `whoami` with a name,
 `a2p2 whoami --name NAME` in a shell, names a running session ([one session, one
 name](design/06a-inbox.md)).
 
+In Claude Code and Codex, a session that starts while another open session of the folder
+has the plain name gets its own, such as `claude-app-9ab3` ([how it is
+chosen](design/06a-inbox.md#a-further-session-of-a-folder)). `whoami` says it. In the
+other harnesses the sessions of a folder share one name.
+
 - A sub-agent shares its parent's session, and its MCP tools act as the parent. It
   should use the `a2p2` commands with `--as NAME` and never name the session.
 - A harness started in the shell of another one inherits both sets of variables. `a2p2`
@@ -237,6 +242,10 @@ model sees the sentence in a system reminder that says it is not the user's inpu
 
 ### Limits and facts
 
+- Hooks get `session_title` for a session with a custom title. By Claude Code's hook
+  reference (read 2026-12-24) `--name`, `/rename`, a hook's `sessionTitle` output and the
+  Agent SDK set it, and a generated title is not in it. a2p2 does not read it: the name
+  of a session is changed by `whoami` only.
 - `wait_seconds` goes up to 120: 2.1.339 finished a 125 s call (`MCP_TOOL_TIMEOUT`
   lowers it). The other harnesses keep 30.
 - With a low `MAX_MCP_OUTPUT_TOKENS` the model called `inbox` again while `more` was

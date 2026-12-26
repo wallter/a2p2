@@ -40,6 +40,16 @@ func (sh *shim) sessionOf(ctx context.Context) (at localapi.Session, shared bool
 
 func ownSession() string { return strings.ToLower(rand.Text()) }
 
+// instructions adds the name of a session that has not the one of its folder,
+// such as a further session open there.
+func (sh *shim) instructions() string {
+	name, _, _ := strings.Cut(sh.agentID(), "@")
+	if name == "" || sh.pinned || sh.session.ID == "" || name == node.LabelOf(sh.harness, "", sh.cwd) {
+		return Instructions
+	}
+	return Instructions + " Your name is " + name + "."
+}
+
 // agent is the ID the caller acts as. force registers it again.
 func (sh *shim) agent(ctx context.Context, force bool) (string, error) {
 	sh.mu.Lock()

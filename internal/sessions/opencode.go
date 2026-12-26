@@ -11,7 +11,6 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
-	"syscall"
 	"time"
 
 	"github.com/wallter/a2p2/internal/node"
@@ -74,14 +73,6 @@ func (o opencode) service() (*openCodeAPI, error) {
 		Transport:     &http.Transport{MaxIdleConns: 1, IdleConnTimeout: time.Second, ResponseHeaderTimeout: askFor},
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 	}}, nil
-}
-
-func running(pid int) bool {
-	if pid <= 0 {
-		return false
-	}
-	p, err := os.FindProcess(pid)
-	return err == nil && p.Signal(syscall.Signal(0)) == nil
 }
 
 func loopback(base string) bool {

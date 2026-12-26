@@ -24,19 +24,16 @@ func (sh *shim) start(ctx context.Context, ready localapi.BriefStatus, lead, ver
 	if ready.Local != "" && ready.Node != "" {
 		sh.local, sh.node = ready.Local, ready.Node
 	}
-	var s *mcp.Server
-	if lead == "" {
-		s = sh.server(version)
-	} else {
+	if lead != "" {
 		id, err := sh.leadID(ctx, lead)
 		if err != nil {
 			return nil, err
 		}
-		s = newWorkerServer(sh, id, version)
+		_, _ = sh.agent(ctx, false)
+		return newWorkerServer(sh, id, version), nil
 	}
-
-	_, _ = sh.agent(ctx, false)
-	return s, nil
+	_, _ = sh.agent(ctx, false) // before the server, whose text names the agent
+	return sh.server(version), nil
 }
 
 type shim struct {
@@ -124,7 +121,7 @@ func newShim(c *localapi.Client, harness, label, cwd string) *shim {
 
 func (sh *shim) server(version string) *mcp.Server {
 	sh.version = version
-	s := mcp.NewServer(&mcp.Implementation{Name: "a2p2", Version: version}, &mcp.ServerOptions{Instructions: Instructions})
+	s := mcp.NewServer(&mcp.Implementation{Name: "a2p2", Version: version}, &mcp.ServerOptions{Instructions: sh.instructions()})
 	add(s, "whoami", descWhoami, readOnly, sh.whoami)
 	add(s, "peers", descPeers, readOnly, sh.peers)
 	add(s, "send", descSend, destructive, sh.send)

@@ -73,11 +73,12 @@ type sessionMemory struct {
 	told   map[string]map[string]string // the unread mail a hook has said, by session
 	used   map[string]sessionUse        // by session
 	hinted map[string]bool              // sessions and labels for which Unnamed was said
+	naming sync.Mutex                   // one session at a time takes an automatic name
 }
 
 type sessionUse struct {
-	label string
-	at    time.Time
+	label     string
+	since, at time.Time // when it took the label, and its last call
 }
 
 func noteIn[V any](m *map[string]V, key string, v V) {
@@ -98,6 +99,14 @@ func (s *Surface) RegisterIn(ctx context.Context, r Registration) (out Registere
 		return out, err
 	}
 	if !explicit {
+		r.Label = at.Label
+	}
+	if r.Label == "" && at.ID != "" && r.Session.Shared {
+		s.sessions.naming.Lock() // until others can see which name this one has
+		defer s.sessions.naming.Unlock()
+		if at, err = s.ownName(ctx, r, at); err != nil {
+			return out, err
+		}
 		r.Label = at.Label
 	}
 	if r.Shell {
@@ -141,6 +150,9 @@ func (s *Surface) RegisterIn(ctx context.Context, r Registration) (out Registere
 	out.Named = names
 	if at.Label == "" { // Codex and agy do not tell a server at its start
 		at.Label = LabelOf(r.Harness, "", r.Cwd)
+		if r.Session.Shared && s.heldElsewhere(ctx, at.ID, at.Label) {
+			return out, nil // it never had that one
+		}
 	}
 	if at.Label != out.Label {
 		out.Before, out.BeforeUnread, err = s.leave(ctx, at)
@@ -185,6 +197,20 @@ func (s *Surface) SessionAgents(ctx context.Context, harness, label, cwd string,
 	}
 	if label != "" || at.Label == "" {
 		as, err = s.AgentsFor(ctx, harness, label, cwd, q.Shared)
+		if err == nil && label == "" && q.Shared && at.ID != "" && len(as) == 1 {
+			// Without a name yet, it may not take the mail of the folder's agent
+			// if that is another open session.
+			s.sessions.naming.Lock()
+			defer s.sessions.naming.Unlock()
+			if s.heldElsewhere(ctx, at.ID, as[0].Label) {
+				return nil, false, nil
+			}
+			// Count it for two that start together. Only the process tells a
+			// second session from the next ID of the same one.
+			if q.Process != "" {
+				s.sessions.use(SessionName{ID: at.ID, Label: as[0].Label}, s.m.now())
+			}
+		}
 		return as, false, err
 	}
 	a, found, err := s.m.st.AgentByID(ctx, s.agentID(at.Label, s.m.ID))
@@ -236,7 +262,12 @@ func (m *sessionMemory) use(at SessionName, now time.Time) {
 	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	noteIn(&m.used, at.ID, sessionUse{at.Label, now})
+	u := m.used[at.ID]
+	if u.label != at.Label {
+		u = sessionUse{label: at.Label, since: now}
+	}
+	u.at = now
+	noteIn(&m.used, at.ID, u)
 }
 
 // alsoUsed is a sentence if a session other than id went by the label lately.
