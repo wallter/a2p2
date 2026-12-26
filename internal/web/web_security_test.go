@@ -82,3 +82,16 @@ func TestEveryMutatingAPIRouteRejectsCrossOriginAndSetsHeaders(t *testing.T) {
 		})
 	}
 }
+
+func TestThePageAnswersAtAnyLoopbackAddressButNotAtANameOrAnOutsideAddress(t *testing.T) {
+	t.Parallel()
+	e := setup(t)
+	for host, want := range map[string]int{
+		"127.0.0.2:47410": 200, "127.1.2.3": 200, "[::1]:47410": 200, "localhost:47410": 200,
+		"evil.example": 403, "127.0.0.1.evil.example": 403, "192.168.1.5:47410": 403, "0.0.0.0:47410": 403,
+	} {
+		if c, b := e.do(t, "GET", "/api/state", nil, func(r *http.Request) { r.Host = host }); c != want {
+			t.Errorf("Host %q: %d, want %d: %s", host, c, want, b)
+		}
+	}
+}

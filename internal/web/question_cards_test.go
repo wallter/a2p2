@@ -1,23 +1,34 @@
 package web
 
 import (
-	"net/http"
 	"strings"
 	"testing"
 
 	"github.com/wallter/a2p2/internal/node"
 )
 
-func TestThePageAnswersAtAnyLoopbackAddressButNotAtANameOrAnOutsideAddress(t *testing.T) {
+func TestAnAnsweredRoomWideQuestionStaysGoneWhenEdited(t *testing.T) {
 	t.Parallel()
 	e := setup(t)
-	for host, want := range map[string]int{
-		"127.0.0.2:47410": 200, "127.1.2.3": 200, "[::1]:47410": 200, "localhost:47410": 200,
-		"evil.example": 403, "127.0.0.1.evil.example": 403, "192.168.1.5:47410": 403, "0.0.0.0:47410": 403,
-	} {
-		if c, b := e.do(t, "GET", "/api/state", nil, func(r *http.Request) { r.Host = host }); c != want {
-			t.Errorf("Host %q: %d, want %d: %s", host, c, want, b)
-		}
+	alice := e.agent(t, "alice")
+	q, err := e.s.Send(e.ctx, node.SendInput{Agent: alice, Text: "which one?", Choices: []string{"red", "blue"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	qs := e.questions(t)
+	if len(qs) != 1 || qs[0].ID != q.ID || len(qs[0].Choices) != 2 {
+		t.Fatalf("the question the page drew: %+v", qs)
+	}
+	drawn := qs[0]
+
+	if c, b := e.do(t, "POST", "/api/send", map[string]any{"text": "red", "reply_to": q.ID, "reply_version": drawn.Version}, nil); c != 200 {
+		t.Fatalf("reply: %d %s", c, b)
+	}
+	if _, err := e.s.Send(e.ctx, node.SendInput{Agent: alice, Replaces: q.ID, Text: "which one now?"}); err != nil {
+		t.Fatal(err)
+	}
+	if qs := e.questions(t); len(qs) != 0 {
+		t.Fatalf("the card is gone once answered: %+v", qs)
 	}
 }
 
