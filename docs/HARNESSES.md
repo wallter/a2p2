@@ -20,9 +20,9 @@ that a turn starts, not how a real model acts on it. All runs on Linux unless no
 
 | Harness | Version | Date | Model | Result (commit) |
 |---|---|---|---|---|
-| Claude Code | 2.1.358 | 2026-12-24 | sonnet | e2e 6 of 6; idle session answered new mail after 4 s (d00946e4) |
+| Claude Code | 2.1.358 | 2026-12-26 | sonnet | e2e 6 of 6; 18 sessions one after another kept one name, two at once got two (d0c9056f); idle session answered new mail after 4 s (d00946e4) |
 | Claude Code | 2.1.358 | 2026-12-24 | stand-in | wake hook and permission prompts only (4519415e, 3d888713) |
-| Codex CLI | 0.178.0 | 2026-12-15 | `gpt-6.2-sol` | e2e 6 of 6, resume included (cf992ff) |
+| Codex CLI | 0.178.0 | 2026-12-26 | the configured default | e2e 6 of 6, resume included (d0c9056f) |
 | Codex CLI | 0.179.0 | 2026-12-24 | stand-in | wake hook only (4519415e) |
 | Antigravity CLI | 1.5.31 | 2026-12-15 | `gemini-4-neon-low` | e2e 5 of 5; continued sessions untested (cf992ff) |
 | OpenCode | 2.5.1 | 2026-12-16 | `qwen4:35b-a3b` | e2e 7 of 7 (9719d12) |
