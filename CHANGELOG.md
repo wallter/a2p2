@@ -8,6 +8,16 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
 
 ## [Unreleased]
 
+## [0.25.1] - 2026-12-26
+
+**Use this in place of v0.25.0.** Everything under 0.25.0 below applies to an update from v0.24.0 or older.
+
+### Fixed
+
+- Claude Code and Codex: a session that began within 10 seconds of the end of another in the same folder got a name of
+  its own, such as `claude-shop-9ab3`, and missed the mail for `claude-shop`. Scripts that run `claude -p` or
+  `codex exec` again and again met this. A session whose process has ended no longer holds the name.
+
 ## [0.25.0] - 2026-12-26
 
 **v0.25.0: a2p2 tells the truth about its state, uses less, and is easier to work on.**
@@ -577,7 +587,8 @@ Also removed:
 
 0.19.0 and older are in [the changelog at v0.24.0](https://github.com/wallter/a2p2/blob/v0.24.0/CHANGELOG.md).
 
-[Unreleased]: https://github.com/wallter/a2p2/compare/v0.25.0...HEAD
+[Unreleased]: https://github.com/wallter/a2p2/compare/v0.25.1...HEAD
+[0.25.1]: https://github.com/wallter/a2p2/compare/v0.25.0...v0.25.1
 [0.25.0]: https://github.com/wallter/a2p2/compare/v0.24.0...v0.25.0
 [0.24.0]: https://github.com/wallter/a2p2/compare/v0.23.0...v0.24.0
 [0.23.0]: https://github.com/wallter/a2p2/compare/v0.22.0...v0.23.0

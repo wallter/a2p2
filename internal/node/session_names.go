@@ -15,6 +15,7 @@ import (
 const (
 	// justStarted is how long a session named lately counts as open also if the
 	// list does not have it: two may start together, and the list may be older.
+	// One whose process is gone does not: a script runs one after another.
 	justStarted = 10 * time.Second
 	askOpen     = 2 * time.Second // for the list; without it names are as before
 
@@ -81,7 +82,8 @@ func (s *Surface) heldElsewhere(ctx context.Context, id, label string) bool {
 	}
 	who := s.agentID(label, s.m.ID)
 	return slices.ContainsFunc(open.Sessions, func(l LiveSession) bool {
-		return l.Agent == who && l.Harness+":"+l.ID != id
+		other := l.Harness + ":" + l.ID
+		return l.Agent == who && other != id && !s.sessions.ended(other)
 	})
 }
 
@@ -97,12 +99,13 @@ func (m *sessionMemory) usedSince(id, label string, since time.Time) bool {
 
 // byOther does not count the own ID of an MCP server that learns no session.
 func (m *sessionMemory) byOther(id, label string, is func(sessionUse) bool) bool {
+	var others []string
 	m.mu.Lock()
-	defer m.mu.Unlock()
 	for other, u := range m.used {
 		if other != id && !strings.Contains(other, ":mcp-") && u.label == label && is(u) {
-			return true
+			others = append(others, other)
 		}
 	}
-	return false
+	m.mu.Unlock()
+	return slices.ContainsFunc(others, func(other string) bool { return !m.ended(other) })
 }

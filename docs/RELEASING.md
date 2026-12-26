@@ -117,8 +117,9 @@ publish that commit untested. Do not tag by hand.
 1. `main` is clean and pushed. Move the entries under `[Unreleased]` in
    CHANGELOG.md into a new `## [X.Y.Z] - YYYY-MM-DD` section, add the
    compare links at the bottom, commit and push.
-2. For a minor release, or when a harness changed: run the real-harness
-   checks by hand and record the versions in [HARNESSES.md](HARNESSES.md).
+2. For a minor release, or when a harness or the naming of sessions changed: run the real-harness
+   checks (`make e2e HARNESS=claude`) by hand on the commit to release, before the tag (v0.25.0 was
+   tagged first, and they found a fault), and record the versions in [HARNESSES.md](HARNESSES.md).
 3. `make prerelease` (4 minutes on the maintainer's Linux host for 0.24.0, as long
    as its slowest step, `make check`; on a host where `check-linux` runs, longer;
    see the release run in [TESTING](TESTING.md)). Fix what it finds and run it again; a release does not go out on a failure

@@ -125,7 +125,8 @@ or only session keeps the plain name, so its address, level and unread mail stay
 - "Open" is the list of [open sessions](06e-sessions.md), asked for at most 2 seconds.
   A session named in the last 10 seconds counts too, since two may start together and
   the list may be older. Without the list, a name that another session used in the last 10
-  seconds counts as held; else the plain name is taken.
+  seconds counts as held; else the plain name is taken. A session whose process has ended
+  is never open: a script that runs `claude -p` again and again has the plain name each time.
 - A hook of a session without a name says nothing and waits for nothing if the agent of
   the folder is that of another open session. A hook never names a session.
 - `whoami` shows the name, and the server's instructions give it where it is not the one

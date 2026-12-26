@@ -7,8 +7,8 @@ import (
 	"syscall"
 )
 
-// running reports whether the process is there.
-func running(pid int) bool {
+// Running reports whether the process is there.
+func Running(pid int) bool {
 	if pid <= 0 {
 		return false
 	}

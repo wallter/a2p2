@@ -123,6 +123,7 @@ func (r *run) serve(parent context.Context, ready func()) (again bool, err error
 	var board *prompts.Board
 	surf, err := node.OpenSurface(parent, m, rooms, node.SurfaceOpts{Name: r.cfg.Name, Joiner: joiner, Book: book,
 		Live:  sessions.New(parent, r.home, func() map[string]error { return board.Trouble() }).List,
+		Alive: sessions.Running,
 		Addrs: adv.addrsFn, Network: netw, NetworkFault: r.getFault, NotMember: x.NotMemberSince,
 		Probe: prober, Reach: reach, NotAdvertised: adv.notAdvertisedFn, AgentStatus: r.board, OnReached: sched.PeerReached,
 		OnGrants: func() {

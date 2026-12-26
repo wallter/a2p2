@@ -19,6 +19,7 @@ type folder struct {
 	mu      sync.Mutex
 	open    []string // session IDs
 	err     error
+	gone    map[int]bool // processes that ended
 }
 
 func newFolder(t *testing.T) *folder {
@@ -26,6 +27,7 @@ func newFolder(t *testing.T) *folder {
 	f.at = Session{ID: "claude:0b0c-1111", Process: "claude:100", Shared: true}
 	s := f.f.e.s
 	s.m.now = func() time.Time { return f.now }
+	s.sessions.alive = func(pid int) bool { return !f.gone[pid] }
 	s.live = func(context.Context) (LiveSessions, error) {
 		f.mu.Lock()
 		defer f.mu.Unlock()
@@ -113,6 +115,36 @@ func TestASessionAfterAClosedOneHasThePlainName(t *testing.T) {
 	f.now = f.now.Add(time.Second)
 	f.openNow(y)
 	wantLabel(t, y.server(), "claude-proj")
+}
+
+// A script that runs claude -p twice: the second begins when the first has ended.
+func TestASessionRightAfterOneThatEndedHasThePlainName(t *testing.T) {
+	t.Parallel()
+	for name, list := range map[string]error{"list that still has the first": nil, "no list": errors.New("no answer in time")} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			f := newFolder(t)
+			f.err = list
+			x, y := f.session, f.another("22aa-9ab3", "200")
+			f.openNow(x)
+			x.server()
+			f.gone = map[int]bool{100: true}
+			f.now = f.now.Add(time.Second)
+			wantLabel(t, y.server(), "claude-proj")
+		})
+	}
+	t.Run("codex", func(t *testing.T) { // its server is the process that is known
+		t.Parallel()
+		f := newFolder(t)
+		x, y, z := f.session, f.session, f.session
+		x.at = Session{ID: "codex:11", Server: 100, Shared: true}
+		y.at = Session{ID: "codex:22aa-9ab3", Server: 200, Shared: true}
+		z.at = Session{ID: "codex:33bb-77cd", Server: 300, Shared: true}
+		x.server()
+		f.gone = map[int]bool{100: true}
+		wantLabel(t, y.server(), "claude-proj")
+		wantLabel(t, z.server(), "claude-proj-77cd") // y is still there
+	})
 }
 
 func TestTwoSessionsThatStartTogetherGetTwoNames(t *testing.T) {

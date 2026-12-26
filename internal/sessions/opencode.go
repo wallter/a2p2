@@ -63,7 +63,7 @@ func (o opencode) service() (*openCodeAPI, error) {
 	if json.Unmarshal(b, &at) != nil {
 		return nil, errUnreadable
 	}
-	if !running(at.PID) {
+	if !Running(at.PID) {
 		return nil, errNotRunning
 	}
 	if !loopback(at.URL) {
@@ -95,7 +95,7 @@ var errMissing = errors.New("not there") // 404
 // do makes a request. The password goes to nothing but the service: not to what
 // took the port of one that died, and not to another computer.
 func (a *openCodeAPI) do(ctx context.Context, method, path string, body io.Reader) (*http.Response, error) {
-	if !running(a.pid) {
+	if !Running(a.pid) {
 		return nil, errNotRunning
 	}
 	r, err := http.NewRequestWithContext(ctx, method, a.base+path, body)

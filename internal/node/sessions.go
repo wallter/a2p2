@@ -5,6 +5,8 @@ package node
 
 import (
 	"context"
+	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -18,6 +20,9 @@ type Session struct {
 	// Process is the harness's process. It links the IDs that one session has
 	// after another.
 	Process string `json:"process,omitempty"`
+	// Server is the number of the harness's MCP server for the session, where
+	// Process is not known. It ends with the session.
+	Server int `json:"server,omitempty"`
 	// Shared: the harness's MCP server learns the ID too. So a session without a
 	// name here has none at all.
 	Shared bool `json:"shared,omitempty"`
@@ -73,6 +78,8 @@ type sessionMemory struct {
 	id     map[string]string            // the session of each process
 	told   map[string]map[string]string // the unread mail a hook has said, by session
 	used   map[string]sessionUse        // by session
+	pid    map[string]int               // of each session: its harness's process, or its MCP server's
+	alive  func(pid int) bool           // nil: not known
 	hinted map[string]bool              // sessions and labels for which Unnamed was said
 	naming sync.Mutex                   // one session at a time takes an automatic name
 }
@@ -233,6 +240,7 @@ func (s *Surface) SessionAgents(ctx context.Context, harness, label, cwd string,
 // process may have the number of one that is long gone.
 func (s *Surface) session(ctx context.Context, q Session, follow bool) (at SessionName, err error) {
 	id, before := s.sessions.current(q)
+	s.sessions.runsIn(id, q)
 	defer func() { s.sessions.use(at, s.m.now()) }()
 	at, err = s.nameOf(ctx, id)
 	if err != nil || !follow || at.Label != "" || before == "" || before == id {
@@ -272,6 +280,28 @@ func (m *sessionMemory) use(at SessionName, now time.Time) {
 	}
 	u.at = now
 	noteIn(&m.used, at.ID, u)
+}
+
+// runsIn notes the process that session id ends with.
+func (m *sessionMemory) runsIn(id string, q Session) {
+	pid := q.Server
+	if _, n, ok := strings.Cut(q.Process, ":"); ok {
+		pid, _ = strconv.Atoi(n)
+	}
+	if id == "" || pid <= 0 {
+		return
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	noteIn(&m.pid, id, pid)
+}
+
+// ended says that the process of the session is known and gone.
+func (m *sessionMemory) ended(id string) bool {
+	m.mu.Lock()
+	pid := m.pid[id]
+	m.mu.Unlock()
+	return pid > 0 && m.alive != nil && !m.alive(pid)
 }
 
 // alsoUsed is a sentence if a session other than id went by the label lately.

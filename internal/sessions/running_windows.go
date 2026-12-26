@@ -7,8 +7,8 @@ const (
 	stillActive  = 259    // the exit code of a process that has not ended
 )
 
-// running reports whether the process is there. Windows has no signal 0.
-func running(pid int) bool {
+// Running reports whether the process is there. Windows has no signal 0.
+func Running(pid int) bool {
 	if pid <= 0 {
 		return false
 	}

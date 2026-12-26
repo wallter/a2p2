@@ -60,6 +60,8 @@ type SurfaceOpts struct {
 	// Live asks the harnesses for their open sessions. Its answer is shared: do
 	// not change it.
 	Live func(context.Context) (LiveSessions, error)
+	// Alive says whether a process of this computer still runs.
+	Alive func(pid int) bool
 
 	// OnGrants hears that a computer or device got or lost its permission. It
 	// must not block.
@@ -113,7 +115,7 @@ func OpenSurface(ctx context.Context, m *Machine, r *Rooms, o SurfaceOpts) (*Sur
 	s := &Surface{m: m, opened: m.now(), r: r, j: o.Joiner, book: o.Book, name: o.Name, addrs: o.Addrs, local: localRoomID(m.ID),
 		net: o.Network, fault: o.NetworkFault, onNet: o.OnNetwork, onReached: o.OnReached, notMb: o.NotMember,
 		probe: o.Probe, reach: o.Reach, resolve: o.Resolve, notAdv: o.NotAdvertised,
-		board: o.AgentStatus, live: o.Live}
+		board: o.AgentStatus, live: o.Live, sessions: sessionMemory{alive: o.Alive}}
 	s.grants = grants.New(grants.Opts{Store: m.st, Self: m.ID, Now: m.now, Rand: m.rand, Shares: r.SharesRoom, NameOf: r.nameOf,
 		Rooms: s.roomLabels, Changed: o.OnGrants})
 	if s.board == nil {

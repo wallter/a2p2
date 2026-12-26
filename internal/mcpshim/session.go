@@ -8,6 +8,7 @@ import (
 	"crypto/rand"
 	"errors"
 	"fmt"
+	"os"
 	"strings"
 	"time"
 
@@ -33,7 +34,7 @@ func (sh *shim) sessionOf(ctx context.Context) (at localapi.Session, shared bool
 		return sh.session, true
 	}
 	if id, _ := ctx.Value(sessionKey{}).(string); id != "" && sh.harness == "codex" {
-		return localapi.Session{ID: "codex:" + id, Shared: true}, true
+		return localapi.Session{ID: "codex:" + id, Server: os.Getpid(), Shared: true}, true
 	}
 	return localapi.Session{ID: sh.harness + ":mcp-" + sh.own}, false
 }
