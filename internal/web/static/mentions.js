@@ -122,10 +122,9 @@ function loadWriters() {
   return writersRequest;
 }
 async function fetchWriters() {
-  const gen = S.gen, stop = new AbortController();
-  const timer = setTimeout(() => stop.abort(new Error("no answer")), 10000);
+  const gen = S.gen;
   try {
-    const list = await api("/api/writers?room=" + encodeURIComponent(S.room), undefined, undefined, stop.signal);
+    const list = await within(10000, null, (signal) => api("/api/writers?room=" + encodeURIComponent(S.room), undefined, undefined, signal));
     if (gen !== S.gen) return false;
     writers = list;
     writersLoaded = gen;
@@ -136,7 +135,6 @@ async function fetchWriters() {
     if (gen === S.gen) $("err").textContent = "Could not load recent writers. Showing known agents and visible authors.";
     return false;
   } finally {
-    clearTimeout(timer);
     if (gen === S.gen) writersRequest = null;
   }
 }

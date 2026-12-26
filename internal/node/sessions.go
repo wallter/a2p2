@@ -47,7 +47,8 @@ type Registered struct {
 	// Unnamed: the caller took a label of its own in a session that has only the
 	// automatic name. Said once for each label.
 	Unnamed bool `json:"unnamed,omitempty"`
-	// AlsoUsed says that another session went by the name lately.
+	// AlsoUsed says that another session went by the name lately, or for an
+	// automatic one that another open session has it, and what to do.
 	AlsoUsed string `json:"also_used,omitempty"`
 }
 
@@ -120,6 +121,9 @@ func (s *Surface) RegisterIn(ctx context.Context, r Registration) (out Registere
 	if own {
 		out.Unnamed = !at.Chosen && at.Label != out.Label && s.sessions.first(at.ID+" "+out.Label)
 		return out, nil
+	}
+	if !explicit && !at.Chosen && r.Session.Shared { // else the list may have this one by another ID
+		out.AlsoUsed = s.sharesName(ctx, at, r.Shell)
 	}
 	names := explicit && !IsPerson(out.Label)
 	if !names && (explicit || r.Shell) {

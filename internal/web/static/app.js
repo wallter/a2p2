@@ -103,7 +103,7 @@ async function refresh(force) {
     $("connection").hidden = true;
     $("machine-state").textContent = "Connected";
   } catch (e) {
-    if (farNow.trouble && !signedOut) { // the line at the top says it
+    if (farNow.trouble && !e.offline && !signedOut) { // the line at the top says it
       $("connection").hidden = true;
       $("machine-state").textContent = "Not connected";
       renderWhere();

@@ -13,6 +13,7 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/wallter/a2p2/internal/localapi"
 	"github.com/wallter/a2p2/internal/node"
+	"github.com/wallter/a2p2/internal/store"
 )
 
 // The SDK checks a call's arguments against the tool's schema before the
@@ -70,7 +71,12 @@ func argProblem(s argSchema, raw json.RawMessage) string {
 		p, known := s.Properties[k]
 		// The regular inbox, not a worker's: it alone has thread.
 		if _, regular := s.Properties["thread"]; !known && regular && movedFromInbox[k] != "" {
-			problems = append(problems, movedFromInbox[k])
+			problem := movedFromInbox[k]
+			var level string
+			if k == "level" && json.Unmarshal(args[k], &level) == nil && store.ValidLevel(level) {
+				problem = strings.Replace(problem, strconv.Quote(store.LevelAll), strconv.Quote(level), 1)
+			}
+			problems = append(problems, problem)
 			continue
 		}
 		switch {

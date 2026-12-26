@@ -22,9 +22,11 @@ async function ask(fresh) {
   clearTimeout(timer);
   let j;
   try {
-    const r = await fetch("/api/door", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ new: fresh }), signal: AbortSignal.timeout(15000) });
-    if (!r.ok) return say("The computer refused this. At the computer, a2p2 remote door says why.", true);
-    j = await r.json();
+    j = await within(15000, null, async (signal) => {
+      const r = await fetch("/api/door", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ new: fresh }), signal });
+      return r.ok ? r.json() : null;
+    });
+    if (!j) return say("The computer refused this. At the computer, a2p2 remote door says why.", true);
   } catch (e) {
     say("The computer does not answer. Trying again…");
     timer = setTimeout(() => ask(fresh), POLL);

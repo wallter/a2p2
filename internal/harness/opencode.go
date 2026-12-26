@@ -31,6 +31,8 @@ var opencodeAdapter = fileAdapter{
 	empty:  opencodeServers.empty,
 	same:   same,
 	find:   opencodeFind,
+	also:   opencodeFiles,
+	in:     opencodeServers.find,
 	plugin: []pluginFile{{"opencode/index.js", "plugins/a2p2/index.js"}, {"opencode/tui.js", "plugins/a2p2/tui.js"}},
 	notes:  []string{"tool approval: a2p2 approves none, but OpenCode's default agent runs every tool, a2p2's send included, without asking; its \"permission\" setting decides"},
 }
@@ -38,6 +40,12 @@ var opencodeAdapter = fileAdapter{
 func opencodeFile(o Options, file string) (string, error) {
 	dir, err := envOr(o, "XDG_CONFIG_HOME", ".config")
 	return filepath.Join(dir, "opencode", file), err
+}
+
+// opencodeFiles are the settings files OpenCode reads.
+func opencodeFiles(o Options) ([]string, error) {
+	main, err := opencodeFile(o, "opencode.json")
+	return []string{main, main + "c"}, err
 }
 
 // opencodeSettings is the file a2p2 edits: the one its record names, else the

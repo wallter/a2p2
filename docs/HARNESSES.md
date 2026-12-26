@@ -93,6 +93,7 @@ program is a file named `a2p2`. `a2p2 uninstall --all` does this for every harne
 - Settings of OpenCode and Pi with comments or trailing commas are edited in place. Where a
   comment would be lost, or the file is not a JSON object, a2p2 changes nothing, names the file
   and prints the entry to add by hand; run `a2p2 install NAME` again after that.
+- Uninstall takes the entry out of both files of OpenCode, and leaves one that does not run a2p2.
 - A plugin file that a2p2 did not write is never overwritten.
 - `install` first checks that it can write in the folders it changes, and changes nothing if not.
   If the harness's `mcp add` fails, the entry that was there is put back.

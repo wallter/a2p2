@@ -119,7 +119,9 @@ or only session keeps the plain name, so its address, level and unread mail stay
 
 - The MCP server, a shell command or a naming by hand can be the first to name it. It
   keeps the name when it resumes. A session that already has a name keeps it, also if
-  another open one has the same.
+  another open one has the same. Both are told so, with the command that gives a name of
+  their own: in `whoami` (`also_used`), in the instructions of a server that starts, and
+  once on stderr of a shell command.
 - "Open" is the list of [open sessions](06e-sessions.md), asked for at most 2 seconds.
   A session named in the last 10 seconds counts too, since two may start together and
   the list may be older. Without the list, only that is known: both take the plain name,

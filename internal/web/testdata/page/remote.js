@@ -6,7 +6,7 @@ module.exports = ({ ctx, document, $, inPage, stored, preferences, win }) => {
   async function run() {
     const assert = require("node:assert/strict");
     const id = "b".repeat(64), room = "r_1", asked = [];
-    let now = 1e12, fail = {}, may = ["see", "write"], changed = "1", prompts, versions, alerts;
+    let now = 1e12, fail = {}, here = null, may = ["see", "write"], changed = "1", prompts, versions, alerts;
     inPage("Date").now = () => now;
     inPage(`signedOut = ""`);
     const entry = (n, more = {}) => ({ key: "k" + n, id: String(n).repeat(64), version: "v" + n, kind: "message", room, from: "bob@bbbbbbbb", from_node: id,
@@ -25,7 +25,10 @@ module.exports = ({ ctx, document, $, inPage, stored, preferences, win }) => {
     };
     const keys = [];
     ctx.localApi = async (path, body) => {
-      if (path === "/api/state?check=1") return {};
+      if (path === "/api/state?check=1") {
+        if (here) throw here;
+        return {};
+      }
       const u = new URL(path, "http://page"), [, , , computer, op] = u.pathname.split("/");
       assert.equal(computer, id, path);
       asked.push(op);
@@ -119,6 +122,14 @@ module.exports = ({ ctx, document, $, inPage, stored, preferences, win }) => {
     assert.equal(send.disabled, true);
     now += 30000;
     assert.equal(await poll(), "");
+    assert.ok($("connection").hidden);
+    // A daemon that ended here is said, whatever is wrong with the other computer.
+    here = inPage("silent()");
+    assert.equal(await poll(), "");
+    assert.deepEqual([$("connection").hidden, $("connection").textContent], [false, "a2p2 is not answering. Retrying."]);
+    here = null;
+    assert.equal(await poll(), "");
+    assert.ok($("connection").hidden, "said although it answers again");
     fail = {};
     may = ["see"];
     $("where-retry").click();

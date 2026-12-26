@@ -127,14 +127,14 @@ is refused.
 
 **Size of the other views (D119, D186, D250).** `recent`, `skipped` and `thread` come in
 pages of 18,000 bytes, or the lower harness cap. A view never refuses for size: an entry
-too large for a page comes whole. One view stays unbounded, `thread` with `after` and
-without `before`, which reads all that follows.
+too large for a page comes whole.
 
 These views use `view_page`. A `note` explains how to read on. For history or skipped,
 set `before` to the first id. A thread read returns its first message and the newest
 replies that fit, says how many are left out in between, and gives the call that reads
 them: `inbox {"thread":ID,"after":FIRST,"before":OLDEST_NEWEST}`. Each such page ends
-with the next call until the middle is read, so every message comes once, in order. A
+with the next call until the middle is read, so every message comes once, in order.
+`thread` with `after` alone reads forward: to go on, set `after` to the last id. A
 view keeps at least one newest reply, over the page if need be. These views never return
 `more`. A thread view given to an agent marks a message read that an inbox page had cut,
 and nothing else. Peek takes up to ten lines in rounds, one per unread room in the order
@@ -263,7 +263,7 @@ An empty `peek` keeps `marked_seen: false`, the zero count and both empty arrays
 - `agent` is the current display ID. Registration keeps its original ID.
 - `before` says that the label the session had until this call stays, with how much
   unread mail. `also_used` says that another session went by the new name in the last 12
-  hours.
+  hours, or that another open session has the automatic name too, and what to do.
 - `listening: true` means an open inbox wait for this agent. It can have filters or be
   another session's. Without the flag nothing is certain either.
 - `listener` is one line on what listens now, or how the last listener ended. For a

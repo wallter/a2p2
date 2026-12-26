@@ -56,6 +56,18 @@ func (s *Surface) ownName(ctx context.Context, r Registration, at SessionName) (
 	return at, nil
 }
 
+// sharesName is a sentence if another open session has the automatic name of at
+// too: one that resumes keeps its name. A shell command hears it once, and the
+// list is not asked for it before another session was seen with the name.
+func (s *Surface) sharesName(ctx context.Context, at SessionName, shell bool) string {
+	if at.Label == "" || shell && s.sessions.alsoUsed(at.ID, at.Label, s.m.now()) == "" ||
+		!s.heldElsewhere(ctx, at.ID, at.Label) || shell && !s.sessions.first("shared "+at.ID+" "+at.Label) {
+		return ""
+	}
+	return "another open session has the name " + at.Label + " too, so you share one inbox and each takes the other's mail. " +
+		"Give this session a name of its own: a2p2 whoami --name NAME, or whoami {\"name\":\"NAME\"}"
+}
+
 // heldElsewhere reports whether another open session goes by the label.
 func (s *Surface) heldElsewhere(ctx context.Context, id, label string) bool {
 	if s.sessions.namedSince(id, label, s.m.now().Add(-justStarted)) {

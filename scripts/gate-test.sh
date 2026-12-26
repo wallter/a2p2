@@ -9,7 +9,7 @@ cd "$(dirname "$0")/.."
 tmp=$(mktemp -d "${TMPDIR:-/tmp}/a2p2gatetest.XXXXXX") || exit 2
 trap 'rm -rf "$tmp"' EXIT
 export TMPDIR="$tmp"  # a gate that is killed or fails here leaves its logs in our folder
-unset A2P2_GATE  # the gates below are the outermost one, as from a shell
+unset A2P2_GATE A2P2_REQUIRE_OFFLINE  # the gates below are the outermost one, as from a shell
 fail=0
 bad() { echo "gate-test: FAIL: $*"; fail=1; }
 
@@ -43,6 +43,14 @@ out=$(scripts/gate.sh a='true' b='exit 3' 2>&1); rc=$?
 [ "$rc" = 1 ] || bad "a failing step gave exit $rc"
 echo "$out" | grep -q '^FAIL  b .*(exit 3)' || bad "a failing step was not named: $out"
 echo "$out" | grep -q '^ok    a' || bad "a passing step was not ok: $out"
+
+# 3a. A step that is a gate passes its skips on, with their reasons.
+out=$(scripts/gate.sh a='true' in='scripts/gate.sh b="echo gate: skip: no node" c="echo gate: skip: no strace" d=true' 2>&1); rc=$?
+[ "$rc" = 0 ] || bad "a gate with skips in a step exited $rc"
+echo "$out" | grep -qE '^skip  in .*\(((b: no node|c: no strace)(; )?){2}\)$' || bad "the skips of an inner gate are not passed on: $out"
+echo "$out" | grep -q '^gate: 1 of 2 steps passed, 1 skipped (in)' || bad "the last line hides the skips of an inner gate: $out"
+out=$(scripts/gate.sh b='echo gate: skip: no node' 2>&1)
+echo "$out" | grep -q '^gate: skip:' && bad "the outermost gate prints a skip line for another: $out"
 
 # 3b. A gate that gets TERM leaves no process of a step, nor of a gate run as
 # a step of it, and removes its log folder.
@@ -97,15 +105,18 @@ check_run test '1 ./internal/web'
 pre_repo="$tmp/pre"
 mkdir -p "$pre_repo/scripts" || exit 2
 cp Makefile .gitignore "$pre_repo/" && cp scripts/cleanenv.sh scripts/gate.sh scripts/heavy.py scripts/prerelease.sh "$pre_repo/scripts/" || exit 2
+cp scripts/offline-test.sh "$pre_repo/scripts/" || exit 2
 cat > "$pre_repo/scripts/stub.sh" <<'EOF'
 #!/bin/sh
 exit 0
 EOF
 chmod +x "$pre_repo/scripts/stub.sh" "$pre_repo/scripts/heavy.py" "$pre_repo/scripts/prerelease.sh"
 cat >> "$pre_repo/Makefile" <<'EOF'
-public-check check lint vuln check-linux model model-race chaos build browser-test compat offline-test:
+public-check check lint vuln check-linux model model-race chaos build browser-test compat:
 	@scripts/stub.sh
 	@echo "$@ range=$(RANGE) patterns=$$A2P2_REQUIRE_PRIVATE_PATTERNS"
+offline-test:
+	@if [ -n "$(NO_STRACE)" ]; then PATH=$(NO_STRACE) scripts/offline-test.sh; else echo traced; fi
 fuzz-%:
 	@scripts/stub.sh
 EOF
@@ -159,6 +170,22 @@ linux_step Linux go1.2.3 "" host
 linux_step Linux go1.2.3 1 docker
 linux_step Linux go1.2.2 "" docker
 linux_step Darwin go1.2.3 "" docker
+
+# 5c. Without strace there is no stamp on Linux. Elsewhere the stamp says that
+# the network calls were not traced.
+mkdir "$tmp/bare" && ln -s "$(command -v sh)" "$(command -v dirname)" "$tmp/bare/" || exit 2
+offline_step() { # offline_step OS NO_STRACE
+  rm -rf "${pre_repo:?}/.prerelease"
+  PATH="$tmp/fake:$PATH" FAKE_OS="$1" FAKE_GO=go1.2.3 NO_STRACE="$2" HEAVY_LOCK= MAKEFLAGS= \
+    "${MAKE:-make}" -C "$pre_repo" prerelease 2>&1
+}
+offline_step Linux "" >/dev/null
+grep -q ' offline=traced ' "$pre_repo/.prerelease/stamp" || bad "a traced run: $(cat "$pre_repo/.prerelease/stamp")"
+out=$(offline_step Linux "$tmp/bare") && bad "prerelease passed on Linux without strace: $out"
+echo "$out" | grep -q 'strace is not on PATH and A2P2_REQUIRE_OFFLINE=1' || bad "it does not say what is missing: $out"
+[ ! -f "$pre_repo/.prerelease/stamp" ] || bad "a stamp on Linux without strace"
+offline_step Darwin "$tmp/bare" >/dev/null || bad "prerelease failed on macOS, which has no strace"
+grep -q ' offline=skipped ' "$pre_repo/.prerelease/stamp" || bad "the stamp hides the skip: $(cat "$pre_repo/.prerelease/stamp")"
 
 # 6. FA2: scripts/heavy.py serializes commands behind HEAVY_LOCK, preserves exit
 # status, allows nested calls, frees on kill -9, skips when empty or absent default,

@@ -156,17 +156,55 @@ func TestOmittedThreadMessagesCannotBeReportedUntilRead(t *testing.T) {
 	}
 }
 
-func TestAfterAloneStillReadsEverythingAfterIt(t *testing.T) {
+func TestAfterAloneReadsOnPageByPage(t *testing.T) {
 	t.Parallel()
 	c := startDaemon(t)
 	a := connect(t, c, "alice")
 	ids := longThread(t, c, 30, 1500, agentID(t, a))
-	var p page
-	if err := json.Unmarshal([]byte(ok(t, a, "inbox", map[string]any{"thread": ids[0], "after": ids[0]})), &p); err != nil {
-		t.Fatal(err)
+	var got []string
+	for after := ids[0]; after != ""; {
+		p, text := readPage(t, a, map[string]any{"thread": ids[0], "after": after})
+		if len(p.Messages) == 0 {
+			t.Fatalf("an empty page: %s", text)
+		}
+		got, after = append(got, pageIDs(p)...), ""
+		if p.Note != "" {
+			if p.Note != "For later messages set after to the last id." {
+				t.Fatalf("note %q", p.Note)
+			}
+			after = got[len(got)-1]
+			if r := refusal(t, a, "ack", map[string]any{"id": ids[len(got)+1]}); r.Code != node.ErrorNotShown {
+				t.Fatalf("a message of the next page: %+v", r)
+			}
+		}
 	}
-	if !slices.Equal(pageIDs(p), ids[1:]) || p.Note != "" {
-		t.Fatalf("after alone gave %d messages, note %q", len(p.Messages), p.Note)
+	if !slices.Equal(got, ids[1:]) {
+		t.Fatalf("got %d messages: %v", len(got), got)
+	}
+}
+
+func TestAMessageThatAnInboxPageCutIsReadOnceAPageAfterAnotherShowsIt(t *testing.T) {
+	t.Parallel()
+	c := startDaemon(t)
+	a := connect(t, c, "alice")
+	aid := agentID(t, a)
+	ids := longThread(t, c, 13, 2000, aid)
+	big := newWriter(t, c, "carol").send(localapi.SendReq{Text: strings.Repeat("\u200b", 5450), ReplyTo: ids[0], To: []string{aid}})
+	for range 5 {
+		if s := ok(t, a, "inbox", nil); strings.Contains(s, `"text_cut"`) {
+			break
+		}
+	}
+	if n := unread(t, a); n != 1 {
+		t.Fatalf("%d unread, want the cut one", n)
+	}
+	first, _ := readPage(t, a, map[string]any{"thread": ids[0], "after": ids[0]})
+	got := pageIDs(first)
+	if slices.Contains(got, big) || unread(t, a) != 1 {
+		t.Fatalf("the cut message is read before a page showed it: %v", got)
+	}
+	if s := ok(t, a, "inbox", map[string]any{"thread": ids[0], "after": ids[12]}); !strings.Contains(s, big) || unread(t, a) != 0 {
+		t.Fatalf("still unread after it was shown whole: %.200s", s)
 	}
 }
 

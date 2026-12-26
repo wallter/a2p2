@@ -17,6 +17,8 @@ type fileAdapter struct {
 	empty func(b []byte) bool
 	same  func(a, b []byte) bool
 	find  func(o Options) (found bool, command string, err error)
+	also  func(o Options) ([]string, error)                                 // every settings file the harness reads, if there are several
+	in    func(b []byte, o Options) (found bool, command string, err error) // find in the text of one of them
 	notes []string
 
 	plugin []pluginFile
@@ -158,7 +160,11 @@ func (a fileAdapter) uninstall(name string, o Options) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	var rep []string
+	rep, err := a.cleanOthers(path, o)
+	if err != nil {
+		return "", err
+	}
+	others := len(rep)
 	disk, onDisk := cur, existed
 	ours := existed
 	if existed && !recorded {
@@ -202,7 +208,7 @@ func (a fileAdapter) uninstall(name string, o Options) (string, error) {
 	if !existed && rec.Had {
 		rep = append(rep, path+" is gone, so the entry named a2p2 that install replaced was not put back; it was: "+rec.Prior)
 	}
-	if len(rep) == 0 && recorded {
+	if len(rep) == others && recorded {
 		rep = append(rep, "no MCP server found in "+path)
 	}
 	gone, err := a.removePlugin(rec, o)
@@ -210,7 +216,7 @@ func (a fileAdapter) uninstall(name string, o Options) (string, error) {
 		return "", err
 	}
 	rep = append(rep, gone...)
-	more, err := restoreRecorded(path, cur, disk, onDisk, ours && a.empty(cur), a.same, o.DryRun)
+	more, err := restoreRecorded(path, cur, disk, onDisk, ours && a.empty(cur), a.sameButOurs(rec, o), o.DryRun)
 	if err != nil {
 		return "", err
 	}

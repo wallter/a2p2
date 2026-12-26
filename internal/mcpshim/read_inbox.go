@@ -135,9 +135,6 @@ func (sh *shim) inbox(ctx context.Context, in inboxIn) (string, error) {
 		return sh.fetch(ctx, in.Room, in.Fetch, in.WaitSeconds)
 	case in.Peek:
 		return sh.peek(ctx, in.Room)
-	// after alone on a thread reads all that follows, as it always has.
-	case in.After != "" && in.Before == "":
-		return sh.view(ctx, in)
 	}
 	return sh.viewPage(ctx, in)
 }

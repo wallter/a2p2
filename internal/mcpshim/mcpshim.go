@@ -66,6 +66,7 @@ type shim struct {
 
 	mu     sync.Mutex
 	id, in string // the agent it acts as, and the session it registered that for
+	shares bool   // another open session has its automatic name, as the last registration said
 
 	said map[string]bool // notes of an empty inbox given already
 

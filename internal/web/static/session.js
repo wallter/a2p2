@@ -44,8 +44,6 @@ async function localApi(path, body, stillCurrent, signal, renewed) {
   if (signal?.aborted) throw signal.reason || new Error("aborted");
   if (stillCurrent && !stillCurrent()) return skipped;
   const opt = { headers: { Authorization: "Bearer " + token } };
-  const late = AbortSignal.timeout(waitFor(path));
-  opt.signal = signal ? AbortSignal.any([signal, late]) : late;
   if (body !== undefined) {
     opt.method = "POST";
     opt.headers["Content-Type"] = "application/json";
@@ -53,12 +51,14 @@ async function localApi(path, body, stillCurrent, signal, renewed) {
   }
   let known = false;
   try {
-    const r = await fetch(path, opt).catch((e) => { throw signal?.aborted ? e : silent(); });
-    let j = null;
-    try { j = await r.json(); } catch (e) {
-      if (signal?.aborted) throw e;
-      if (late.aborted) throw silent();
-    }
+    const [r, j] = await within(waitFor(path), signal, async (ends) => {
+      const r = await fetch(path, { ...opt, signal: ends }).catch((e) => { throw signal?.aborted ? e : silent(); });
+      return [r, await r.json().catch((e) => {
+        if (signal?.aborted) throw e;
+        if (ends.aborted) throw silent();
+        return null;
+      })];
+    });
     if (signal?.aborted) throw signal.reason || new Error("aborted");
     if (r.status === 401 && door && !renewed) {
       if (opt.headers.Authorization === "Bearer " + token) await (renewing ||= trade().finally(() => { renewing = null; }));
@@ -128,13 +128,16 @@ function showAuthFail(why) {
   if (door) location.replace("/"); // it shows the sign-in, or the page anew
 }
 
-const askSession = (body) => fetch("/api/session", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), signal: AbortSignal.timeout(CALL_WAIT) });
+const askSession = (body) => within(CALL_WAIT, null, async (signal) => {
+  const r = await fetch("/api/session", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), signal });
+  return [r, await r.json().catch(() => null)];
+});
 
 // A phone is often without a connection for a moment: only a plain no ends its session.
 async function doorSession() {
   for (;;) {
-    const r = await askSession({}).catch(() => null);
-    if (r && (r.ok || r.status === 401)) return r;
+    const [r, j] = await askSession({}).catch(() => []);
+    if (r && (r.ok || r.status === 401)) return [r, j];
     $("connection").textContent = "The computer does not answer. Trying again.";
     $("connection").hidden = false;
     await new Promise((done) => setTimeout(done, 2000));
@@ -142,9 +145,7 @@ async function doorSession() {
 }
 
 async function trade() {
-  const r = await (door ? doorSession() : askSession({ code }));
-  let j = null;
-  try { j = await r.json(); } catch (e) {  }
+  const [r, j] = await (door ? doorSession() : askSession({ code }));
   if (!r.ok || !j || !j.session) { token = ""; showAuthFail((j && j.error) || "This link did not work (" + r.status + ")."); return; }
   token = j.session; run = j.run || "";
   try { sessionStorage.setItem("a2p2.session", token); sessionStorage.setItem("a2p2.run", run); } catch (e) {  }
