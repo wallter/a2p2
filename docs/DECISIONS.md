@@ -114,10 +114,10 @@ new entries.
 | D98 | A person allows a setup in advance: two computers are connected with nobody present | 2026-12-12 | current | [here](#d98) |
 | D99 | One background command waits for hours, and its end wakes the agent | 2026-12-12 | partly superseded by D207 | [here](#d99) |
 | D100 | A service's daemon waits for one that runs already and takes over | 2026-12-12 | current | [here](#d100) |
-| D101 | Replies to the person are listed apart from what needs them | 2026-12-12 | current | [here](#d101) |
+| D101 | Replies to the person are listed apart from what needs them | 2026-12-12 | partly superseded by D243 | [here](#d101) |
 | D102 | Agents send files as they send messages; only a secret asks | 2026-12-12 | current | [here](#d102) |
 | D103 | Short invite codes removed | 2026-12-12 | current | [here](#d103) |
-| D104 | Invite and join ask for what they need; help starts short | 2026-12-12 | partly superseded by D218 | [here](#d104) |
+| D104 | Invite and join ask for what they need; help starts short | 2026-12-12 | partly superseded by D218 and D249 | [here](#d104) |
 | D105 | A worker's tool server: two tools, one lead | 2026-12-12 | current | [here](#d105) |
 | D106 | No support for older versions | 2026-12-12 | current | [here](#d106) |
 | D108 | A name without its machine reaches the one agent that has it | 2026-12-12 | current | [here](#d108) |
@@ -183,9 +183,9 @@ new entries.
 | D229 | `a2p2 sessions` lists the open agent sessions of this computer (command, call, package) | 2026-12-24 | current | [here](#d229) |
 | D230 | Another computer sees and writes here only under a grant (tables, commands, config key, operations) | 2026-12-24 | current | [here](#d230) |
 | D231 | Remote control has a path of its own, in both directions (`/p/v3/control`, link, limits) | 2026-12-24 | current | [here](#d231) |
-| D232 | Another computer is used through the daemon here, one page for one computer (`a2p2 remote`, `/api/remote`) | 2026-12-24 | current | [here](#d232) |
+| D232 | Another computer is used through the daemon here, one page for one computer (`a2p2 remote`, `/api/remote`) | 2026-12-24 | partly superseded by D244 | [here](#d232) |
 | D233 | A phone uses the page through a door of its own, as if from another computer (`a2p2 remote door`, `a2p2 allow device`) | 2026-12-24 | current | [here](#d233) |
-| D234 | A person answers permission prompts from the page or another computer (`approve`, hook, `remote prompts`, `remote answer`) | 2026-12-24 | current | [here](#d234) |
+| D234 | A person answers permission prompts from the page or another computer (`approve`, hook, `remote prompts`, `remote answer`) | 2026-12-24 | partly superseded by D244 | [here](#d234) |
 | D235 | Prompts of Codex and OpenCode through their own servers; allow only what is shown whole | 2026-12-24 | current | [here](#d235) |
 | D236 | A server joins by `a2p2 join --person`, not by an entry in `config.json` | 2026-12-24 | current | [here](#d236) |
 | D223 | `alerts` becomes part of `doctor`; `whoami` names unanswered messages (supersedes D218 in part) | 2026-12-24 | current | [here](#d223) |
@@ -203,7 +203,7 @@ new entries.
 | D211 | One send path; a reply goes to its author; the daemon says what the sender should know (supersedes D153, and D162 and D168 in part) | 2026-12-24 | current | [here](#d211) |
 | D210 | One number for the local API (supersedes D91, D134, D135, D163) | 2026-12-24 | current | [here](#d210) |
 | D209 | Schema 28 is the baseline, one level row per agent (supersedes D110, D167, D204) | 2026-12-24 | current | [here](#d209) |
-| D208 | One session of a harness has one name (supersedes D115 and D166 in part) | 2026-12-24 | current | [here](#d208) |
+| D208 | One session of a harness has one name (supersedes D115 and D166 in part) | 2026-12-24 | partly superseded by D246 | [here](#d208) |
 | D207 | A message is read when its text was given whole; `wait` prints mail, and the next `wait` marks it read (supersedes D76, D118, D133, D160, D189) | 2026-12-24 | current | [here](#d207) |
 | D206 | A name typed after @ on the page is addressed, or asked about | 2026-12-23 | current | [here](#d206) |
 | D205 | A watcher is not the agent (amends D77, D187) | 2026-12-23 | current | [here](#d205) |
@@ -248,6 +248,22 @@ new entries.
 | D162 | First-class `a2p2 reply` CLI verb and anonymous `history`/`search` reads | 2026-12-18 | partly superseded by D211 | [here](#d162) |
 | D161 | `a2p2 seen KEY@VERSION...` confirms what a peek showed | 2026-12-18 | current | [here](#d161) |
 | D160 | Wait that wakes once per burst, prints, and outlives a restart | 2026-12-18 | superseded by D207 | [here](#d160) |
+| D237 | Delete only by a clock that agrees with the time a2p2 ran (schema 31, table `clock`) | 2026-12-26 | current | [here](#d237) |
+| D238 | A fault of the disk is a state (error code `storage`, alert, status field) | 2026-12-26 | current | [here](#d238) |
+| D239 | After a clock that was ahead, write in a new stream | 2026-12-26 | current | [here](#d239) |
+| D240 | A member that joins again is not confirmed | 2026-12-26 | current | [here](#d240) |
+| D241 | Say what is known about an unreachable computer, not why | 2026-12-26 | current | [here](#d241) |
+| D242 | Waiting for an admin limit belongs to `join`; links open again sooner | 2026-12-26 | current | [here](#d242) |
+| D243 | An open question is a mark, not unread mail | 2026-12-26 | current | [here](#d243) |
+| D244 | `a2p2 remote` is the one look at other computers (`remote mail` and `remote prompts` removed) | 2026-12-26 | current | [here](#d244) |
+| D245 | What the person ended is no news (`allow dismiss` removed) | 2026-12-26 | current | [here](#d245) |
+| D246 | Each open session of a folder has its own name | 2026-12-26 | current | [here](#d246) |
+| D247 | A version for each room, counted in memory (`room_versions`) | 2026-12-26 | current | [here](#d247) |
+| D248 | The command line ends on a signal; `history` reads all rooms | 2026-12-26 | current | [here](#d248) |
+| D249 | `invite` and `room remove` ask where they were typed (`room/invite/state`) | 2026-12-26 | current | [here](#d249) |
+| D250 | MCP results and arguments carry only what an agent acts on | 2026-12-26 | current | [here](#d250) |
+| D251 | Uninstall needs no record; `uninstall --all` | 2026-12-26 | current | [here](#d251) |
+| D252 | Commented settings are edited in place | 2026-12-26 | current | [here](#d252) |
 
 ## Entries in full
 
@@ -4653,3 +4669,156 @@ always hold a dead secret, and the daemon would need its own retries and a place
 ran it. `allow setup --join --person`: two commands, and the admin's id for what the invite already names. Taking an admin's invite:
 nobody would have seen it.
 **Revisit if** servers must join where only a config file can be given, or invites live much longer.
+
+<a id="d237"></a>
+## D237. Delete only by a clock that agrees with the time a2p2 ran (2026-12-26)
+**What.** `Machine.SteadyTime` compares the clock with the running time, from a mark in the new table `clock` (schema step 31, one row
+about every 3 hours, signals nothing). After a jump of more than 24 hours ahead it goes on with the time that has passed for certain;
+after 24 hours of running time, counted over restarts, it takes the clock.
+**Why.** One wrong date deleted all text for good, and repair never asks for text that expired.
+**Rejected.** Asking the members' clocks (a machine alone has none, and a peer could delay a delete). Marking text for a later delete
+(every reader would need it).
+**Revisit if** a clock stays wrong for longer than a day in practice.
+
+<a id="d238"></a>
+## D238. A fault of the disk is a state (2026-12-26)
+**What.** `store.Fault` (full, read-only, I/O, damaged) is made where each transaction, view and file write ends. It stands until
+`Store.TryWrite` writes 1 MiB and a row, tried at most every 10 seconds. New error code `storage` (retryable, exit 1), alert `storage`,
+status field `storage`. While it stands no pull is tried and no failure is counted against a peer.
+**Why.** A full disk showed as `internal error`, and as a fault of the other computer.
+**Rejected.** Ending it at any commit (small ones still work on a full disk, so it would flicker); the code `unavailable` (waits take
+it for a daemon that is away and start it again).
+**Revisit if** a home on a network disk shows false faults.
+
+<a id="d239"></a>
+## D239. After a clock that was ahead, write in a new stream (2026-12-26)
+**What.** If the last record of the open stream is dated over 24 hours ahead of the own clock, the next write starts a new stream whose
+links leave out such records and what follows them. When their date has come, the next write starts a stream that links them. With 8
+heads all are linked. No wire change; the model has the same rule. Requests carry the HTTP header `Date` too, to tell a person which
+clocks differ; it decides nothing.
+**Why.** After the clock was set right, everything written later waited until the wrong date.
+**Rejected.** Receivers that take such records (order and expiry go by the date); writing the date of the last record instead of the clock's.
+**Revisit if** wire version 4 (a record could then carry its clock's doubt).
+
+<a id="d240"></a>
+## D240. A member that joins again is not confirmed (2026-12-26)
+**What.** An accept from a key that is a member already is answered signed at once, and the request is stored as approved, for the record.
+**Why.** Nothing changes that a person could decide, and the member could pull the same log; asking cost a walk to the other computer.
+It is safe: the invite holds the fingerprint of the admin's key, the joiner checks that key in the TLS handshake before it sends anything
+and records the addresses for that key alone, joining stays a person's act at a terminal, and a removed key takes the ordinary way.
+**Rejected.** Only the joiner's side (a member that left or is behind needs the log, so both ways would stay); a command that sets an
+address by hand (nothing proves whose it is).
+**Revisit if** invites ever carry something that a member gains.
+
+<a id="d241"></a>
+## D241. Say what is known about an unreachable computer, not why (2026-12-26)
+**What.** "Does not answer at ADDRESS since TIME" needs two failed dials of every address and no contact since. "No other computer has
+taken messages of this room since TIME" comes after 10 minutes without any contact about the room, never sooner after a start. Both are
+lines of status, doctor and send, not alerts of the page.
+**Why.** Sleeping, off and moved look the same from here, so the text asks and gives the repair for the one case that needs an act.
+**Rejected.** An alert kind (a laptop that sleeps every night is no event); telling a removed computer.
+**Revisit if** people miss the lines.
+
+<a id="d242"></a>
+## D242. Waiting belongs to the command (2026-12-26)
+**What.** An accept answered 429 or 503 returns `limited` with `retry_ms`; `a2p2 join` says so, waits and goes on, for at most half an hour.
+A lost link of Remote Control is opened again within 15 seconds in the first hour, then within a minute. A deadline counts as "too slow"
+only when an answer had begun.
+**Why.** The daemon had waited in silence. A call to a computer that dials out waits for its link. Go's dial timeout is the same error as a
+slow answer, so a computer that is off looked slow.
+**Rejected.** Retrying inside the daemon without a word.
+**Revisit if** the admin's limit changes.
+
+<a id="d243"></a>
+## D243. An open question is a mark, not unread mail (2026-12-26)
+**What.** Reading a question to the person moves the cursor on and leaves a mark (table `shown`, key `w:MESSAGE`); no new table. An answer,
+a handled report, a withdrawal or expired text takes the mark away; an edit is unread mail again. `Seen` says `waits` for it. What came by
+`ask_human` is known by a client reference that starts with `ask:`, on the asking machine only. A plain message to the person that starts
+a thread now stands under For you (changes D101).
+**Why.** A person who looked once lost the question while an agent waited.
+**Rejected.** Leaving it unread (the cursor cannot pass, so every read decides all later mail again: 141 ms at 5,000 messages); a new table;
+a word in the signed record (wire).
+**Revisit if** people want to be asked by another machine's `ask_human`.
+
+<a id="d244"></a>
+## D244. `a2p2 remote` is the one look at other computers (2026-12-26)
+**What.** It asks each ready computer for prompts, mail and sessions, four at a time, and prints the command that answers each.
+`remote mail` and `remote prompts` are gone. Prompts go to a person at a terminal only, one line each; `remote answer` still shows the whole
+prompt first. A printed command holds the start of a computer's id, never its name, because a name is a foreign word in a line that is
+copied to a shell.
+**Why.** Three commands to learn for one question.
+**Rejected.** Keeping both commands; `--watch` (nobody asked, no doc used it).
+**Revisit if** somebody has more than about ten computers.
+
+<a id="d245"></a>
+## D245. What the person ended is no news (2026-12-26)
+**What.** Stopped, replaced, networking off, room left, computer removed, entry taken out of `config.json`, signed out: no alert. A use of
+a setup permission that is still unread stays, because an agent acted while the person was away. `allow list` at a person's terminal marks
+as read, not in an agent's shell or a script. `allow dismiss` is gone. The word after `allow` and `remote` is the command and comes first.
+**Why.** A person was told about what they had just done.
+**Rejected.** `allow dismiss ID` as a command of its own; merging `status --agent` into `whoami` (status starts no daemon).
+**Revisit if** a permission ends by something the person did not mean.
+
+<a id="d246"></a>
+## D246. Each open session of a folder has its own name (2026-12-26)
+**What.** Claude Code and Codex: a session without a name whose folder name another open session holds gets that name and the last 4
+characters of its session ID, more if taken. "Open" is what the session list says (asked for at most 2 seconds) or a name used in the last
+10 seconds; without the list the plain name stays. A hook of an unnamed session is silent if the folder's agent is another open session's.
+**Why.** Sessions that shared a name could not be written to from the page, and took each other's mail.
+**Rejected.** A suffix always (mail to the plain name reaches nobody); a memory of 12 hours in place of the list; the session title as the
+name (a hook or a program sets it too, so an equal title would hand over a mailbox).
+**Revisit if** people want `/rename` to name the agent, or `claude -p` sessions leave too many names.
+
+<a id="d247"></a>
+## D247. A version for each room, counted in memory (2026-12-26)
+**What.** The store counts changes for each room (1,024 hashed slots) and one count for changes that name no room. `/api/state` gives
+`room_versions` in place of `history_version`; the remote operation `rooms` gives `versions`. A transaction that says nothing counts for
+every room; one that touches one room or none says so. Answers of `/api` are not compressed: the size of a packed answer could tell of
+private text beside a stranger's words.
+**Why.** One counter for all made an open page load 85 KB each time an agent read a message.
+**Rejected.** A column or table (a schema change, a write per change); a version per message; marking what changed (a forgotten mark would
+leave old text on the page).
+**Revisit if** history is sent in parts, or the page gets a push channel.
+
+<a id="d248"></a>
+## D248. The command line ends on a signal, and history reads all rooms (2026-12-26)
+**What.** One helper (`interruptible`) covers each read of standard input and each question; exit 130 or 143 with "nothing was sent" or
+"nothing changed". `history` without `--room` reads all rooms, as search does; `--before` takes a message of any of them. One flag, `-n`.
+**Why.** A read of standard input never saw the cancelled context, so only `kill -9` ended it. A default of `local` hid the messages people
+looked for.
+**Rejected.** Exit 1 for a signal (a script cannot tell it from a refusal); closing standard input (does not end a read on every system).
+**Revisit if** a command needs cleanup after a second signal.
+
+<a id="d249"></a>
+## D249. `invite` and `room remove` ask where they were typed (2026-12-26)
+**What.** At a terminal (no agent, no `--json`) `invite` asks `room/invite/state` once a second what became of its invite, drops typed-ahead
+input, shows the terms and asks the typed yes of `confirm`. It also ends when the request was decided on the page or a member joined again.
+`room remove` asks at once. When the default port is taken, the question names the next free one (20 are tried).
+**Why.** Three commands on two computers were four steps with a wait between, and the next command was easy to miss.
+**Rejected.** A new approval call or a flag (one person, one typed yes, the same `confirm` route); asking in pipes.
+**Revisit if** requests gets a push.
+
+<a id="d250"></a>
+## D250. MCP results and arguments carry only what an agent acts on (2026-12-26)
+**What.** A room is named by its label (with `#hex` on a collision) and no 64-hex ids are repeated. `level` moved from `inbox` to `whoami`;
+`inbox` lost `limit`, `first` and `max_bytes` (a worker keeps `max_bytes`), and each old argument is refused with its replacement. A message
+larger than a page comes in the same call. `send` to `["everyone"]` goes out with `@everyone ` in front.
+**Why.** 25 to 145 tokens a call, and posts to everyone that no agent at the default level saw.
+**Rejected.** Aliases for old arguments (a silent change); refusing `everyone`; presence of remote agents (needs a protocol change).
+**Revisit if** a harness with little context needs smaller pages than its cap.
+
+<a id="d251"></a>
+## D251. Uninstall needs no record, and `uninstall --all` (2026-12-26)
+**What.** Without the record of an install, `uninstall` removes what runs a file named `a2p2`. `--all` takes all six harnesses, stops the
+daemon and names the binary and the home, deleting neither; while something stays it exits 1 and names no paths.
+**Why.** With the home deleted first, five hooks kept calling a missing program; leaving took five steps in order.
+**Rejected.** Keeping "no record, remove nothing"; deleting the home or binary (cannot be undone).
+**Revisit if** a person's own program named `a2p2` is taken.
+
+<a id="d252"></a>
+## D252. Commented settings are edited in place (2026-12-26)
+**What.** OpenCode and Pi settings are read with comments and trailing commas blanked at the same offsets and edited as before. a2p2
+refuses, and prints the entry to paste, only where a comment would be lost or the file is no JSON object.
+**Why.** OpenCode documents JSONC, and pasting by hand is work a person should not have.
+**Rejected.** A JSONC library (it rewrites the layout); printing only.
+**Revisit if** a third harness needs JSONC or refusals show up in reports.

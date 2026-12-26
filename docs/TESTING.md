@@ -50,8 +50,13 @@ detector, or `make fast` for all without it.
 - **Output.** One line per step as it ends, then the full log of every failed step. A
   step that prints the line `gate: skip: REASON` and exits 0 counts as skipped, as
   `web-js` does without `node`.
-- **Model bounds.** The delivery-model tests use small bounds unless `A2P2_MODEL_FULL=1`
-  is set. `make model` sets it, and `make prerelease` includes that.
+- **Model tests.** The comparisons with the delivery model run in the step `model`,
+  without the race detector and at small bounds; the step `test` skips them. `make model`
+  runs them at full bounds (`A2P2_MODEL_FULL=1`) and `make model-race` with the race
+  detector. `make test` alone still runs them under it.
+- **Environment.** `gate.sh` and `gotest.sh` unset the variables of agent sessions and
+  `A2P2_HOME` and `A2P2_NAME` (`scripts/cleanenv.sh`), so a gate gives the same answer in
+  an agent's shell and in a plain one.
 - **Heavy targets** (`check`, `check-linux`, `prerelease`, `chaos`) go through
   [`scripts/heavy.py`](../scripts/heavy.py). When `~/.heavy.lock` exists, they take an
   exclusive `flock` on it, so that heavy runs of all worktrees take turns.
@@ -221,11 +226,14 @@ budget of wall time. Every step proves something the others don't:
 
 | Step | Proves | Budget |
 |---|---|---|
-| `public-check` | no private pattern in the commits | 60 s |
+| `public-check` | no private pattern in the commits since the last tag; needs the patterns file | 60 s |
 | `check` | every Go test under the race detector, builds, the register, the installer offline, the demo of two daemons | 1500 s |
 | `lint`, `vuln` | staticcheck, no function that the program cannot reach (`scripts/deadcode-allow.txt` lists the exceptions), known vulnerabilities | 300 s each |
 | `check-linux` | the same tests on Linux, when the host is not | 1800 s |
 | `model` | the delivery-model tests at full bounds, without the race detector | 600 s |
+| `model-race` | the same tests at small bounds with the race detector | 900 s |
+| `compat` | v0.19.0 and the newest tag, built from git, exchange messages with this build both ways (needs the tags) | 900 s |
+| `offline-test` | no network call of its own, on Linux with `strace` (I6) | 300 s |
 | `fuzz` | every decoder under random input, 8 s a target | 600 s |
 | `chaos` | the mesh: listeners that pull from listeners, three admins, a split into halves | 900 s |
 | `browser` | the page in Chrome at two widths: layout, focus, typing, files and pairing | 300 s |
@@ -285,8 +293,8 @@ the Go version of go.mod, `make prerelease` skips `check-linux` unless
 - `make e2e HARNESS=claude` uses a logged-in Claude Code CLI and spends model tokens.
   The end-to-end runner also accepts `codex`, `agy` or `all`. The [harness
   notes](HARNESSES.md) list the versions and runs.
-- `scripts/e2e/run-test.sh` and `scripts/e2e/local-test.sh` check the two end-to-end
-  runners after a build, with stand-ins and without a model.
+- `make check` runs `scripts/e2e/run-test.sh` and `scripts/e2e/local-test.sh`, which check
+  the two end-to-end runners with stand-ins and without a model.
 
 ## Test gaps
 

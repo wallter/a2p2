@@ -385,9 +385,9 @@ there is no server.
   place of its own sequence.** Other machines may then hold different ones
   without noticing, and a copy report for that machine's messages can be
   wrong. Nothing lets it alter anyone else's messages.
-- **A question for the person is an ordinary message addressed to them.**
-  The local page lists unread messages to the person as questions; there
-  is no separate kind.
+- **A question for the person is an ordinary message addressed to them,**
+  with choices or sent by `ask_human`; there is no separate kind of record.
+  It stays listed until the person answers it or marks it handled.
 - **Every member can read everything in the room** that it is allowed to
   fetch, including who handled which message.
 - **An agent may see a message again** after a crash or a restore from

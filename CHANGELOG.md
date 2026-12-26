@@ -8,6 +8,59 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
 
 ## [Unreleased]
 
+**v0.25.0: a2p2 tells the truth about its state, uses less, and is easier to work on.**
+Messages go on working with v0.19.0 and later. The database changes (schema 31): an older a2p2
+refuses it after the upgrade, and the copy `before-upgrade-30.db` is the way back.
+
+### What to do after the update
+
+- Update each computer. Update all that take part in Remote Control to get the new behaviour there.
+- Change scripts: `a2p2 remote mail` and `remote prompts` are now `a2p2 remote`; `a2p2 peers` is now `a2p2 status`.
+- Change scripts: `allow setup --join --from ID` is now `--machine ID`; `--machines` is now `--count N`.
+- Change scripts: `allow remote --computer` is now `--machine`; `remote send --key` is now `--client-ref`.
+- Change scripts: `history --limit` is now `-n`; `allow dismiss` is gone (`allow list` at a terminal marks what it shows).
+- `--json` is gone from `mcp`, `daemon` and `hook`, where it did nothing.
+
+### What changed for you
+
+- A question to you stays open until you answer it, mark it handled, it is withdrawn or its text expires.
+- `a2p2 remote` alone shows what waits for you at each other computer, with the command that answers it.
+- `invite` at a terminal waits for the other computer, shows its request and asks for your yes.
+- When another program has port 7423, `invite` offers the next free port in the same question.
+- `room remove` asks for your yes at once; `room remove` and `room admin` take a name or the start of an id.
+- `history` without `--room` reads every room, not only `local`.
+- Claude Code and Codex: a second open session in a folder gets its own name, such as `claude-a2p2-9ab3`.
+- A computer that no longer answers at its address is named, with the commands that repair a new address.
+- `a2p2 join` with an invite of a room you are in already takes the admin's new address at once, with no confirm.
+- A room that no other computer took messages from for 10 minutes says so, in `status` and after a send.
+- A join that the admin's computer puts off says for how long, and goes on by itself.
+- `"advertise"` in `config.json` also takes a DNS name (`NAME:PORT`).
+- Remote Control says what it knows of a computer it cannot reach, reconnects sooner and waits longer for a slow one.
+- Downloads of files run beside the message rounds, so a slow one no longer holds up other rooms.
+- The page says within 20 seconds that a line is dead, and shows every alert, also of another computer.
+- The page loads faster on a phone (first load 106 KB instead of 317 KB) and reloads a room only when it changed.
+- `a2p2 status` and `doctor` warn about a computer not heard from for an hour; a listener that failed makes `doctor` fail.
+- `a2p2 ui` over SSH says how to reach the page. Permission times show your time zone.
+- `a2p2 uninstall --all` takes every harness, stops the daemon and names the two paths left for you to delete.
+- `uninstall` works after the home was deleted, and edits OpenCode and Pi settings that have comments.
+- MCP results are shorter; `level` moved from `inbox` to `whoami`; `send` to `everyone` reaches agents at the default level.
+
+### Fixed
+
+- A clock that is wrong for a while no longer deletes text; a2p2 deletes by it only after a day of running with it.
+- After a clock that was ahead is set right, new messages from that computer arrive at once.
+- A full, read-only or failing disk is said in plain words, with what to do, and a2p2 goes on when it can write.
+- A daemon that cannot start is told at once, with its reason.
+- Ctrl-C and TERM end a command that waits for text or an answer; `send --replaces ID ""` no longer hangs.
+- A failed `mcp add` puts back the entry that was there; `install` changes nothing in a folder it cannot write.
+- Windows: OpenCode sessions and prompts are no longer always "not running".
+
+### For contributors
+
+- `make check` gives the same result in an agent's shell and a plain one, and leaves no processes behind.
+- `make prerelease` and `make tag` need the private patterns file; prerelease also runs `make compat` and `make offline-test`.
+- The comparisons with the delivery model run in their own step, without the race detector.
+
 ## [0.24.0] - 2026-12-25
 
 **Remote Control: answer the permission prompts of your agents from elsewhere, and let a bot join by a script.**
