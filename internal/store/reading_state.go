@@ -33,6 +33,16 @@ func readingChanged(tx *sql.Tx, agent, room string) {
 
 // ReadingVersion changes whenever the agent's reading state in the room does.
 func (rd *Reader) ReadingVersion(agent, room string) int64 {
-	r := &stateOf(rd.tx).s.reading
+	return stateOf(rd.tx).s.reading.version(agent, room)
+}
+
+func (r *readingState) version(agent, room string) int64 {
 	return r.slot(agent, room).Load() + r.slot(everyAgent, room).Load()
+}
+
+// MailVersion is another number after every write that may change what the agent
+// reads in the room. Asked for before the room is read, it says of that reading
+// whether it still holds, but for texts that end with time.
+func (s *Store) MailVersion(agent, room string) int64 {
+	return s.RoomVersion(room) + s.reading.version(agent, room) // each only grows
 }

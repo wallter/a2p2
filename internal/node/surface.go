@@ -93,6 +93,7 @@ type Surface struct {
 	board *AgentBoard
 	live  func(context.Context) (LiveSessions, error)
 
+	page    pageParts
 	lists   listHolds
 	grants  grantSignal
 	devices deviceWaits

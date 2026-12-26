@@ -65,32 +65,45 @@ func (s *Surface) inbox(ctx context.Context, label, room string, w *inboxWindow)
 }
 
 func (s *Surface) rawInbox(ctx context.Context, label string, rs []store.LogRoom, w *inboxWindow) (InboxView, error) {
-	if s.scanned != nil {
-		defer s.scanned(len(rs), time.Now())
-	}
 	out := InboxView{levels: make(map[string]string, len(rs))}
-	silent, err := s.m.silentRooms(ctx, label, idsOf(rs))
-	if err != nil {
-		return InboxView{}, err
-	}
-	for _, r := range rs {
-		if level, ok := silent[r.ID]; ok {
-			out.levels[r.ID] = level
-			continue
-		}
-		v, err := s.m.inboxAt(ctx, r.ID, label, w, true, out.levels)
-		if errors.Is(err, ErrUnknownAgent) {
-			return InboxView{}, codedErr(ErrorNotRegistered, "agent %s is not registered; call register first", s.agentID(label, s.m.ID))
-		}
-		if err != nil {
-			return InboxView{}, err
-		}
+	err := s.eachRoom(ctx, label, rs, out.levels, func(string) *inboxWindow { return w }, func(_ string, v InboxView) {
 		out.Entries = w.merge(out.Entries, v.Entries)
 		out.Waiting = append(out.Waiting, v.Waiting...)
 		out.expiry.merge(v.expiry)
+	})
+	if err != nil {
+		return InboxView{}, err
 	}
 	sortEntries(out.Entries)
 	return out, nil
+}
+
+// eachRoom reads what each room holds for the agent through a window of its own.
+// It does not visit a room that holds nothing. levels gets the agent's level of all.
+func (s *Surface) eachRoom(ctx context.Context, label string, rs []store.LogRoom, levels map[string]string,
+	window func(room string) *inboxWindow, visit func(room string, v InboxView)) error {
+	if s.scanned != nil {
+		defer s.scanned(len(rs), time.Now())
+	}
+	silent, err := s.m.silentRooms(ctx, label, idsOf(rs))
+	if err != nil {
+		return err
+	}
+	for _, r := range rs {
+		if level, ok := silent[r.ID]; ok {
+			levels[r.ID] = level
+			continue
+		}
+		v, err := s.m.inboxAt(ctx, r.ID, label, window(r.ID), true, levels)
+		if errors.Is(err, ErrUnknownAgent) {
+			return codedErr(ErrorNotRegistered, "agent %s is not registered; call register first", s.agentID(label, s.m.ID))
+		}
+		if err != nil {
+			return err
+		}
+		visit(r.ID, v)
+	}
+	return nil
 }
 
 func (s *Surface) pageOf(ctx context.Context, o InboxOpts, v InboxView, limit int) (InboxView, error) {

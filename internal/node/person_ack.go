@@ -7,8 +7,8 @@ import (
 
 // ShowPerson lists as shown to the person here those entries of the page's
 // inbox that match, and returns them.
-func (s *Surface) ShowPerson(ctx context.Context, memo *PageMemo, room string, match func(Entry) bool) ([]Entry, error) {
-	in, err := s.LookAtPage(ctx, memo, room)
+func (s *Surface) ShowPerson(ctx context.Context, room string, match func(Entry) bool) ([]Entry, error) {
+	in, err := s.LookAtPage(ctx, room)
 	if err != nil {
 		return nil, err
 	}
@@ -28,8 +28,8 @@ func (s *Surface) ShowPerson(ctx context.Context, memo *PageMemo, room string, m
 // PersonAck reports a question or reply to the person handled and marks it
 // read, in one call: the person looked at that version, here or elsewhere. The
 // report comes first: if it fails, the message stays listed.
-func (s *Surface) PersonAck(ctx context.Context, memo *PageMemo, id, version string) (Sent, error) {
-	es, err := s.ShowPerson(ctx, memo, "", func(e Entry) bool { return e.ID == id && e.Version == version })
+func (s *Surface) PersonAck(ctx context.Context, id, version string) (Sent, error) {
+	es, err := s.ShowPerson(ctx, "", func(e Entry) bool { return e.ID == id && e.Version == version })
 	if err != nil {
 		return Sent{}, err
 	}

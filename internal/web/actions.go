@@ -24,7 +24,7 @@ func (sv *server) seen(r *http.Request) (any, error) {
 		reads = append(reads, store.Read{Key: e.Key, Version: e.Version})
 		want[e.Key] = e.Version
 	}
-	if _, err := sv.s.ShowPerson(r.Context(), &sv.looks, in.Room, func(e node.Entry) bool {
+	if _, err := sv.s.ShowPerson(r.Context(), in.Room, func(e node.Entry) bool {
 		v, ok := want[e.Key]
 		return ok && v == e.Version
 	}); err != nil {
@@ -46,7 +46,7 @@ func (sv *server) ack(r *http.Request) (any, error) {
 	if err := Decode(r, &in); err != nil {
 		return nil, err
 	}
-	h, err := sv.s.PersonAck(r.Context(), &sv.looks, in.ID, in.Version)
+	h, err := sv.s.PersonAck(r.Context(), in.ID, in.Version)
 	return localapi.AckResp{Handled: h.ID}, err
 }
 

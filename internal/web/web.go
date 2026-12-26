@@ -37,9 +37,6 @@ type server struct {
 	s        *node.Surface
 	ss       *Sessions
 	snapSem  chan struct{}
-	// looks spares the polls of the page a walk of the unread mail when
-	// nothing changed.
-	looks node.PageMemo
 	// others are the computers that can be controlled from here.
 	others *remote.Computers
 	// board holds the open permission prompts.
