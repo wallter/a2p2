@@ -67,7 +67,7 @@ func TestInboxShowsFilesAndWhatBecameOfASendWithFiles(t *testing.T) {
 	printEntry(&out, localapi.Entry{Kind: node.EntryRequest, ID: "m3", Request: "q_1", State: node.RequestSent}, "", false)
 	printEntry(&out, localapi.Entry{Kind: node.EntryRequest, ID: "q_2", Request: "q_2", State: node.RequestDeclined, Reason: "expired"}, "", false)
 	got := out.String()
-	for _, want := range []string{`file a\u{202e}b.log  14 bytes  not fetched: a2p2 fetch <the sha384 below>`, "sha384 ff", "files: invalid file list",
+	for _, want := range []string{`file a\u{202e}b.log  14 bytes  not fetched: a2p2 fetch ff`, "sha384 ff", "files: invalid file list",
 		"their list is not here yet. It stays unread until it is: run a2p2 inbox again.", "request q_1) was approved and sent", "request q_2) was declined: expired"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("missing %q in:\n%s", want, got)
@@ -83,14 +83,14 @@ func TestAnUnfetchedFileLineEndsWithTheExactFetchCommand(t *testing.T) {
 
 	var out bytes.Buffer
 	printEntry(&out, unfetched, "bob", false)
-	if got := out.String(); !strings.Contains(got, "  not fetched: a2p2 fetch <the sha384 below> --as bob\n         sha384 "+sha+"\n") ||
+	if got := out.String(); !strings.Contains(got, "  not fetched: a2p2 fetch "+sha[:12]+" --as bob\n         sha384 "+sha+"\n") ||
 		strings.Count(got, sha) != 1 {
 		t.Errorf("agent's lines:\n%s", got)
 	}
 
 	out.Reset()
 	printEntry(&out, unfetched, "", false)
-	if got := out.String(); !strings.Contains(got, "not fetched: a2p2 fetch <the sha384 below>\n") || strings.Contains(got, "--as") {
+	if got := out.String(); !strings.Contains(got, "not fetched: a2p2 fetch "+sha[:12]+"\n") || strings.Contains(got, "--as") {
 		t.Errorf("person's lines:\n%s", got)
 	}
 

@@ -190,7 +190,7 @@ func TestEveryLocalCallRoundTripsAndRefusesAUserError(t *testing.T) {
 		t.Fatalf("ack = %+v", ack)
 	}
 	userError(t, a.c, "ack", AckReq{Agent: alice, ID: m.ID})
-	h := call[Entries](t, a.c, "history", HistoryReq{})
+	h := call[Entries](t, a.c, "history", HistoryReq{Room: "local"})
 	if len(h.Entries) != 2 {
 		t.Fatalf("history = %+v", h)
 	}
@@ -497,7 +497,7 @@ func TestSendRejectsAnEmptyAudience(t *testing.T) {
 	if qs := call[RequestsResp](t, a.c, "requests", Empty{}); len(qs.Requests) != 0 {
 		t.Errorf("empty audience staged %d requests", len(qs.Requests))
 	}
-	h := call[Entries](t, a.c, "history", HistoryReq{})
+	h := call[Entries](t, a.c, "history", HistoryReq{Room: "local"})
 	if len(h.Entries) != 1 || h.Entries[0].ID != parent.ID {
 		t.Errorf("unexpected history after refusals: %d messages", len(h.Entries))
 	}
@@ -544,7 +544,7 @@ func TestIncompleteSendOptionsCannotBecomeNewPosts(t *testing.T) {
 	if qs := call[RequestsResp](t, a.c, "requests", Empty{}); len(qs.Requests) != 0 {
 		t.Errorf("unexpected file approvals: %d", len(qs.Requests))
 	}
-	h := call[Entries](t, a.c, "history", HistoryReq{})
+	h := call[Entries](t, a.c, "history", HistoryReq{Room: "local"})
 	if len(h.Entries) != 1 || h.Entries[0].ID != parent.ID {
 		t.Errorf("expected only the original post, got %d messages", len(h.Entries))
 	} else if h.Entries[0].Text != "original" {

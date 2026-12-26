@@ -10,11 +10,10 @@ import (
 )
 
 func history(c *cmd, args []string) error {
-	roomName := c.scopeFlag("room", "room label or id (default: local)")
+	roomName := c.scopeFlag("room", "room label or id (default: every room)")
 	n := c.fs.Int("n", 50, fmt.Sprintf("how many messages (max %d)", node.MaxHistory))
-	c.fs.IntVar(n, "limit", 50, "the same as -n")
 	before := c.scopeFlag("before", "only messages before this message id")
-	skipped := c.fs.Bool("skipped", false, "only what the acting agent's level kept out of its inbox (every room unless --room)")
+	skipped := c.fs.Bool("skipped", false, "only what the acting agent's level kept out of its inbox")
 	var from []string
 	c.selector("from", "only messages from this author, LABEL or LABEL@MACHINE (repeatable: any of them)", func(s string) {
 		from = append(from, s)
@@ -70,9 +69,9 @@ func showHistory(c *cmd, req localapi.HistoryReq, searching bool) error {
 				fmt.Fprintf(out, "No message holds %q.\n", req.Match)
 				return
 			}
-			fmt.Fprintln(out, "No messages in this part of the room history.")
+			fmt.Fprintln(out, emptyHistory(req))
 		}
-		showRoom := req.Room == "" && (req.Skipped || searching)
+		showRoom := req.Room == ""
 		if res.More && len(res.Entries) > 0 {
 			fmt.Fprintf(out, "(older ones did not fit --max-bytes %d: add --before %s for them)\n", req.MaxBytes, display.EscapeDisplay(res.Entries[0].ID))
 		}
@@ -83,4 +82,16 @@ func showHistory(c *cmd, req localapi.HistoryReq, searching bool) error {
 		return err
 	}
 	return c.delivered(req.Agent, res.Completed())
+}
+
+// emptyHistory says which history holds nothing to show.
+func emptyHistory(req localapi.HistoryReq) string {
+	what, where := "messages", "any room"
+	if req.Skipped || req.Before != "" || len(req.From) > 0 {
+		what = "matching messages"
+	}
+	if req.Room != "" {
+		where = "room " + display.EscapeDisplay(req.Room)
+	}
+	return "No " + what + " in " + where + "."
 }

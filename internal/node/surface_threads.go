@@ -49,18 +49,19 @@ func (s *Surface) threadAfter(ctx context.Context, opts ViewOpts) ([]Entry, erro
 	return s.withLabels(ctx, es, err)
 }
 
-// Page lists the newest messages of a room, or with match those that contain it
-// (in every room if room is empty). They are only of the authors that from names
+// Page lists the newest messages of a room, or of every room if room is empty,
+// with match only those that contain it. They are only of the authors that from names
 // (LABEL or LABEL@MACHINE, as in an inbox), and only as many of the newest as
 // fit says one page holds. cut reports that fit left some out.
 func (s *Surface) Page(ctx context.Context, agent, room, match, before string, limit int, from []string, fit func([]Entry) int) (es []Entry, cut bool, err error) {
-	es, err = s.history(ctx, agent, room, limit, histRead{before: before, match: match, all: match != "" && room == "",
+	es, err = s.history(ctx, agent, room, limit, histRead{before: before, match: match, all: room == "",
 		mark: true, from: from, fit: fit, cut: &cut})
 	return es, cut, err
 }
 
 type histRead struct {
 	before string
+	at     store.Place // of before, set by history
 	match  string
 	all    bool
 	mark   bool
@@ -88,8 +89,6 @@ func (s *Surface) history(ctx context.Context, agent, room string, limit int, r 
 		if rs, err = s.rooms(ctx, room); err != nil {
 			return nil, err
 		}
-	} else if r.before != "" {
-		return nil, userErr("--before names a message of one room: give --room with it")
 	}
 	label := ""
 	if agent != "" {
@@ -113,6 +112,15 @@ func (s *Surface) history(ctx context.Context, agent, room string, limit int, r 
 			scope = ""
 		}
 		if r.only, err = s.fromSelectors(ctx, r.from, scope, nil); err != nil {
+			return nil, err
+		}
+	}
+	if r.before != "" {
+		beforeRoom := ""
+		if !r.all {
+			beforeRoom = rs[0].ID
+		}
+		if r.at, err = s.placeBefore(ctx, beforeRoom, r.before); err != nil {
 			return nil, err
 		}
 	}
@@ -156,6 +164,29 @@ func (s *Surface) history(ctx context.Context, agent, room string, limit int, r 
 	return out, nil
 }
 
+// placeBefore is where a history that goes back from before starts: that
+// message's place, in room or, when every room is read, in its own room. The
+// order of places is one for all rooms.
+func (s *Surface) placeBefore(ctx context.Context, room, before string) (at store.Place, err error) {
+	if room == "" {
+		room, err = s.roomOf(ctx, before)
+		if errors.Is(err, ErrNotHeld) {
+			return at, codedErr(ErrorNotFound, "message %q is not held here", before)
+		}
+		if err != nil {
+			return at, err
+		}
+	}
+	err = s.m.viewWith(ctx, room, (*roomView).loadForEntries, func(v *roomView) error {
+		h, err := placeOf(v, room, before, "the room's history")
+		if err == nil {
+			at = store.PlaceOf(h.Record)
+		}
+		return err
+	})
+	return at, err
+}
+
 func newestHistory(a, b []Entry, limit int) []Entry {
 	if len(a) == 0 {
 		return b[max(0, len(b)-limit):]
@@ -187,16 +218,8 @@ func (s *Surface) roomHistory(ctx context.Context, label, id string, limit int, 
 				return err
 			}
 		}
-		var at store.Place
-		if r.before != "" {
-			h, err := placeOf(v, id, r.before, "the room's history")
-			if err != nil {
-				return err
-			}
-			at = store.PlaceOf(h.Record)
-		}
 		full := false
-		_, err := v.walkHistory(at, limit, r.match, func(item inboxItem) error {
+		_, err := v.walkHistory(r.at, limit, r.match, func(item inboxItem) error {
 			e, err := v.header(item)
 			if err != nil {
 				return err

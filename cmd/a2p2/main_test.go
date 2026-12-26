@@ -344,6 +344,9 @@ func TestUIOverSSHPrintsTheAddressAndOpensNothing(t *testing.T) {
 	if err != nil || out != url+"\n" || opened != 0 || !strings.Contains(serr, "ssh -L 7777:127.0.0.1:7777") {
 		t.Fatalf("over SSH: out %q, stderr %q, opened %d, %v", out, serr, opened, err)
 	}
+	if out, serr, err := d.run(t, true, "", "ui", "--print"); err != nil || out != url+"\n" || !strings.Contains(serr, "ssh -L 7777:127.0.0.1:7777") {
+		t.Fatalf("--print over SSH: out %q, stderr %q, %v", out, serr, err)
+	}
 	inShell(t, nil)
 	if out, _, err := d.run(t, true, "", "ui"); err != nil || out != url+"\n" || opened != 1 {
 		t.Fatalf("at a local terminal: out %q, opened %d, %v", out, opened, err)
@@ -398,7 +401,7 @@ func TestAFlagErrorOfNetCheckPointsToNetCheckHelp(t *testing.T) {
 
 func TestASecondPromptAfterInputEndedIsRefusedWithoutReading(t *testing.T) {
 	t.Parallel()
-	c := &cmd{in: bufio.NewReader(&ttyEOF{in: "yes"}), errOut: io.Discard}
+	c := &cmd{ctx: t.Context(), in: bufio.NewReader(&ttyEOF{in: "yes"}), errOut: io.Discard}
 	if got := c.ask("first? "); got != "yes" {
 		t.Fatalf("first answer %q", got)
 	}
@@ -477,13 +480,13 @@ func TestAskYesTakesYOrYesInAnyCaseAndSaysWhenNoAnswerCame(t *testing.T) {
 		{"y\n", true}, {"Y\n", true}, {"yes\n", true}, {"YES\n", true}, {"  Yes  \n", true},
 		{"n\n", false}, {"no\n", false}, {"maybe\n", false}, {"yeah\n", false}, {"\n", false},
 	} {
-		c := &cmd{in: bufio.NewReader(strings.NewReader(tc.in)), errOut: &stderr}
+		c := &cmd{ctx: t.Context(), in: bufio.NewReader(strings.NewReader(tc.in)), errOut: &stderr}
 		if got := c.askYes("Type yes: "); got != tc.want {
 			t.Errorf("askYes(%q) = %v, want %v", tc.in, got, tc.want)
 		}
 	}
 
-	c := &cmd{in: bufio.NewReader(strings.NewReader("")), errOut: &stderr}
+	c := &cmd{ctx: t.Context(), in: bufio.NewReader(strings.NewReader("")), errOut: &stderr}
 	if got := c.askYes("Type yes: "); got {
 		t.Error("an ended input answered yes")
 	}

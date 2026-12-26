@@ -23,8 +23,8 @@ func readFromPipe(t *testing.T, write func(w io.Writer)) (text, stdout, stderr s
 		write(inW)
 		inW.Close()
 	}()
-	c := &cmd{rawIn: in, out: outW, errOut: errW, term: func() bool { return false }}
-	text, _, err = c.readSendText("", nil, false)
+	c := &cmd{ctx: t.Context(), rawIn: in, out: outW, errOut: errW, term: func() bool { return false }}
+	text, err = c.readSendText("", nil)
 	if err != nil {
 		t.Fatal(err)
 	}

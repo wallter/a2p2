@@ -50,7 +50,9 @@ type cmd struct {
 	in          *bufio.Reader
 	rawIn       io.Reader
 	inEnded     bool
+	halted      error // the signal that ended a question
 	term        func() bool
+	outTerm     func() bool                            // of stdout and stderr
 	restart     func(path string, args []string) error // startAgain, but for tests
 	pace        waitPace
 	flags       flagSink
@@ -94,6 +96,14 @@ func (c *cmd) isTerminal() bool {
 	return terminal()
 }
 
+// outIsTerminal says whether a person sees what is printed, and a question too.
+func (c *cmd) outIsTerminal() bool {
+	if c.outTerm != nil {
+		return c.outTerm()
+	}
+	return isTerminalFile(os.Stdout) && stderrTerminal()
+}
+
 func (c *cmd) helpName() string {
 	if c.sub != "" {
 		return c.sub
@@ -128,8 +138,12 @@ func newCmd(ctx context.Context, name string) *cmd {
 			printFlags(&c.helpText, c.fs)
 		}
 	}
-	c.json = c.fs.Bool("json", false, "print JSON")
-	c.as, c.person = new(string), new(bool)
+	c.json, c.as, c.person = new(bool), new(string), new(bool)
+	switch name {
+	case "mcp", "daemon", "hook": // they print no answer that --json would shape
+	default:
+		c.json = c.fs.Bool("json", false, "print JSON")
+	}
 	// Only commands that read or write mail take an actor.
 	switch name {
 	case "send", "reply", "inbox", "wait", "seen", "ack", "fetch", "history", "level", "whoami", "hook", "net", "invite", "join":

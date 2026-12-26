@@ -30,6 +30,8 @@ type daemonForCLI struct {
 	ctx       context.Context
 	pace      waitPace
 	stream    chan string
+	input     io.Reader // answers to questions, in place of the answers of run
+	outTerm   bool      // stdout is a terminal too
 	s         *node.Surface
 	rooms     *node.Rooms
 	cl        *localapi.Client
@@ -139,6 +141,11 @@ func (d *daemonForCLI) run(t *testing.T, atTerminal bool, answers string, name s
 	}
 	c.term = func() bool { return atTerminal }
 	c.in = bufio.NewReader(strings.NewReader(answers))
+	if d.input != nil {
+		c.in = bufio.NewReader(d.input)
+	}
+	outTerm := d.outTerm
+	c.outTerm = func() bool { return outTerm }
 	c.out = wo
 	c.errOut = we
 	c.fs.SetOutput(io.Discard)

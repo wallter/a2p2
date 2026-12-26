@@ -121,7 +121,7 @@ func TestStopDaemonBoundsWedgedSocketAndHonorsCancel(t *testing.T) {
 func TestAskCapsOversizedLineAndDrainsToNewline(t *testing.T) {
 	t.Parallel()
 	big := strings.Repeat("x", maxAskLineBytes+512) + "\nok\n"
-	c := &cmd{in: bufio.NewReader(strings.NewReader(big)), errOut: io.Discard}
+	c := &cmd{ctx: t.Context(), in: bufio.NewReader(strings.NewReader(big)), errOut: io.Discard}
 
 	if got := c.ask(""); got != "" {
 		t.Fatalf("oversized ask() = %q, want empty string", got)

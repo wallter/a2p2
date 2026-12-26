@@ -156,8 +156,11 @@ func printFiles(w io.Writer, e localapi.Entry, as string) {
 	}
 }
 
+// fetchPrefix is as much of a file's hash as the fetch command needs.
+const fetchPrefix = 12
+
 func printNotFetched(w io.Writer, f localapi.EntryFile, as string) {
-	cmd := "a2p2 fetch <the sha384 below>"
+	cmd := "a2p2 fetch " + display.EscapeDisplay(f.SHA384[:min(fetchPrefix, len(f.SHA384))])
 	if as != "" {
 		cmd += " --as " + display.EscapeDisplay(as)
 	}

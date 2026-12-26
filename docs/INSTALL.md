@@ -422,11 +422,12 @@ control.
 Rooms, invites and approvals happen on the hub. A laptop that only connects
 out cannot issue an invite.
 
-1. Hub: `a2p2 invite team` (it makes the room). Send the invite privately.
+1. Hub: `a2p2 invite team` (it makes the room and waits). Send the invite privately.
 2. Laptop: `a2p2 join`, then paste the invite. With networking off it turns it
    on to connect out only.
-3. Hub, over SSH: `a2p2 confirm`, and compare the full fingerprint with the
-   laptop's. The hub's person approves every join.
+3. Hub: `invite` asks; compare the full fingerprint with the laptop's. The
+   hub's person approves every join. After Ctrl-C or a closed SSH session, run
+   `a2p2 confirm`.
 4. Laptop: `a2p2 net check` says whether it reaches the hub.
 
 ### When the hub fails

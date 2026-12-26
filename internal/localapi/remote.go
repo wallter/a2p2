@@ -199,7 +199,7 @@ func remoteHistory(s *node.Surface) func(context.Context, HistoryReq, remote.Ask
 		es, more, err := s.Page(ctx, "", r.Room, r.Match, r.Before, r.Limit, nil,
 			func(es []node.Entry) int { return fitting(es, remote.PageBytes) })
 		done := remote.Done{Result: Entries{Entries: EntriesOf(es), More: more}}
-		if r.Match == "" || r.Room != "" {
+		if r.Room != "" {
 			done.About = roomOf(es)
 		}
 		return done, err

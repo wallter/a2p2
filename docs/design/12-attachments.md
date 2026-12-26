@@ -77,7 +77,7 @@ against; formats are in
    the person's own id, so it serves a file only of a message one of its
    views (inbox, history, thread) has shown; those views mark it shown
    without marking it seen. The line of a file not fetched yet ends with
-   the exact command that gets it, `a2p2 fetch <the sha384 below>`, with
+   the exact command that gets it, `a2p2 fetch` and the first 12 characters of its hash, with
    ` --as <label>` when an agent reads it and never for the person, so
    the argument is never guessed; the sha384 stays on its own line, as
    for every file, and is not repeated (D109).

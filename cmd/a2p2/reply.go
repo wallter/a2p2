@@ -59,7 +59,7 @@ func replyCmd(c *cmd, args []string) error {
 	if err := resolveSendFiles(files, false); err != nil {
 		return err
 	}
-	text, _, err := c.readSendText(strings.Join(c.fs.Args()[1:], " "), nil, false)
+	text, err := c.readSendText(strings.Join(c.fs.Args()[1:], " "), nil)
 	if err != nil {
 		return err
 	}

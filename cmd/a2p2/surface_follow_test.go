@@ -31,7 +31,7 @@ func TestAckWithANoteSaysAckTakesNoneAndPointsToSend(t *testing.T) {
 	t.Parallel()
 	d := newDaemonForCLI(t)
 	_, _, err := d.run(t, false, "", "ack", "--as", "w", "abcd1234", "thanks, done")
-	if err == nil || !strings.Contains(err.Error(), "no note") || !strings.Contains(err.Error(), "send --reply-to ID TEXT") {
+	if err == nil || !strings.Contains(err.Error(), "no note") || !strings.Contains(err.Error(), "a2p2 reply ID TEXT") {
 		t.Fatalf("ack with a note: %v", err)
 	}
 	for _, c := range []struct {

@@ -60,6 +60,20 @@ func recordedName(members []MemberInfo, node string) string {
 	return ""
 }
 
+// membersNamed gives the members that name means: by their id or the start of
+// it, or else by their name. What looks like an id is never taken for a name,
+// since each computer chooses its own.
+func membersNamed(members []string, names []MemberInfo, name string) (got []string) {
+	lower := strings.ToLower(name)
+	byID := len(name) >= MinMachinePrefix && strings.Trim(lower, "0123456789abcdef") == ""
+	for _, m := range members {
+		if byID && strings.HasPrefix(m, lower) || !byID && strings.EqualFold(recordedName(names, m), name) {
+			got = append(got, m)
+		}
+	}
+	return got
+}
+
 const maxSameName = 3
 
 func machineNames(q store.Request, members []MemberInfo) string {

@@ -6,6 +6,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"regexp"
 	"strings"
 )
 
@@ -28,6 +29,9 @@ const textIsAnArgument = "there is no such flag: the text is the last argument (
 const notFlagsGone = "there is no --not-from or --not-first: a message that starts with FYI wakes nobody, " +
 	"and a2p2 level --as LABEL --room R none keeps a whole room out"
 
+// oneDash finds the long flag that the flag package writes with one dash.
+var oneDash = regexp.MustCompile(`^(flag needs an argument: |invalid (?:boolean )?value ".*" for (?:flag )?)-([a-z][a-z-]+)`)
+
 // flagHints say what to run for a flag that agents guess.
 var flagHints = map[string]string{
 	"inbox -wait":      "there is no inbox --wait: a2p2 wait --as LABEL waits for new mail and prints it",
@@ -37,6 +41,7 @@ var flagHints = map[string]string{
 	"wait -not-first":  notFlagsGone,
 	"inbox -unread":    "a2p2 inbox reads the unread messages already; leave --unread out",
 	"history -last":    "give the number with -n N",
+	"history -limit":   "give the number with -n N",
 	"send -body":       textIsAnArgument,
 	"send -message":    textIsAnArgument,
 	"send -m":          textIsAnArgument,
@@ -55,6 +60,7 @@ func flagLine(name, msg string) string {
 		}
 		msg = "unknown flag " + f
 	}
+	msg = oneDash.ReplaceAllString(msg, "${1}--${2}")
 	return msg + "; a2p2 " + name + " -h lists its flags"
 }
 

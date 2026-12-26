@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 
+	"github.com/wallter/a2p2/internal/core"
 	"github.com/wallter/a2p2/internal/display"
 	"github.com/wallter/a2p2/internal/localapi"
 	"github.com/wallter/a2p2/internal/node"
@@ -120,6 +121,11 @@ func roomWith(c *cmd, args []string, invite bool) error {
 			fmt.Fprintf(out, "created \"%s\" (%s). Invite a machine with: a2p2 invite %s\n", display.EscapeDisplay(r.Label), r.ID, display.EscapeDisplay(r.Label))
 		})
 	case rest[0] == "invite":
+		// Refused before a question: no room can have such a name.
+		if !core.ValidLabel(rest[1]) && !core.IsRoomID(rest[1]) {
+			return refusal(node.ErrorInvalid, "%q cannot name a room: a room name is 1 to 64 letters, digits, '.', '_' or '-', "+
+				"starting with a letter or digit. For example: a2p2 invite design", rest[1])
+		}
 		if *member && *admin {
 			return usagef("--member or --admin, not both")
 		}
@@ -140,7 +146,8 @@ func roomWith(c *cmd, args []string, invite bool) error {
 			return err
 		}
 		var inv localapi.InviteResp
-		return c.call("room/invite", req, &inv, func(out io.Writer) {
+		waits := c.waitsForJoiner()
+		err = c.call("room/invite", req, &inv, func(out io.Writer) {
 			if inv.Made {
 				fmt.Fprintf(c.stderr(), "No room had this name, so it was made: \"%s\" (%s).\n", display.EscapeDisplay(rest[1]), inv.Room)
 			}
@@ -149,9 +156,29 @@ func roomWith(c *cmd, args []string, invite bool) error {
 			if *admin {
 				role = adminNote
 			}
-			fmt.Fprintf(c.stderr(), "\nOne use, expires %s. Anyone holding it can ask to join, so send it privately. %s\n"+
-				"On the other computer, run a2p2 join and paste the invite. Then run a2p2 confirm here.\n", clock(inv.Expires), role)
+			next := "On the other computer, run a2p2 join and paste the invite. Then run a2p2 confirm here."
+			if waits {
+				next = "On the other computer, run a2p2 join and paste the invite."
+			}
+			fmt.Fprintf(c.stderr(), "\nOne use, expires %s. Anyone holding it can ask to join, so send it privately. %s\n%s\n",
+				clock(inv.Expires), role, next)
 		})
+		if err != nil || !waits {
+			return err
+		}
+		return c.awaitJoiner(cl, inv)
+	case rest[0] == "remove" && len(rest) == 3 && !*c.json && !c.asAgent():
+		// The person who asks can decide: ask here, with the same yes.
+		cl, err := c.client()
+		if err != nil {
+			return err
+		}
+		var r localapi.ChangeResp
+		if err := cl.Call(c.ctx, "room/remove", localapi.MemberReq{Room: rest[1], Node: rest[2]}, &r); err != nil {
+			return err
+		}
+		printTerms(c.stderr(), r.Terms)
+		return decideOrLater(c, cl, r.Terms)
 	case (rest[0] == "admin" || rest[0] == "remove") && len(rest) == 3:
 		var r localapi.ChangeResp
 		return c.call("room/"+rest[0], localapi.MemberReq{Room: rest[1], Node: rest[2]}, &r, func(out io.Writer) {

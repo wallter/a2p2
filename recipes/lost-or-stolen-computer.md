@@ -7,13 +7,12 @@ gets next. It recalls nothing, and there is no key rotation.
 ## Remove it from every room
 
 A machine is removed room by room. On an admin's computer, `a2p2 status`
-lists the rooms. In each one, find the lost machine's id and ask to remove
-it, then approve the request the command prints:
+lists the rooms. In each one, remove the lost machine by its name or id.
+At your terminal the command asks for your `yes` at once:
 
 ```sh
 a2p2 room list ROOM
 a2p2 room remove ROOM MACHINE
-a2p2 confirm ID
 ```
 
 Removing a member takes one admin. Removing an admin takes two: the second
@@ -35,12 +34,12 @@ leave the old room:
 a2p2 room create NEWROOM
 a2p2 invite NEWROOM
 a2p2 join
-a2p2 confirm
 a2p2 room leave ROOM
 ```
 
-`join` runs on the invited computer and takes the invite; `confirm` runs
-where it was made. Three admins (`invite --admin`) avoid this.
+`join` runs on the invited computer and takes the invite; say yes where
+`invite` waits (or run `a2p2 confirm` there). Three admins (`invite --admin`)
+avoid this.
 
 ## Replace a key on purpose
 
@@ -53,7 +52,7 @@ mv ~/.a2p2 ~/.a2p2.old
 ```
 
 Then, for each room, run `a2p2 invite ROOM` on an admin's computer (add
-`--admin` if it was an admin), `a2p2 join` here and `a2p2 confirm` there, and
+`--admin` if it was an admin) and `a2p2 join` here, say yes there, and
 remove the old machine as above. A second admin also confirms a new admin.
 The new home has no rooms, read marks or settings (`join` asks about
 networking). Delete `~/.a2p2.old` when done: it holds the old key.

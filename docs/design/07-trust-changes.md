@@ -116,7 +116,11 @@ is a member here.
 entries, and sending a file that looks like a secret or goes into a room
 where the person wants to be asked (D102), wait for a recorded confirmation
 naming exactly what is approved, given on the local page or by `a2p2 confirm` in a
-terminal (always-on machines are often headless). Turning networking on
+terminal (always-on machines are often headless). `a2p2 invite` and `a2p2 room
+remove` at a terminal ask that same question themselves, so the person who
+started the step answers it where they are (D249). `invite` waits for the
+request made with its invite, and drops what was typed before the question, so
+an early `yes` approves nothing. Turning networking on
 and accepting a join invite are decided at a terminal, by `a2p2 net on`
 and `a2p2 join`, each with a typed `yes` that the daemon records; the page
 offers neither. `join` on a machine with networking off turns it on to

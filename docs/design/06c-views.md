@@ -204,14 +204,14 @@ cursor advances for every scanned row, including hidden messages.
 history filtered to the messages whose shown text holds TEXT, a
 case-insensitive substring of the newest version's text: the newest limit
 of them, newest last as history prints. Without `--room` every room is
-read, and `--before`, which names one room's message, is then refused
-without `--room`. Search compares the current text before loading file
+read, for history as for search, and `--before` takes a message of any of
+them: its place (time, author, position, id) is one order for all rooms
+(D248). Search compares the current text before loading file
 details or a parent preview. After each room it keeps the newest page
 across the rooms read so far, in the same order as history. It retains
 correspondent IDs from each room's page to detect ambiguous short IDs.
 History and search take room IDs and display labels from one room list.
-Plain history defaults to the local room, whose fixed label needs no
-room list. Only the final page gets shown-text receipts, and only when the caller
+Only the final page gets shown-text receipts, and only when the caller
 names an agent (on the CLI, `a2p2 history` without `--as LABEL`
 or `--person` run anonymously and create no shown-text receipt, so a later `ack`
 or `fetch` returns `not_shown` until the agent reads with `--as`, `--person`, or

@@ -161,7 +161,7 @@ func uiCmd(c *cmd, args []string) error {
 	if err := c.call("ui", nil, &u, nil); err != nil {
 		return err
 	}
-	remote := !*printOnly && getenv("SSH_CONNECTION") != ""
+	remote := getenv("SSH_CONNECTION") != ""
 	return showUI(c.stdout(), c.stderr(), u.URL, *printOnly || remote, remote, openURL)
 }
 
@@ -248,7 +248,7 @@ func showUI(w, note io.Writer, url string, printOnly, remote bool, open func(str
 		if u, err := neturl.Parse(url); err == nil && u.Port() != "" {
 			port = u.Port()
 		}
-		fmt.Fprintln(note, "This shell is over SSH, so no browser was opened on this computer. On your own computer, run "+
+		fmt.Fprintln(note, "This shell is over SSH, so the page is on the other side of the connection. On your own computer, run "+
 			"ssh -L "+port+":127.0.0.1:"+port+" with this host, then open the address there.")
 	}
 	if printOnly {

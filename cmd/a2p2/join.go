@@ -96,7 +96,7 @@ func join(c *cmd, args []string) error {
 	}
 	approved = true
 	if !*noWait {
-		fmt.Fprintln(c.stderr(), "Waiting for approval. Run a2p2 confirm on the admin machine; it shows a fingerprint that must be this one:")
+		fmt.Fprintln(c.stderr(), "Waiting for approval. Say yes where a2p2 invite waits on the admin machine, or run a2p2 confirm there. The fingerprint shown there must be this one:")
 		st, err := cl.BriefStatus(c.ctx)
 		if err != nil {
 			return err

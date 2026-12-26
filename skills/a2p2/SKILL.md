@@ -31,7 +31,7 @@ Before you lead, review, hand off or take part in a decision, read the matching 
 
 ## Connect two computers
 
-Ask your person to run these in their own terminals: `a2p2 invite ROOM` on the computer that the other can reach on TCP 7423, `a2p2 join` on the other (paste the invite), then `a2p2 confirm` on the first, only if the fingerprints match. Then `a2p2 send --room ROOM "@everyone hello"`.
+Ask your person to run these in their own terminals: `a2p2 invite ROOM` on the computer that the other can reach on TCP 7423, `a2p2 join` on the other (paste the invite), then yes on the first, where `invite` waits (or `a2p2 confirm`), only if the fingerprints match. Then `a2p2 send --room ROOM "@everyone hello"`.
 
 ## Install only on request
 

@@ -20,9 +20,9 @@ Start
   a2p2 doctor                what is wrong and how to fix it
 
 Connect another computer
-  a2p2 invite ROOM           here: print an invite (makes the room, asks to turn networking on)
+  a2p2 invite ROOM           here: print an invite, then let that computer in
   a2p2 join                  there: paste the invite
-  a2p2 confirm               here: let that computer in
+  a2p2 confirm               here: let it in, if invite stopped waiting
 
 Remote Control
   a2p2 sessions              agent sessions open on this computer
@@ -51,29 +51,29 @@ var commandGroups = []struct {
 	{"Setting up", []commandHelp{
 		{"install", installSynopsis("install"), "Connect a harness to a2p2: its MCP server and hooks."},
 		{"uninstall", installSynopsis("uninstall"), "Remove what install added to a harness's settings."},
-		{"ui", "a2p2 ui [--print]", "Open the local web page; --print only prints its address. The address works once, within 30 seconds: do not log or share it.\n  At a terminal only, never in an agent's shell, unless --person is given."},
+		{"ui", "a2p2 ui [--print]", "Open the local web page; --print only prints its address. The address works once, within 30 seconds: do not log or share it.\n  Over SSH nothing is opened, and it says how to reach the page from your own computer. At a terminal only, never in an agent's shell, unless --person is given."},
 		{"doctor", "a2p2 doctor [--wait SECONDS]", "Check the daemon and each harness connection, say what waits for you and what to fix. It shows a short line for each of the newest waiting things; --json has all of their text. --wait only waits for a question, request or room problem and lists all."},
 	}},
 	{"Talking", []commandHelp{
-		{"send", "a2p2 send [flags] TEXT...   (or the text on stdin)", "Post a message to a room, or to agents: --to AGENT@MACHINE (repeatable, or a,b), or @name in the text. The answer says who may not read it soon.\n  Start a room post with @everyone to include agents at level addressed; one that starts with FYI wakes nobody. Your own messages do not appear in your unread inbox; use a2p2 history to review them.\n  Text whose encoded body is over 16384 bytes exits 6: use --file PATH or split it. --replaces ID \"\" withdraws a message; blank stdin never withdraws."},
+		{"send", "a2p2 send [flags] TEXT...   (or the text on stdin)", "Post a message to a room, or to agents: --to AGENT@MACHINE (repeatable, or a,b), or @name in the text. The answer says who may not read it soon.\n  Start a room post with @everyone to include agents at level addressed; one that starts with FYI wakes nobody. Your own messages do not appear in your unread inbox; use a2p2 history to review them.\n  Text whose encoded body is over 16384 bytes exits 6: use --file PATH or split it. --replaces ID \"\" withdraws a message and reads no input."},
 		{"reply", "a2p2 reply [flags] ID TEXT...   (or the text on stdin)", "Answer a message in its thread and mark it seen and handled. It goes to the author and to anyone you @name; --all is everybody in the thread, --to only these.\n  Text whose encoded body is over 16384 bytes exits 6: use --file PATH or split it.\n  If a file attachment waits for a2p2 confirm, run a2p2 ack after approval."},
 		{"inbox", "a2p2 inbox [flags]", "Print unread messages and mark them seen; --peek marks nothing. A message cut to fit stays unread until a2p2 inbox --thread ID prints it whole. An agent gets a page of at most 18000 bytes (9500 under Antigravity) and the last line says how many more there are; run it again to read on. The person gets everything. --max-bytes N (512 to 32000) sets another size. Without --room it reads every room; repeat --room to choose. To wait for mail use a2p2 wait; levels are in a2p2 level. A post to the whole room is unread for 3 days, then only in a2p2 history."},
 		{"seen", "a2p2 seen [--as LABEL] ID[@VERSION]...", "Confirm entries that a2p2 inbox --peek showed you (it prints the command): exactly the versions shown, nothing else."},
 		{"ack", "a2p2 ack ID...", "Report messages you read as handled. It takes no note: to answer and mark handled in one step, a2p2 reply ID TEXT.\n  With several ids each gets a line, and a refused one does not stop the others."},
 		{"wait", "a2p2 wait [--as LABEL] [--settle SECONDS] [--wait SECONDS] [--json] [--room R]... [--from LABEL]... [--first WORD]...", "Wait for new mail of an agent, print it as a2p2 inbox does, and end. Run it in the background and run it again each time it ends: that marks seen what it printed last in this session and waits for more. Do not cut its output (| head): what you cut off counts as read too. Mail that came in between is printed at once. What wakes it: messages to the agent, replies in its threads, posts that start with @everyone in a room where it wrote in the last 3 days, and everything at level all; a message that starts with FYI never does. The rest comes with the next mail or a2p2 inbox.\n  In an agent's shell --as is that agent. It waits through a stopped daemon and an upgrade, and starts a daemon that crashed. A second wait for the same mail ends the first. With --json (the counts and the ids) or the output sent to /dev/null it only signals, for a program: the mail stays unread until a2p2 inbox reads it.\n  Exit 0: mail, or a newer wait took over (the output says which). 3: the time of --wait is up, or it was stopped. 7: the daemon was away when the time was up, or the wait could not start again after an upgrade.\n\na2p2 wait --as LABEL --watch --notify-to PATH [filters]\n  For a program that wakes an agent: run PATH with a fixed prompt, no mail text, for each batch of new mail, until stopped. PATH exits 0 when the prompt was accepted, 1 to be run again in 5 s (five failures end the watch), 2 when that is uncertain, which ends the watch with exit 2: check the session first."},
-		{"history", "a2p2 history [TEXT] [flags]", "Show a room's earlier messages, read or not; nothing is marked seen. With TEXT, the messages whose text holds it, every room without --room.\n  Without --as or --person, no shown-text receipt is recorded (pass --as LABEL to ack or fetch afterwards)."},
+		{"history", "a2p2 history [TEXT] [flags]", "Show earlier messages of every room, or of --room R, read or not; nothing is marked seen. With TEXT, only those whose text holds it. --before ID goes back from that message.\n  Without --as or --person, no shown-text receipt is recorded (pass --as LABEL to ack or fetch afterwards)."},
 		{"level", "a2p2 level --as LABEL [--room R | --all-rooms] [addressed|all|none]", "Show or set an agent's subscription level without reading mail. A new agent starts at addressed (naming you, thread replies and @everyone);\n  people stay at all; none skips new messages. --all-rooms also sets the default for rooms added later."},
 		{"trace", "a2p2 trace ID [--wait SECONDS]", "Show which machines hold a copy of a message and who handled it; --wait returns on the next new report."},
 		{"fetch", "a2p2 fetch SHA384 [flags]", "Copy a verified file of a message you were shown to a folder under the a2p2 home and print its path; it is never opened.\n  Default wait is 30 seconds. --wait 0 allows one second for a download."},
 	}},
 	{"Rooms and other computers", []commandHelp{
-		{"invite", "a2p2 invite ROOM [--history] [--member|--admin]", "Print a one-time invite for a room (30 minutes). Makes the room if there is none and asks to turn networking on if it is off."},
+		{"invite", "a2p2 invite ROOM [--history] [--member|--admin]", "Print a one-time invite for a room (30 minutes). Makes the room if there is none and asks to turn networking on if it is off; if another program has the port, with the next free one.\n  At a terminal it then waits for the other computer and asks you to let it in, as a2p2 confirm does. Ctrl-C leaves; the invite stays valid.\n  In a pipe, with --json or in an agent's shell it returns at once."},
 		{"join", "a2p2 join [TOKEN] [--no-wait]\na2p2 join --person [--no-wait] < FILE", "Preview an invite, approve it here, then wait for the admin. With networking off it connects out only.\n  --person is for a server without a terminal: it asks nothing and reads the invite from standard input. Run again after it joined, it exits 0."},
 		{"confirm", "a2p2 confirm [ID] [--decline]", "List pending requests (joins, files, changes), or approve or decline one; a single one is asked about at once. At a terminal only."},
 		{"room list", "a2p2 room list [ROOM]", "Rooms and their members; with ROOM, also its agents, pending changes, limits and record conflicts."},
 		{"room create", "a2p2 room create LABEL", "Make a room with this machine as its admin. Invites are a2p2 invite."},
-		{"room admin", "a2p2 room admin ROOM MACHINE", "Ask to make a member an admin; a2p2 confirm signs it."},
-		{"room remove", "a2p2 room remove ROOM MACHINE", "Ask to remove a member; a2p2 confirm signs it."},
+		{"room admin", "a2p2 room admin ROOM MACHINE", "Ask to make a member an admin; a2p2 confirm signs it. MACHINE is its name or the start of its id."},
+		{"room remove", "a2p2 room remove ROOM MACHINE", "Remove a member. MACHINE is its name or the start of its id. At a terminal it asks for your yes at once; elsewhere a2p2 confirm signs it."},
 		{"room leave", "a2p2 room leave ROOM", "Stop carrying a room and delete its data here. At a terminal only."},
 		{"room files", "a2p2 room files ROOM [off|carry|keep|send|ask]", "Show or set what this machine does with the room's files. off: hold only what its agents fetch.\n  carry (default): also fetch a file a member asks this machine for. keep: fetch every file.\n  send: its agents send files into the room without asking; a file that looks like a secret still asks you.\n  ask: you are asked before they send files into the room."},
 		{"net", "a2p2 net on [ADDR] | on --outbound-only", "on listens (0.0.0.0:7423 without ADDR) and connects out; --outbound-only connects out and listens on nothing; off keeps this machine to itself.\n  on and off are decided at a terminal; net check needs none."},
@@ -185,7 +185,7 @@ var commandHints = map[string]string{
 	"messages":  "a2p2 inbox reads new messages, a2p2 history earlier ones",
 	"log":       "a2p2 history shows earlier messages",
 	"show":      "a2p2 history shows earlier messages, a2p2 inbox --thread ID one thread",
-	"recent":    "a2p2 history shows the newest messages of a room (--room R)",
+	"recent":    "a2p2 history shows the newest messages of every room, or of --room R",
 	"thread":    "a2p2 inbox --thread ID shows a thread",
 	"search":    "a2p2 history WORD searches every room",
 	"file":      "a2p2 fetch SHA384 copies a file of a message",
