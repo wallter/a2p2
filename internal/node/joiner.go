@@ -58,8 +58,6 @@ func (r *Rooms) labelChanged(room, held, approved string) string {
 		display.Isolate(display.EscapeDisplay(r.ShownLabel(room, approved))) + " as the preview showed; the label of a room cannot change"
 }
 
-const acceptTries = 3
-
 var joinCodes = []string{wire.CodeBadSecret, wire.CodeDeclined, wire.CodeRevoked, wire.CodeExpired, wire.CodeRemoved}
 
 func knownCode(s string) string {
@@ -145,7 +143,12 @@ type JoinOutcome struct {
 	Role    string
 	History bool
 	Note    string
+	Retry   time.Duration // with JoinLimited
 }
+
+// JoinLimited is the state of a join that the admin's computer puts off, as it
+// takes few at a time: nothing is wrong, and the accept is to be sent again.
+const JoinLimited = "limited"
 
 func NewJoiner(r *Rooms, t wire.JoinTransport, o JoinerOpts) *Joiner {
 	if o.Sleep == nil {

@@ -71,6 +71,7 @@ const MaybeRemovedText = "this machine may have been removed from this room; ask
 
 type Surface struct {
 	m         *Machine
+	opened    time.Time
 	act       activeMarks
 	sessions  sessionMemory
 	r         *Rooms
@@ -108,7 +109,7 @@ type Surface struct {
 }
 
 func OpenSurface(ctx context.Context, m *Machine, r *Rooms, o SurfaceOpts) (*Surface, error) {
-	s := &Surface{m: m, r: r, j: o.Joiner, book: o.Book, name: o.Name, addrs: o.Addrs, local: localRoomID(m.ID),
+	s := &Surface{m: m, opened: m.now(), r: r, j: o.Joiner, book: o.Book, name: o.Name, addrs: o.Addrs, local: localRoomID(m.ID),
 		net: o.Network, fault: o.NetworkFault, onNet: o.OnNetwork, onReached: o.OnReached, notMb: o.NotMember,
 		probe: o.Probe, reach: o.Reach, resolve: o.Resolve, notAdv: o.NotAdvertised,
 		board: o.AgentStatus, live: o.Live}

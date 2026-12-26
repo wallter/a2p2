@@ -124,8 +124,9 @@ valid label (section 0), records it with the join, and shows it as the
 name of that machine where no entry names it (the creator of a room).
 `room.create` is the create entry id the joiner pins; the signed log must
 begin with that entry. `member` is true when the key is a member already:
-`role` and `history` are then the ones it has, approval signs nothing and
-returns the log, and the request shown to the person says so. The terms
+`role` and `history` are then the ones it has, whatever the invite says, and
+its `accept` is answered 200 signed at once: no person is asked and nothing is
+signed. (Up to v0.24 a person of the admin machine approved it.) The terms
 shown in a preview are recorded on both sides; if they no longer hold at
 accept or at approval, the invite is refused with `revoked` and a new one
 is needed. The joiner records the approved preview before it sends
@@ -156,9 +157,16 @@ not count as caught up. After signed, the
 answer stays signed, expired or not, while the key is a member; once it is
 removed the answer is 403 `removed`. A pending promotion of the joiner
 (third admin) is visible in the returned log as an entry waiting for a
-second admin. A key that left locally but is still a member gets no
-shortcut: a fresh invite goes through previewed, accepted and signed (no
-new grant is signed if it is still a member; approval returns the log).
+second admin. A key that left locally but is still a member needs a fresh
+invite too, previewed and accepted by its person.
+
+**The address of an admin machine that moved.** A member joins again with an
+invite of that machine, and dials the addresses of the invite from the accept
+on, also after a restart. An invite cannot send a member to a wrong machine: the
+joiner takes terms only from the key whose fingerprint the invite holds, in the
+TLS handshake and before it sends anything, and records the addresses for that
+key alone. Every later connection to them expects that key again, so a wrong
+address can only fail. A preview changes no address.
 
 | Status | `error` | Meaning |
 |---|---|---|
@@ -171,7 +179,8 @@ The joiner polls every `retry_ms` (5 s) while the admin machine answers, so it
 notices an approval within seconds. While that machine does not answer, a waiting
 `a2p2 join` doubles the interval up to 60 s. The daemon, which goes on after it,
 then takes a tenth of the time since the first poll it missed, at least 5 s and at
-most 60 s, also when another key answers at the address. An accept answered 429 or 503 is sent again after its
-`Retry-After` (at most 60 s), three times in all. It stops on signed with `more` false, refused or expired,
+most 60 s, also when another key answers at the address. The daemon does not send an accept answered 429 or 503 again: it tells the
+command for how long the join is put off (`Retry-After`, at most 60 s), and
+`a2p2 join` says so, waits and accepts again. It stops on signed with `more` false, refused or expired,
 and tells the person the outcome.
 

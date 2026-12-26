@@ -108,7 +108,7 @@ func TestUnknownHashPollsInFlightTogetherSpendNoMoreThanTheBudget(t *testing.T) 
 	}
 }
 
-func TestAnAcceptAnswered429IsSentAgainAfterTheStatedDelay(t *testing.T) {
+func TestAnAcceptThatTheAdminPutsOffSaysForHowLong(t *testing.T) {
 	t.Parallel()
 	clock := lclock()
 	a, b := newLNode(t, "a", clock), newLNode(t, "b", clock)
@@ -132,10 +132,12 @@ func TestAnAcceptAnswered429IsSentAgainAfterTheStatedDelay(t *testing.T) {
 		t.Fatalf("the key's budget is not spent: %d", rp.Status)
 	}
 	start := *clock
-	if o := b.accept(j, tok, 0); o.State != wire.JoinStateAccepted {
-		t.Fatalf("accept after a 429: %+v", o)
+	o, err := j.JoinAccept(ctx, tok, previewOf(j, tok), 0)
+	if err != nil || o.State != JoinLimited || o.Retry <= 0 || o.Retry > time.Minute || !clock.Equal(start) {
+		t.Fatalf("accept answered 429: %+v after %s", o, clock.Sub(start))
 	}
-	if waited := clock.Sub(start); waited <= 0 || waited > time.Minute {
-		t.Fatalf("the joiner waited %s", waited)
+	*clock = clock.Add(o.Retry)
+	if o := b.accept(j, tok, 0); o.State != wire.JoinStateAccepted {
+		t.Fatalf("accept after the stated delay: %+v", o)
 	}
 }

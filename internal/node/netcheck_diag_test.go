@@ -35,7 +35,7 @@ func TestMemberNetCheckClosesWithTheInterceptedAndOnLinkAdvice(t *testing.T) {
 		{"on a network this machine is attached to", wire.AddrCheck{Result: wire.ProbeUnreachable, OnLink: true, Detail: "connect: no route to host"},
 			"No member could be reached. " + OnLinkAdviceFor(runtime.GOOS)},
 		{"unreachable elsewhere", wire.AddrCheck{Result: wire.ProbeUnreachable, Detail: "connect: no route to host"},
-			"No member could be reached from here: check that this network lets connections out"},
+			"No member could be reached from here: check that at least one member is running with networking on"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			book := addrbook.NewBook()

@@ -2,6 +2,7 @@ package node
 
 import (
 	"context"
+	"encoding/hex"
 	"errors"
 	"slices"
 	"time"
@@ -63,7 +64,12 @@ func (s *Surface) JoinAccept(ctx context.Context, token, preview string, wait ti
 	if err := s.dials(); err != nil {
 		return JoinOutcome{}, err
 	}
-	return s.j.joinAccept(ctx, token, preview, min(wait, MaxWait), nil, s.book)
+	o, err := s.j.joinAccept(ctx, token, preview, min(wait, MaxWait), nil, s.book)
+	if tok, bad := core.DecodeToken(token); err == nil && bad == nil && s.onReached != nil {
+		// It answered: pull now, not after the pause that its old address earned.
+		s.onReached(hex.EncodeToString(tok.Fingerprint[:]))
+	}
+	return o, err
 }
 
 func (s *Surface) ResumeJoins(ctx context.Context, wait time.Duration) ([]JoinOutcome, error) {

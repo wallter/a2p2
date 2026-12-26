@@ -195,7 +195,6 @@ func TestAllowJoinOvertakenByAnotherOfTheSameRoomEnds(t *testing.T) {
 	j, tok := b.joiner(jn), a.invite(room, RoleMember, false)
 	b.preview(j, tok)
 	b.accept(j, tok, 0)
-	a.confirm(a.onlyRequest(room).ID)
 	if _, err := j.Resume(ctx, 0); err != nil {
 		t.Fatal(err)
 	}
@@ -215,8 +214,8 @@ func TestAllowLostAcceptIsNotSentAgainAfterTheEnd(t *testing.T) {
 	b.netOn()
 	tok := a.allowedInvite(room)
 	hook(t, a.m, "join:accept", func() error { return errors.New("lost") })
-	if o, err := b.allowedJoin(tok); err == nil {
-		t.Fatalf("the accept was not lost: %+v", o)
+	if o, err := b.allowedJoin(tok); err != nil || o.State != JoinLimited {
+		t.Fatalf("the accept was not lost: %+v %v", o, err)
 	}
 	a.m.testHook = nil
 	*clock = clock.Add(6 * time.Minute)

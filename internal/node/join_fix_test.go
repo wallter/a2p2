@@ -73,12 +73,8 @@ func TestJoinOldInviteCannotUndoALeave(t *testing.T) {
 	if _, err := j.JoinAccept(ctx, tokY, previewOf(j, tokY), 0); !errors.Is(err, ErrRoomChanged) {
 		t.Fatalf("accept of a preview made before the leave: %v", err)
 	}
-	a.confirm(a.onlyRequest(room).ID)
-	if os := b.resume(b.joiner(jn), time.Minute); len(os) != 0 {
-		t.Fatalf("a join ended by the leave resumed: %+v", os)
-	}
-	if b.r.rooms[room] != nil {
-		t.Fatal("an approval that landed after the leave pinned the room again")
+	if os := b.resume(b.joiner(jn), time.Minute); len(os) != 0 || b.r.rooms[room] != nil {
+		t.Fatalf("after the leave: joins %+v, held %v", os, b.r.rooms[room] != nil)
 	}
 	for _, tok := range []string{tok1, tokX} {
 		if _, err := b.joiner(jn).JoinPreview(ctx, tok); !errors.Is(err, ErrInviteUsed) {
@@ -171,16 +167,13 @@ func TestJoinRejoinWhoseTermsChangedIsRefused(t *testing.T) {
 	tok = a.invite(room2, RoleMember, false)
 	jc := c.joiner(jn)
 	c.preview(jc, tok)
-	c.accept(jc, tok, 0)
-	q := a.onlyRequest(room2)
-	if q.Action != ActionRejoin || q.Role != RoleMember || q.History {
-		t.Fatalf("rejoin request: %+v", q)
+	a.change(room2, Change{Kind: core.EntryRemove, Target: c.id})
+	if o := c.accept(jc, tok, 0); o.State != wire.JoinStateRefused || o.Reason != wire.CodeRevoked {
+		t.Fatalf("accept of a machine removed since: %+v", o)
 	}
-	a.change(room2, Change{Kind: core.EntryAdmin, Target: c.id})
-	if cf, err := a.r.Confirm(ctx, q.ID, true, ConfirmOpts{}); err != nil || cf.State != store.RequestFailed || cf.Reason != ReasonTermsMoved {
-		t.Fatalf("approval after the terms changed: %+v %v", cf, err)
+	if qs := a.requests(room2); len(qs) != 0 {
+		t.Fatalf("requests: %+v", qs)
 	}
-	wantOutcome(t, c.resume(jc, time.Minute), wire.JoinStateRefused, wire.CodeRevoked)
 }
 
 func TestJoinPagesInArrivalOrderAcrossAConcurrentEntryAndACrash(t *testing.T) {

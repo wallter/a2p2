@@ -109,8 +109,8 @@ func Advice(nc NetCheck) string {
 	case len(reached) == 0 && firstAddr(nc, wire.ProbeUnreachable, true) != nil:
 		return "No member could be reached. " + OnLinkAdviceFor(runtime.GOOS)
 	case len(reached) == 0:
-		return "No member could be reached from here: check that this network lets connections out (a firewall, " +
-			"proxy or VPN may block them) and that at least one member is running with networking on."
+		return "No member could be reached from here: check that at least one member is running with networking on, that its " +
+			"address is still the one above, and that this network lets connections out (a firewall, proxy or VPN may block them)."
 	case nc.State == NetworkOutbound:
 		s := fmt.Sprintf("This machine connects out only, which works while one member of each room accepts "+
 			"connections; %d of %d members were reached", len(reached), len(nodes))

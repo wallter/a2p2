@@ -161,18 +161,12 @@ func TestJoinAgainAfterLeavingLocallySignsNoNewGrant(t *testing.T) {
 	if p := b.preview(j, tok); p.Role != RoleMember {
 		t.Fatalf("a member's preview shows the role it has: %+v", p)
 	}
-	b.accept(j, tok, 0)
-	q := a.onlyRequest(room)
-	if q.Action != ActionRejoin || q.Node != b.id {
-		t.Fatalf("request: %+v", q)
+	if o := b.accept(j, tok, 0); o.State != wire.JoinStateSigned || o.Role != RoleMember {
+		t.Fatalf("outcome: %+v", o)
 	}
-	if c := a.confirm(q.ID); len(c.Entries) != 0 || c.Reason != ReasonNoGrant {
-		t.Fatalf("confirmation: %+v", c)
+	if qs := a.requests(room); len(qs) != 0 || a.r.signs != signs {
+		t.Fatalf("a machine that is still a member: requests %+v, %d entries signed", qs, a.r.signs-signs)
 	}
-	if a.r.signs != signs {
-		t.Fatal("a grant was signed for a machine that is still a member")
-	}
-	wantOutcome(t, b.resume(j, time.Minute), wire.JoinStateSigned, "")
 	sameState(t, "after joining again", a.state(room), b.state(room))
 }
 
@@ -208,13 +202,10 @@ func TestJoinRestoredMachineThatKnowsNoCurrentMemberCatchesUp(t *testing.T) {
 	tok := c.invite(room, "", false)
 	j := b.joiner(jn)
 	b.preview(j, tok)
-	b.accept(j, tok, 0)
-	if q := c.onlyRequest(room); q.Action != ActionRejoin || q.Node != b.id {
-		t.Fatalf("request on c: %+v", q)
-	}
 	signs := c.r.signs
-	c.confirm(c.onlyRequest(room).ID)
-	wantOutcome(t, b.resume(j, time.Minute), wire.JoinStateSigned, "")
+	if o := b.accept(j, tok, 0); o.State != wire.JoinStateSigned {
+		t.Fatalf("outcome: %+v", o)
+	}
 	if c.r.signs != signs {
 		t.Fatal("a grant was signed for a machine that is still a member")
 	}

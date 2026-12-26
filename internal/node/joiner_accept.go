@@ -77,24 +77,12 @@ func (j *Joiner) joinAccept(ctx context.Context, token, preview string, wait tim
 		}
 		return nil
 	}
-	var rp wire.JoinReply
-	var a wire.JoinAnswer
-	for try := 1; ; try++ {
-		rp, a, err = j.call(ctx, joinAddrs(tok), check, wire.JoinRequest{Op: wire.JoinAccept, Invite: h, Proof: j.proof(tok), Terms: p.ID})
-		if err != nil {
-			return JoinOutcome{}, unreachableAdmin(tok, err)
-		}
-		if rp.Status != wire.JoinStatusTooManyRequests && rp.Status != wire.JoinStatusServiceUnavailable {
-			break
-		}
-
-		if try == acceptTries {
-			return JoinOutcome{}, codedErr(ErrorRateLimited,
-				"the admin machine is limiting joins; accept again in %s", max(rp.RetryAfter, time.Second).Round(time.Second))
-		}
-		if err := j.o.Sleep(ctx, min(max(rp.RetryAfter, time.Second), JoinRetryMax)); err != nil {
-			return JoinOutcome{}, err
-		}
+	rp, a, err := j.call(ctx, joinAddrs(tok), check, wire.JoinRequest{Op: wire.JoinAccept, Invite: h, Proof: j.proof(tok), Terms: p.ID})
+	if err != nil {
+		return JoinOutcome{}, unreachableAdmin(tok, err)
+	}
+	if rp.Status == wire.JoinStatusTooManyRequests || rp.Status == wire.JoinStatusServiceUnavailable {
+		return JoinOutcome{State: JoinLimited, Room: rec.Room, Retry: min(max(rp.RetryAfter, time.Second), JoinRetryMax)}, nil
 	}
 	switch {
 	case rp.Status == wire.JoinStatusForbidden:

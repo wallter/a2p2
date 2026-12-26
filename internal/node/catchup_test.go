@@ -117,7 +117,7 @@ func TestConfirmBeforeCatchingUpNeedsTheExplicitOverrideAndRecordsIt(t *testing.
 	_ = room
 }
 
-func TestARejoinApprovalIsNotGatedOnCatchingUp(t *testing.T) {
+func TestAMemberJoinsAgainThoughTheAdminHasNotCaughtUp(t *testing.T) {
 	t.Parallel()
 	clock := lclock()
 	jn := newJoinNet()
@@ -132,13 +132,8 @@ func TestARejoinApprovalIsNotGatedOnCatchingUp(t *testing.T) {
 	j := b.joiner(jn)
 	tok := a.invite(room, RoleMember, true)
 	b.preview(j, tok)
-	b.accept(j, tok, 0)
-	qs := a.requests(room)
-	if len(qs) != 1 || qs[0].Action != ActionRejoin {
-		t.Fatalf("requests: %+v", qs)
-	}
-	if cf, err := a.r.Confirm(context.Background(), qs[0].ID, true, ConfirmOpts{}); err != nil || cf.State != store.RequestApproved {
-		t.Fatalf("rejoin approval: %+v %v", cf, err)
+	if o := b.accept(j, tok, 0); o.State != wire.JoinStateSigned {
+		t.Fatalf("outcome: %+v", o)
 	}
 }
 

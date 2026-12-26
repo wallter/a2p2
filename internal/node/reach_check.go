@@ -57,7 +57,12 @@ func (r *Reacher) candidates(peers []string) map[string][]string {
 }
 
 func (r *Reacher) CheckFamilies(ctx context.Context, by map[string][]string, force bool) Reach {
-	all := askList(r.o.Addrs())
+	advertised := r.o.Addrs()
+	all := askList(advertised)
+	if len(all) == 0 && len(advertised) > 0 {
+		r.set(Reach{State: ReachUnknown, Why: "members test IP addresses only, and this machine advertises a name"}, true, r.o.Now())
+		return r.Get()
+	}
 	if len(all) == 0 {
 		r.set(Reach{State: ReachNo, Why: "this machine advertises no address"}, true, r.o.Now())
 		return r.Get()

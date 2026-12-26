@@ -39,6 +39,7 @@ func (s *Surface) SendNotes(ctx context.Context, in SendInput, sent Sent) []stri
 		s.namesNote(ctx, in, sent),
 		s.notToldNote(ctx, in, sent.NotTold),
 		s.awayNote(ctx, sent.Room, sent.To),
+		s.cutNote(ctx, sent),
 		s.postNote(ctx, in, sent),
 		s.personNote(in, sent.To),
 	}, func(n string) bool { return n == "" })

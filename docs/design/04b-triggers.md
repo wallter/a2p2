@@ -287,8 +287,8 @@ started then is cut at 15 s. The join route limits each source address,
 and each IPv6 /64 at 4 times as much, with budgets for bodies read
 (before the body is read), opens and polls (PROTOCOL 5.3). A poll by hash
 is looked up before it is charged to the budget for unknown invites, and
-a joiner sends an accept answered 429 or 503 again after the stated
-delay.
+`a2p2 join` sends an accept answered 429 or 503 again after the stated
+delay, and says for how long it waits.
 
 **What a flood can still do.** [Security](../../SECURITY.md#a-host-that-reaches-your-listening-port)
 has it in short. The numbers:

@@ -30,7 +30,7 @@ func (l *pollLink) Join(ctx context.Context, addrs []string, check func(string) 
 	}
 	rp, err := l.joinLink.Join(ctx, addrs, check, body)
 	var a wire.JoinAnswer
-	if err == nil && json.Unmarshal(rp.Body, &a) == nil && a.State == wire.JoinStateSigned {
+	if err == nil && q.Op == wire.JoinPoll && json.Unmarshal(rp.Body, &a) == nil && a.State == wire.JoinStateSigned {
 		l.mu.Lock()
 		l.pages++
 		l.mu.Unlock()
@@ -71,9 +71,7 @@ func TestJoinOfAHeldRoomThroughAnAdminItDoesNotKnowYetAcrossPages(t *testing.T) 
 	tok := c.invite(room, RoleMember, false)
 	j := b.linkJoiner(link)
 	b.preview(j, tok)
-	b.accept(j, tok, 0)
-	c.confirm(c.onlyRequest(room).ID)
-	wantOutcome(t, b.resume(j, time.Minute), wire.JoinStateSigned, "")
+	wantOutcome(t, []JoinOutcome{b.accept(j, tok, time.Minute)}, wire.JoinStateSigned, "")
 	if len(afterFirst) == 0 || afterFirst[0] != rows {
 		t.Fatalf("after page one b's log has %v rows, had %d: page one must commit nothing", afterFirst, rows)
 	}
@@ -194,8 +192,6 @@ func TestJoinOfAHeldRoomGivesUpWhenWhatItKeepsPassesTheLimit(t *testing.T) {
 		link := &pollLink{joinLink: joinLink{jn, v}}
 		j := v.linkJoiner(link)
 		v.preview(j, tok)
-		v.accept(j, tok, 0)
-		x.confirm(x.onlyRequest(room).ID)
 		signChainAfter(t, x, room, 700)
 
 		if limit == "entries" {
@@ -204,7 +200,7 @@ func TestJoinOfAHeldRoomGivesUpWhenWhatItKeepsPassesTheLimit(t *testing.T) {
 			j.pendingBytes = 100 << 10
 		}
 		rows := v.logRows(room)
-		got := v.resume(j, time.Minute)
+		got := []JoinOutcome{v.accept(j, tok, time.Minute)}
 
 		wantOutcome(t, got, wire.JoinStateRefused, ReasonJoinServerNotMember)
 		if n := link.signedPages(); n > 2 {
@@ -240,11 +236,8 @@ func TestJoinOfAHeldRoomDoesNotChargeEntriesHeldHere(t *testing.T) {
 	tok := c.invite(room, RoleMember, false)
 	j := b.linkJoiner(link)
 	b.preview(j, tok)
-	b.accept(j, tok, 0)
-	c.confirm(c.onlyRequest(room).ID)
-
 	j.pendingLimit = 100
-	got := b.resume(j, time.Minute)
+	got := []JoinOutcome{b.accept(j, tok, time.Minute)}
 
 	wantOutcome(t, got, wire.JoinStateSigned, "")
 	if !failed {

@@ -71,11 +71,11 @@ func TestJoinAcceptNeedsTheApprovedPreviewIdentifier(t *testing.T) {
 	if _, err := j.JoinAccept(ctx, tok, p1.ID, 0); !errors.Is(err, ErrPreviewChanged) {
 		t.Fatalf("accept of a preview no longer stored: %v", err)
 	}
-	if o, err := j.JoinAccept(ctx, tok, p2.ID, 0); err != nil || o.State != wire.JoinStateAccepted {
+	if o, err := j.JoinAccept(ctx, tok, p2.ID, 0); err != nil || o.State != wire.JoinStateSigned {
 		t.Fatalf("accept: %+v %v", o, err)
 	}
-	if p := b.preview(j, tok); p.ID != p2.ID || p.State != wire.JoinStateAccepted {
-		t.Fatalf("a preview after the accept: %+v", p)
+	if _, err := j.JoinPreview(ctx, tok); !errors.Is(err, ErrInviteUsed) {
+		t.Fatalf("a preview after the accept: %v", err)
 	}
 
 	s := NewJoinServer(a.r)
@@ -306,6 +306,11 @@ func TestJoinStaleViewsReportWhatIsRecorded(t *testing.T) {
 	if o := b.accept(j, tok, 0); o.State != wire.JoinStateRefused || o.Reason != ReasonJoinLeft {
 		t.Fatalf("a join whose room was left while it polled: %+v", o)
 	}
+	c := newLNode(t, "c", clock)
+	jc := c.joiner(jn)
+	tok = a.invite(room, RoleMember, false)
+	c.preview(jc, tok)
+	c.accept(jc, tok, 0)
 	qs, err := a.r.Requests(ctx)
 	if err != nil || len(qs) != 1 || !qs[0].Deadline.Equal(clock.Add(JoinInviteTTL)) {
 		t.Fatalf("requests: %+v %v", qs, err)

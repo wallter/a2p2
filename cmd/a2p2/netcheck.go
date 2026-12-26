@@ -203,6 +203,7 @@ func printNetCheck(out io.Writer, nc node.NetCheck) {
 		if len(nc.Members) == 0 {
 			fmt.Fprintln(out, "  none: no other machine is in this machine's rooms")
 		}
+		told := map[string]bool{}
 		for _, m := range nc.Members {
 			who := short(m.Node)
 			if m.Name != "" {
@@ -219,6 +220,10 @@ func printNetCheck(out io.Writer, nc node.NetCheck) {
 			}
 			for _, a := range m.Addrs {
 				fmt.Fprintln(out, "  "+addrLine(a))
+			}
+			if m.NoAnswer != nil && !told[m.Node] {
+				told[m.Node] = true
+				fmt.Fprintln(out, "    "+m.NoAnswer.Text)
 			}
 		}
 	}

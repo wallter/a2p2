@@ -52,6 +52,11 @@ a port (D88).
   members passed on (not its own word) stays in a book, tried last, until
   it has failed for a day and five attempts; and a machine that stops
   listening altogether is still dialled at its last list until then.
+- **A name in `advertise`.** An entry can be `NAME:PORT` with a DNS name, so that a
+  computer whose address changes is found again without a new invite. Members look it up
+  at each new connection and dial only what the rule below lets through; the key is
+  checked as for any address. Members test IP addresses only, so `reachable by peers`
+  stays unknown for a computer that advertises names alone.
 - **What is dialled on another machine's word** (`internal/addrbook/rule.go`,
   F5 and F54 of the 2026-11-25 review, D71). An address a member gives
   for itself in its own request, or lists for another member in a

@@ -234,6 +234,10 @@ func TestAContactAfterASilenceAllowsOneTryAndKeepsTheFailureCount(t *testing.T) 
 		if !pb.until.Equal(until) {
 			t.Fatal("a second contact within the silence ended the back-off again")
 		}
+		s.PeerReached(b.id)
+		if pb.until.Equal(until) {
+			t.Fatal("an address that answered a check left the back-off as it was")
+		}
 		time.Sleep(SchedBackoffMax + time.Second)
 		s.failed(room, b.id, errUnreachable)
 		until = pb.until

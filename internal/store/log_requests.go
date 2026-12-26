@@ -25,9 +25,13 @@ func insertRequest(tx *sql.Tx, q Request) error {
 			return err
 		}
 	}
-	_, err := tx.Exec(`INSERT INTO requests (id, kind, action, room, node, name, role, history, seconds, created_at, state, admins, draft, terms)
-		VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)`, q.ID, q.Kind, q.Action, q.Room, q.Node, q.Name, q.Role, q.History, q.Seconds,
-		ms(q.Created), RequestPending, q.Admins, q.Draft, q.Terms)
+	state, decided := RequestPending, int64(0)
+	if q.State == RequestApproved {
+		state, decided = q.State, ms(q.DecidedAt)
+	}
+	_, err := tx.Exec(`INSERT INTO requests (id, kind, action, room, node, name, role, history, seconds, created_at, state, decided_at, admins, draft, terms)
+		VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`, q.ID, q.Kind, q.Action, q.Room, q.Node, q.Name, q.Role, q.History, q.Seconds,
+		ms(q.Created), state, decided, q.Admins, q.Draft, q.Terms)
 	return err
 }
 

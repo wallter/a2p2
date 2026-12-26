@@ -249,9 +249,6 @@ func requestText(q store.Request, label string, members []MemberInfo) string {
 		s = "make " + m + ", a member of " + room + ", an admin"
 	case ActionRemove:
 		s = "remove " + m + " from " + room
-	case ActionRejoin:
-		s = "let " + m + ", already a member of " + room + " as " + an(q.Role) + ", " + hist +
-			", fetch the room's log again; approving changes nothing"
 	default:
 		s = q.Action + " " + m + " in " + room
 	}

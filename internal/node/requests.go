@@ -49,8 +49,6 @@ func actionOf(st members.State, kind, target string) string {
 func requestAction(st members.State, q store.Request) string {
 	now := actionOf(st, q.Kind, q.Node)
 	switch {
-	case q.Action == ActionRejoin && slices.Contains(st.Members, q.Node):
-		return ActionRejoin
 	case q.Kind == string(core.EntryAdd) && q.Action == ActionAdmitAdmin && now == ActionAdmit:
 		return ActionAdmitAdmin
 	}
@@ -133,9 +131,7 @@ func (r *Rooms) prepared(ctx context.Context, rl *roomLog, q store.Request, hist
 	if q.Action == ActionAdmit || q.Action == ActionAdmitAdmin {
 		q.History = history
 	}
-	if q.Action != ActionRejoin {
-		q.Role = roleOf(q.Action)
-	}
+	q.Role = roleOf(q.Action)
 	if q.Action == ActionAdmitAdmin || q.Action == ActionPromote {
 		q.Admins = len(rl.st.Admins)
 	}

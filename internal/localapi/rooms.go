@@ -63,6 +63,8 @@ type (
 		Reason string `json:"reason,omitempty"`
 		Role   string `json:"role,omitempty"`
 		Note   string `json:"note,omitempty"`
+		// RetryMS: with state "limited", accept again after this.
+		RetryMS int64 `json:"retry_ms,omitempty"`
 	}
 
 	MemberReq struct {
@@ -131,6 +133,9 @@ type (
 
 		MayBeRemoved bool `json:"may_be_removed,omitempty"`
 
+		// AloneSince is the last contact with another computer about the room, if that is long ago.
+		AloneSince string `json:"alone_since,omitempty"`
+
 		// Quiet marks a room a short status leaves out.
 		Quiet bool `json:"quiet,omitempty"`
 
@@ -160,7 +165,7 @@ type (
 func RoomOf(r node.RoomInfo) Room {
 	out := Room{ID: r.ID, Label: r.Label, Members: []Member{}, Admins: append([]string{}, r.Admins...), Pending: []Change{},
 		NoEffect: []NoEffect{}, Forks: []Fork{}, Limits: append([]string{}, r.Limits...), Waiting: len(r.Requests),
-		MayBeRemoved: r.MayBeRemoved, Note: r.Note, Quiet: r.Quiet}
+		MayBeRemoved: r.MayBeRemoved, AloneSince: Time(r.AloneSince), Note: r.Note, Quiet: r.Quiet}
 	for _, m := range r.Members {
 		out.Members = append(out.Members, Member{Node: m.Node, Name: m.Name, Admin: m.Admin})
 	}
@@ -191,6 +196,10 @@ func roomsOf(rs []node.RoomInfo) []Room {
 func PreviewOf(p node.Preview) PreviewResp {
 	return PreviewResp{Room: JoinRoom{ID: p.Room, Label: p.Label}, Role: p.Role,
 		History: p.History, Member: p.Member, Admin: p.Admin, Expires: Time(p.Expires), Preview: p.ID, Joined: p.State == wire.JoinStateSigned}
+}
+
+func acceptOf(o node.JoinOutcome) AcceptResp {
+	return AcceptResp{State: o.State, Room: o.Room, Reason: o.Reason, Role: o.Role, Note: o.Note, RetryMS: o.Retry.Milliseconds()}
 }
 
 func writerOf(w node.WriterView) Writer {

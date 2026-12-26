@@ -31,6 +31,8 @@ type PeerView struct {
 	Joined time.Time
 
 	WaitsConfirm bool
+
+	NoAnswer *NoAnswer
 }
 
 type StatusView struct {
@@ -383,7 +385,7 @@ func (s *Surface) peers(ctx context.Context, rooms []RoomInfo, peersOnly bool) (
 	for _, r := range rooms {
 		for _, q := range r.Requests {
 			switch q.Action {
-			case ActionAdmit, ActionAdmitAdmin, ActionRejoin:
+			case ActionAdmit, ActionAdmitAdmin:
 				waiting[q.Node] = true
 			}
 		}
@@ -401,6 +403,13 @@ func (s *Surface) peers(ctx context.Context, rooms []RoomInfo, peersOnly bool) (
 			joined, err = rd.ConfirmedJoins(now.Add(-RecentlyAdmittedFor), now, ActionAdmit, ActionAdmitAdmin, ActionRejoin)
 			if err != nil {
 				return err
+			}
+			contact, err := rd.RoomContact()
+			if err != nil {
+				return err
+			}
+			for i := range rooms {
+				rooms[i].AloneSince = s.aloneSince(rooms[i].ID, contact)
 			}
 		}
 		for _, r := range rooms {
@@ -420,6 +429,7 @@ func (s *Surface) peers(ctx context.Context, rooms []RoomInfo, peersOnly bool) (
 					if !peersOnly && s.book != nil {
 						p.Addrs, p.Held = s.book.Addrs(m.Node), s.book.Held(m.Node)
 						p.Mismatches = s.book.Mismatches(m.Node, s.m.now(), QuietAfter)
+						p.NoAnswer = s.noAnswer(m.Node, m.Name, rooms, p.LastHeard)
 					}
 					byNode[m.Node] = p
 					order = append(order, m.Node)

@@ -12,7 +12,11 @@ func TestStatusShowsAMachineWhoseJoinWaitsForYourConfirm(t *testing.T) {
 	p := surfacetest.NewPair(t)
 	ctx := t.Context()
 
-	inv, err := p.Far.S.Invite(ctx, p.Room, node.RoleMember, true)
+	room, err := p.Far.Rooms.CreateRoom(ctx, "second")
+	if err != nil {
+		t.Fatal(err)
+	}
+	inv, err := p.Far.S.Invite(ctx, room, node.RoleMember, true)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -24,7 +28,7 @@ func TestStatusShowsAMachineWhoseJoinWaitsForYourConfirm(t *testing.T) {
 		t.Fatal(err)
 	}
 	qs, err := p.Far.S.Waiting(ctx)
-	if err != nil || len(qs) != 1 || qs[0].Action != node.ActionRejoin {
+	if err != nil || len(qs) != 1 || qs[0].Action != node.ActionAdmit {
 		t.Fatalf("requests %+v %v", qs, err)
 	}
 

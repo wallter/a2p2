@@ -20,7 +20,7 @@ func TestEveryRequestKindHasItsOwnAlertText(t *testing.T) {
 	}
 	var cases []store.Request
 	for kind, actions := range map[core.EntryKind][]string{
-		core.EntryAdd:    {ActionAdmit, ActionAdmitAdmin, ActionRejoin},
+		core.EntryAdd:    {ActionAdmit, ActionAdmitAdmin},
 		core.EntryAdmin:  {ActionPromote, ActionAdmitAdmin},
 		core.EntryRemove: {ActionRemove},
 	} {

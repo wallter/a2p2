@@ -81,6 +81,15 @@ func (s *Scheduler) PeerContact(peer string) {
 	}
 }
 
+// PeerReached is PeerContact for an address of the peer that answered this
+// machine because somebody asked: it is pulled now, however recent its last contact.
+func (s *Scheduler) PeerReached(peer string) {
+	s.mu.Lock()
+	delete(s.contact, peer)
+	s.mu.Unlock()
+	s.PeerContact(peer)
+}
+
 func (s *Scheduler) generation() int {
 	s.mu.Lock()
 	defer s.mu.Unlock()

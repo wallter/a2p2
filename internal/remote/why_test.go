@@ -93,20 +93,20 @@ func TestADeviceWaitsLongerForAnotherComputerThanForThisOne(t *testing.T) {
 			Refusal: func(error) (string, bool) { return "", false },
 			Note:    func(context.Context, Line) error { return nil }, Now: time.Now,
 		}, Known{ID: self}, NewComputers(t.Context(), self, link, func() []Known { return []Known{{far, "anna"}} }))
-		ask := func(ctx context.Context, computer string) (error, time.Duration) {
+		ask := func(ctx context.Context, computer string) (time.Duration, error) {
 			began := time.Now()
 			_, err := d.Do(ctx, "device", computer, Request{Op: "history"})
-			return err, time.Since(began)
+			return time.Since(began), err
 		}
-		if err, took := ask(t.Context(), far); err != nil {
+		if took, err := ask(t.Context(), far); err != nil {
 			t.Errorf("the other computer: %v after %s", err, took)
 		}
-		if err, took := ask(t.Context(), self); err == nil || took != Timeout {
+		if took, err := ask(t.Context(), self); err == nil || took != Timeout {
 			t.Errorf("this computer: %v after %s", err, took)
 		}
 		ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
 		defer cancel()
-		if err, _ := ask(ctx, far); err == nil || err.Error() != "anna answers too slowly. Try again." {
+		if _, err := ask(ctx, far); err == nil || err.Error() != "anna answers too slowly. Try again." {
 			t.Errorf("past the limit of the caller: %v", err)
 		}
 	})

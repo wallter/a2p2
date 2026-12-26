@@ -466,11 +466,19 @@ a2p2 home:
 ```
 
 The entry replaces the detected addresses and is read when the daemon starts,
-so run `a2p2 stop` and then any command. Write each entry as `IP:PORT`. The
+so run `a2p2 stop` and then any command. Write each entry as `IP:PORT`, or as
+`NAME:PORT` with a DNS name if the machine's address changes: the others look the
+name up again when they connect. The
 listener is open on every interface, so close port 7423 on the ones you do
 not mean to serve. A full-tunnel VPN can block the local network while it is
 up: advertise a second address that works through the VPN, and each pull tries
 the addresses in turn.
+
+**When the address of a machine changes**, those that it can reach learn the new one
+from it. A machine that only connects out to it cannot: `a2p2 status`, `a2p2 doctor` and
+a send there say that it does not answer, and since when. Then run `a2p2 invite ROOM` on
+the machine that moved and `a2p2 join` on the other. Nobody has to confirm it, and
+membership, role and messages stay as they are.
 
 Check with `a2p2 net check` (every member: reached, refused or timed out), or
 before a room exists with `a2p2 net check HOST:PORT` or

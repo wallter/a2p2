@@ -121,9 +121,7 @@ func TestJoinAnswerFromANonMemberCannotWriteIntoAHeldRoom(t *testing.T) {
 	if p := v.preview(j, tok); p.Label != "team" {
 		t.Fatalf("preview: %+v", p)
 	}
-	v.accept(j, tok, 0)
-	x.confirm(x.onlyRequest(room).ID)
-	wantOutcome(t, v.resume(j, time.Minute), wire.JoinStateRefused, ReasonJoinServerNotMember)
+	wantOutcome(t, []JoinOutcome{v.accept(j, tok, time.Minute)}, wire.JoinStateRefused, ReasonJoinServerNotMember)
 	wantNodes(t, "v's members after", v.state(room).Members, a.id, b.id, m.id, v.id)
 	if got := v.logRows(room); got != rows {
 		t.Fatalf("v's log has %d rows, had %d", got, rows)
@@ -152,9 +150,7 @@ func TestJoinWithEmptyHeadsDoesNotCountAsCaughtUp(t *testing.T) {
 	j := b.linkJoiner(strip)
 	tok := a.invite(room, RoleMember, false)
 	b.preview(j, tok)
-	b.accept(j, tok, 0)
-	a.confirm(a.onlyRequest(room).ID)
-	wantOutcome(t, b.resume(j, time.Minute), wire.JoinStateSigned, "")
+	wantOutcome(t, []JoinOutcome{b.accept(j, tok, time.Minute)}, wire.JoinStateSigned, "")
 	if b.pulled(room) {
 		t.Fatal("an answer with no heads opened the not_caught_up gate")
 	}
@@ -162,9 +158,7 @@ func TestJoinWithEmptyHeadsDoesNotCountAsCaughtUp(t *testing.T) {
 	j = b.joiner(jn)
 	tok = a.invite(room, RoleMember, false)
 	b.preview(j, tok)
-	b.accept(j, tok, 0)
-	a.confirm(a.onlyRequest(room).ID)
-	wantOutcome(t, b.resume(j, time.Minute), wire.JoinStateSigned, "")
+	wantOutcome(t, []JoinOutcome{b.accept(j, tok, time.Minute)}, wire.JoinStateSigned, "")
 	if !b.pulled(room) {
 		t.Fatal("a join through a member with its heads did not catch up")
 	}
@@ -353,7 +347,6 @@ func legacyJoin(t *testing.T, jn *joinNet, a, b *lnode, room, label string) {
 		wire.JoinRequest{Op: wire.JoinAccept, Invite: secretHash(tok.Secret), Proof: j.proof(tok), Terms: p.ID}); err != nil {
 		t.Fatal(err)
 	}
-	a.confirm(a.onlyRequest(room).ID)
 }
 
 func TestPendingLegacyJoinUnderAnotherLabelIsRefusedAndTheRoomStays(t *testing.T) {
