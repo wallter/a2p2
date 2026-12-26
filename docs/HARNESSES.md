@@ -77,8 +77,11 @@ stop, check `daemon open files` in `a2p2 doctor` on Linux or macOS. To report a 
 
 `a2p2 install NAME` changes the harness's user configuration. `--dry-run` shows the
 change. `a2p2 uninstall NAME` removes what was added and puts back an entry named `a2p2`
-that it replaced (recorded in `$A2P2_HOME/installs/`). Without that record it removes
-nothing (D44).
+that it replaced (recorded in `$A2P2_HOME/installs/`). Without that record, as after the
+home was deleted, it removes what runs a2p2: its hooks, its plugin files and an entry
+named `a2p2` whose program is a file named `a2p2`. Any other entry stays, and nothing
+that install replaced can be put back. `a2p2 uninstall --all` does this for every harness
+and then [stops the daemon](INSTALL.md#removing-a2p2).
 
 | Harness | MCP server | Hook or plugin | Approval of a2p2's tools |
 |---|---|---|---|

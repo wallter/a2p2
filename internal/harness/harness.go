@@ -99,10 +99,11 @@ func Uninstall(name string, o Options) (string, error) {
 	if goos == "windows" {
 		return "", errHarnessWindows
 	}
-	if a, ok := adapters[name]; ok {
-		return a.uninstall(name, o)
+	rep, _, err := uninstall(name, o)
+	if rep == "" && err == nil {
+		rep = "nothing of a2p2 found for " + name + ": nothing to remove"
 	}
-	return uninstallHooked(name, o)
+	return rep, err
 }
 
 func prefixed(dry bool, s string) string {

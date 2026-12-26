@@ -2,7 +2,6 @@ package harness
 
 import (
 	"fmt"
-	"os"
 	"path/filepath"
 
 	"github.com/wallter/a2p2/internal/core"
@@ -43,30 +42,41 @@ func opencodeFile(o Options, file string) (string, error) {
 	return filepath.Join(dir, "opencode", file), err
 }
 
-// opencodeSettings is the file a2p2 edits: the one its record names, else
-// opencode.json, or opencode.jsonc where only that is there.
+// opencodeSettings is the file a2p2 edits: the one its record names, else the
+// one with an entry named a2p2, else opencode.json, or opencode.jsonc where only
+// that is there.
 func opencodeSettings(o Options) (string, error) {
 	main, err := opencodeFile(o, "opencode.json")
 	if err != nil {
 		return "", err
 	}
 	other := main + "c"
-	there := func(p string) bool {
-		_, err := os.Stat(p)
-		return err == nil
-	}
 	rec, err := loadRecord("opencode", o)
 	if err != nil {
 		return "", err
 	}
+	var there, entry []string
 	for _, p := range []string{main, other} {
-		real, err := resolve(p)
-		if rec != nil && err == nil && rec.File == real && there(p) {
+		b, ok, err := readMaybe(p)
+		if err != nil {
+			return "", err
+		}
+		if !ok {
+			continue
+		}
+		there = append(there, p)
+		if real, err := resolve(p); rec != nil && err == nil && rec.File == real {
 			return p, nil
 		}
+		if found, _, _ := opencodeServers.find(b, o); found {
+			entry = append(entry, p)
+		}
 	}
-	if !there(main) && there(other) {
-		return other, nil
+	switch {
+	case len(entry) > 0:
+		return entry[0], nil
+	case len(there) > 0:
+		return there[0], nil
 	}
 	return main, nil
 }

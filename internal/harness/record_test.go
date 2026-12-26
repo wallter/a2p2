@@ -131,20 +131,25 @@ func TestUninstallPutsBackTheEntryNamedA2P2ThatInstallReplaced(t *testing.T) {
 	}
 }
 
-func TestUninstallWithoutARecordRemovesNothing(t *testing.T) {
+func TestUninstallWithoutARecordKeepsAnEntryThatIsNotA2p2s(t *testing.T) {
 	for _, name := range Names {
 		o, r := setup(t)
-		userEntry(t, name, o)
+		kept := userEntry(t, name, o)
 		if _, ok := adapters[name]; !ok {
 			writeFile(t, hookPath(name, o), `{"hooks":{"UserPromptSubmit":[{"hooks":[{"type":"command","command":"/opt/a2p2 hook --harness `+name+` --event UserPromptSubmit"}]}]}}`)
+			if name == "agy" {
+				writeFile(t, hookPath(name, o), `{"a2p2":{"PreInvocation":[{"type":"command","command":"/opt/a2p2 hook --harness agy --event PreInvocation"}]}}`)
+			}
 		}
-		before := tree(t, o.HomeDir)
 		rep, err := Uninstall(name, o)
-		if err != nil || !strings.Contains(rep, "removed nothing") {
+		if err != nil || !strings.Contains(rep, "kept the entry named a2p2") {
 			t.Errorf("%s: %v %q", name, err, rep)
 		}
-		if !reflect.DeepEqual(tree(t, o.HomeDir), before) || len(r.calls) != 0 {
-			t.Errorf("%s: uninstall without a record changed the home or ran %q", name, r.calls)
+		if !kept() || len(r.calls) != 0 {
+			t.Errorf("%s: the person's entry is gone, or ran %q", name, r.calls)
+		}
+		if _, ok := adapters[name]; !ok && count(t, hookPath(name, o), name) != 0 {
+			t.Errorf("%s: a2p2's own hook stays: %s", name, readString(t, hookPath(name, o)))
 		}
 	}
 }

@@ -50,7 +50,7 @@ var commandGroups = []struct {
 }{
 	{"Setting up", []commandHelp{
 		{"install", installSynopsis("install"), "Connect a harness to a2p2: its MCP server and hooks."},
-		{"uninstall", installSynopsis("uninstall"), "Remove what install added to a harness's settings."},
+		{"uninstall", installSynopsis("uninstall"), "Remove what install added to a harness's settings. Without the record of an install, what runs a2p2 is removed.\n  --all takes every harness, stops the daemon and names the two paths left for you to delete."},
 		{"ui", "a2p2 ui [--print]", "Open the local web page; --print only prints its address. The address works once, within 30 seconds: do not log or share it.\n  At a terminal only, never in an agent's shell, unless --person is given."},
 		{"doctor", "a2p2 doctor [--wait SECONDS]", "Check the daemon and each harness connection, say what waits for you and what to fix. It shows a short line for each of the newest waiting things; --json has all of their text. --wait only waits for a question, request or room problem and lists all."},
 	}},
@@ -138,7 +138,11 @@ var helpHeads = func() map[string]string {
 }()
 
 func installSynopsis(name string) string {
-	return fmt.Sprintf("a2p2 %s <%s> [--dry-run]", name, strings.Join(harness.Names, "|"))
+	all := ""
+	if name == "uninstall" {
+		all = "|--all"
+	}
+	return fmt.Sprintf("a2p2 %s <%s>%s [--dry-run]", name, strings.Join(harness.Names, "|"), all)
 }
 
 var usage = func() string {

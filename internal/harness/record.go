@@ -113,12 +113,6 @@ func dropRecord(name string, o Options) error {
 	return nil
 }
 
-func noRecord(name string, o Options) string {
-	p, _ := recordPath(name, o, false)
-	return "no install record at " + p + ": a2p2 did not install into " + name +
-		" from this state directory, so it removed nothing. Remove an entry named a2p2 yourself if it is a2p2's"
-}
-
 func cliEntry(name string, o Options) (path string, had bool, prior string, err error) {
 	path, err = configFile(o, specs[name].mcpFile)
 	if err != nil {
