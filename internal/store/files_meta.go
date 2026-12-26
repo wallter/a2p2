@@ -75,6 +75,7 @@ func (rd *Reader) FileObs(room, msg, sha string) ([]FileObs, error) {
 
 func (s *Store) NoteFileObs(ctx context.Context, room, msg, sha, peer, answer string, at time.Time) error {
 	return s.tx(ctx, func(tx *sql.Tx) error {
+		changesOnly(tx, room)
 		_, err := tx.Exec(`INSERT INTO file_obs (room, msg, sha256, peer, answer, at) VALUES (?,?,?,?,?,?)
 			ON CONFLICT (room, msg, sha256, peer) DO UPDATE SET answer = excluded.answer, at = excluded.at`,
 			room, msg, sha, peer, answer, ms(at))
