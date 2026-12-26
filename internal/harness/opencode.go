@@ -24,7 +24,6 @@ var opencodeServers = jsonServers{
 var opencodeAdapter = fileAdapter{
 	cli:    "opencode",
 	path:   opencodeSettings,
-	what:   "MCP server",
 	add:    opencodeServers.add,
 	del:    opencodeServers.del,
 	prior:  opencodeServers.prior,
@@ -33,8 +32,7 @@ var opencodeAdapter = fileAdapter{
 	same:   same,
 	find:   opencodeFind,
 	plugin: []pluginFile{{"opencode/index.js", "plugins/a2p2/index.js"}, {"opencode/tui.js", "plugins/a2p2/tui.js"}},
-	notes: []string{restartNote,
-		"tool approval: a2p2 approves none, but OpenCode's default agent runs every tool, a2p2's send included, without asking; its \"permission\" setting decides"},
+	notes:  []string{"tool approval: a2p2 approves none, but OpenCode's default agent runs every tool, a2p2's send included, without asking; its \"permission\" setting decides"},
 }
 
 func opencodeFile(o Options, file string) (string, error) {

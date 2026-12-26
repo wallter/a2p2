@@ -30,9 +30,9 @@ func TestDoctorChecksTheFileAdapters(t *testing.T) {
 	if len(cs) != 3 {
 		t.Fatalf("checks: %+v", cs)
 	}
-	for _, c := range cs {
-		if !c.OK || !strings.Contains(c.Info, "not connected") {
-			t.Errorf("before: %+v", c)
+	for _, name := range fileNames { // the same row as for a harness with hooks
+		if c := cs[name]; !c.OK || !strings.Contains(c.Info, "not connected (to connect: a2p2 install "+name+")") {
+			t.Errorf("before: %+v", cs)
 		}
 	}
 	for _, name := range fileNames {
@@ -41,7 +41,7 @@ func TestDoctorChecksTheFileAdapters(t *testing.T) {
 		}
 	}
 	for _, c := range checks() {
-		if !c.OK || !strings.Contains(c.Info, "in place") {
+		if !c.OK || !strings.Contains(c.Info, "MCP server registered with ") {
 			t.Errorf("installed: %+v", c)
 		}
 	}
@@ -140,5 +140,15 @@ func TestDoctorChecksMCPLaunchWithoutRunningIt(t *testing.T) {
 			}
 			t.Fatal("missing diagnostic")
 		})
+	}
+}
+
+func TestInstallLeavesTheAskForANewSessionToTheCommand(t *testing.T) {
+	for _, name := range Names {
+		o, _ := setup(t)
+		o.Run = fakeCLI(o.HomeDir)
+		if rep, err := Install(name, o); err != nil || strings.Contains(rep, "new session") {
+			t.Errorf("%s: %v\n%s", name, err, rep)
+		}
 	}
 }

@@ -18,7 +18,6 @@ var piServers = jsonServers{
 var piAdapter = fileAdapter{
 	cli:    "pi",
 	path:   func(o Options) (string, error) { return piFile(o, "mcp.json") },
-	what:   "MCP server",
 	add:    piServers.add,
 	del:    piServers.del,
 	prior:  piServers.prior,
@@ -27,7 +26,7 @@ var piAdapter = fileAdapter{
 	same:   same,
 	find:   piFind,
 	plugin: []pluginFile{{"pi/a2p2.js", "extensions/a2p2.js"}},
-	notes:  []string{restartNote, "tool approval: Pi runs every tool, a2p2's send included, without asking"},
+	notes:  []string{"tool approval: Pi runs every tool, a2p2's send included, without asking"},
 }
 
 func piFile(o Options, name ...string) (string, error) {

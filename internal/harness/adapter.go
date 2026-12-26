@@ -10,7 +10,6 @@ import (
 type fileAdapter struct {
 	cli   string
 	path  func(o Options) (string, error)
-	what  string
 	add   func(b []byte, o Options) ([]byte, error)
 	del   func(b []byte) ([]byte, bool, error)
 	prior func(b []byte) (bool, string, error)
@@ -23,8 +22,6 @@ type fileAdapter struct {
 	plugin []pluginFile
 	todo   func(o Options) string // what the person must do before the plugin runs, or ""
 }
-
-const restartNote = "start a new session: one that is open has neither the tools nor the wake"
 
 var adapters = map[string]fileAdapter{
 	"opencode": opencodeAdapter,
@@ -92,9 +89,9 @@ func (a fileAdapter) install(name string, o Options) (string, error) {
 	}
 	same := existed && bytes.Equal(b, orig)
 	if same {
-		rep = append(rep, fmt.Sprintf("%s already up to date in %s", a.what, path))
+		rep = append(rep, fmt.Sprintf("MCP server already up to date in %s", path))
 	} else {
-		rep = append(rep, fmt.Sprintf("%swrite %s in %s (%s)", p, a.what, path, o.Binary))
+		rep = append(rep, fmt.Sprintf("%swrite MCP server in %s (%s)", p, path, o.Binary))
 		if !o.DryRun {
 			if err := saveRecorded(path, existed, orig, b, true); err != nil {
 				return "", err
@@ -179,7 +176,7 @@ func (a fileAdapter) uninstall(name string, o Options) (string, error) {
 			return "", fmt.Errorf("%s: %w", path, err)
 		}
 		if had {
-			rep = append(rep, prefixed(o.DryRun, "remove "+a.what+" from "+path))
+			rep = append(rep, prefixed(o.DryRun, "remove MCP server from "+path))
 		}
 		if rec.Had {
 			if b, err = a.put(b, rec.Prior); err != nil {
@@ -206,7 +203,7 @@ func (a fileAdapter) uninstall(name string, o Options) (string, error) {
 		rep = append(rep, path+" is gone, so the entry named a2p2 that install replaced was not put back; it was: "+rec.Prior)
 	}
 	if len(rep) == 0 && recorded {
-		rep = append(rep, "no "+a.what+" found in "+path)
+		rep = append(rep, "no MCP server found in "+path)
 	}
 	gone, err := a.removePlugin(rec, o)
 	if err != nil {
