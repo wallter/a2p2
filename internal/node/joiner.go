@@ -28,7 +28,7 @@ const (
 	ReasonJoinMissing   = "the room's log was received, but an entry the admin machine accepted was not accepted here"
 	ReasonJoinNoCreate  = "the admin machine's signed log does not start with the room's create entry"
 	ReasonJoinLeft      = "the room was left or joined again here during the join"
-	ReasonNotAccepted   = "the accept did not reach the admin machine: preview and accept the invite again"
+	ReasonNotAccepted   = "the request did not reach the admin's computer: run a2p2 join again with the same invite"
 
 	ReasonJoinServerNotMember = "this machine holds the room, and the admin machine is not a member of it here; " +
 		"nothing it sent was stored. Ask a current member for an invite, or leave the room here and join again"

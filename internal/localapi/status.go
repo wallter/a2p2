@@ -69,6 +69,8 @@ type (
 		Room      string `json:"room"`
 		RoomLabel string `json:"room_label"`
 		Since     string `json:"since"`
+		// NotSent is why the admin does not know of the join yet, and what to do.
+		NotSent string `json:"not_sent,omitempty"`
 		// Failed is why the join ended without this machine becoming a member.
 		Failed string `json:"failed,omitempty"`
 	}
@@ -179,7 +181,9 @@ func StatusOf(st node.StatusView, listen []string, info Info) Status {
 	out.UIFault = info.UIFault
 	for _, j := range st.Joining {
 		o := Joining{Room: j.Room, RoomLabel: j.Label, Since: Time(j.Created)}
-		if j.State != store.JoinAccepted {
+		if j.State == store.JoinAccepted {
+			o.NotSent = j.Reason
+		} else {
 			o.Failed = node.JoinRefusedText(j.Reason)
 		}
 		out.Joining = append(out.Joining, o)

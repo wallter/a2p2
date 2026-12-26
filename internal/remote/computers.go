@@ -56,14 +56,16 @@ type Computer struct {
 // learns in memory. A nil *Computers knows none.
 type Computers struct {
 	ctx   context.Context // of the daemon: a question outlives the look that began it
-	self  string          // the full id of this computer
 	link  Link
 	known func() []Known
 	// Heard says when messages last passed between this computer and another, however they did; zero if it does not
 	// know. Nil knows none. Set it before the first use.
 	Heard func(id string) time.Time
-	now   func() time.Time
-	slots chan struct{}
+	// Silent says that none of the addresses of a computer answers messages, and what to do; empty if one may, or if
+	// none is known. Set as Heard is.
+	Silent func(id string) string
+	now    func() time.Time
+	slots  chan struct{}
 
 	mu   sync.Mutex
 	seen map[string]*sighting
@@ -84,10 +86,9 @@ type answer struct {
 	at    time.Time
 }
 
-// NewComputers calls others over link for the computer self. A nil link reaches
-// nobody.
-func NewComputers(ctx context.Context, self string, link Link, known func() []Known) *Computers {
-	return &Computers{ctx: ctx, self: self, link: link, known: known, now: time.Now, slots: make(chan struct{}, askAtOnce), seen: map[string]*sighting{}}
+// NewComputers calls others over link. A nil link reaches nobody.
+func NewComputers(ctx context.Context, link Link, known func() []Known) *Computers {
+	return &Computers{ctx: ctx, link: link, known: known, now: time.Now, slots: make(chan struct{}, askAtOnce), seen: map[string]*sighting{}}
 }
 
 // List gives the computers that share a room, those that can be used first. It

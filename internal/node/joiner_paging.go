@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"sync/atomic"
 	"time"
 
 	"github.com/wallter/a2p2/internal/addrbook"
@@ -31,6 +32,9 @@ type paging struct {
 	again        int
 
 	silent, next time.Time
+
+	// unsent: the admin's computer has no accept of this join yet. Read without the hold.
+	unsent atomic.Bool
 }
 
 const joinSilentShare = 10
@@ -63,6 +67,14 @@ func (j *Joiner) pagingOf(invite string) *paging {
 		j.runs[invite] = pg
 	}
 	return pg
+}
+
+// waitsUnsent says whether a join that waits here is unknown to its admin.
+func (j *Joiner) waitsUnsent(invite string) bool {
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	pg := j.runs[invite]
+	return pg != nil && pg.unsent.Load()
 }
 
 func (pg *paging) read(now time.Time) time.Duration {

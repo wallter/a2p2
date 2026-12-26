@@ -47,6 +47,9 @@ func TestAComputerThatAnswersNoLongerIsNamedWithTheRepairAfterTwoFailedRounds(t 
 		if n := st.Peers[0].NoAnswer; n != nil {
 			status = n.Text
 		}
+		if of := s.SilentText(a.id); of != status {
+			t.Errorf("Remote Control says %q, status %q", of, status)
+		}
 		return status, notesOf(t, s, SendInput{Agent: agent, Room: room, Text: "@everyone hello"}),
 			notesOf(t, s, SendInput{Agent: agent, Room: room, Text: "hello", To: []string{"w@" + short(a.id)}})
 	}

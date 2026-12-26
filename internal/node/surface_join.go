@@ -97,7 +97,7 @@ func (s *Surface) SeedBook(ctx context.Context) error {
 const joinFailedShown = 7 * 24 * time.Hour
 
 // joining is the oldest unanswered join of each room this machine is not a
-// member of, and for a room without one its newest join, if that failed.
+// member of, with a Reason if its admin does not know of it, and for a room without one its newest join, if that failed.
 // An older invite can still wait for a room this machine is in: cancelling that
 // join would leave the room, so it is not shown.
 func (s *Surface) joining(ctx context.Context, rooms []RoomInfo) ([]store.Join, error) {
@@ -110,6 +110,9 @@ func (s *Surface) joining(ctx context.Context, rooms []RoomInfo) ([]store.Join, 
 	for _, j := range js {
 		if j.State == store.JoinAccepted && !seen[j.Room] {
 			seen[j.Room] = true
+			if s.j != nil && s.j.waitsUnsent(j.Invite) {
+				j.Reason = ReasonNotAccepted
+			}
 			out = append(out, j)
 		}
 	}

@@ -14,32 +14,36 @@ import (
 // guesses only at the rest.
 func TestAComputerThatDoesNotAnswerIsDescribedByWhatIsKnownOfIt(t *testing.T) {
 	id, never := fullID("a"), 0*time.Second
-	const off, on, allow = "switched off or not connected", "it is switched on", "a2p2 allow remote --machine "
+	const off, on, allow = "switched off or not connected", "passed at ", "terminal: a2p2 allow remote"
 	for _, c := range []struct {
 		name   string
 		before func(Request) (Reply, error) // its last answer, an hour ago
 		heard  time.Duration                // since its last message
+		silent string                       // what status says of it
 		has    []string
 		not    []string
 	}{
-		{"nothing known", nil, never, []string{off, "only connects out"}, []string{on, "last answered", "came at"}},
-		{"off, never answered", nil, time.Hour, []string{off, "came at"}, []string{on, "only connects out", "older than", "last answered"}},
-		{"off, was allowed", says(`"see"`), time.Hour, []string{off, "It allowed this computer when it last answered, at "}, []string{on, "older than", allow}},
-		{"off, was refused", refuses, time.Hour, []string{off, "It did not allow this computer when it last answered"}, []string{on, "older than"}},
-		{"off, was too old", tooOld, time.Hour, []string{off, "too old"}, []string{on}},
-		{"on, never answered", nil, time.Minute, []string{on, "older than v0.23.0", allow}, []string{off, "last answered"}},
-		{"on, was allowed", says(`"see"`), time.Minute, []string{on, "allowed this computer when it last answered, at ", "has ended", allow}, []string{off, "older than"}},
-		{"on, was too old", tooOld, time.Minute, []string{"needs a2p2 v0.23.0 or newer"}, []string{off}},
+		{"nothing known", nil, never, "", []string{off, "only connects out"}, []string{on, "last answered", "came at"}},
+		{"off, never answered", nil, time.Hour, "", []string{off, "came at"}, []string{on, "only connects out", "older than", "last answered"}},
+		{"off, was allowed", says(`"see"`), time.Hour, "", []string{off, "It allowed this computer when it last answered, at "}, []string{on, "older than", allow}},
+		{"off, was refused", refuses, time.Hour, "", []string{off, "It did not allow this computer when it last answered"}, []string{on, "older than"}},
+		{"off, was too old", tooOld, time.Hour, "", []string{off, "too old"}, []string{on}},
+		{"on, never answered", nil, time.Minute, "", []string{on, "older than v0.23.0", allow}, []string{off, "last answered"}},
+		{"on, was allowed", says(`"see"`), time.Minute, "", []string{on, "allowed this computer when it last answered, at ", "has ended", allow}, []string{off, "older than"}},
+		{"on, was too old", tooOld, time.Minute, "", []string{"needs a2p2 v0.23.0 or newer"}, []string{off}},
+		{"just stopped, was allowed", says(`"see"`), time.Minute, "anna does not answer at 192.0.2.1:7443.", []string{"anna does not answer at 192.0.2.1:7443. It allowed this computer"},
+			[]string{on, off, "has ended", allow}},
 	} {
 		synctest.Test(t, func(t *testing.T) {
 			link := &farAway{answer: map[string]func(Request) (Reply, error){id: c.before}}
-			cs := NewComputers(t.Context(), fullID("f"), link, func() []Known { return []Known{{id, "anna"}} })
+			cs := NewComputers(t.Context(), link, func() []Known { return []Known{{id, "anna"}} })
 			cs.Heard = func(string) time.Time {
 				if c.heard == never {
 					return time.Time{}
 				}
 				return time.Now().Add(-c.heard)
 			}
+			cs.Silent = func(string) string { return c.silent }
 			cs.List(t.Context(), false)
 			time.Sleep(time.Hour)
 			link.mu.Lock()
@@ -92,7 +96,7 @@ func TestADeviceWaitsLongerForAnotherComputerThanForThisOne(t *testing.T) {
 			}},
 			Refusal: func(error) (string, bool) { return "", false },
 			Note:    func(context.Context, Line) error { return nil }, Now: time.Now,
-		}, Known{ID: self}, NewComputers(t.Context(), self, link, func() []Known { return []Known{{far, "anna"}} }))
+		}, Known{ID: self}, NewComputers(t.Context(), link, func() []Known { return []Known{{far, "anna"}} }))
 		ask := func(ctx context.Context, computer string) (time.Duration, error) {
 			began := time.Now()
 			_, err := d.Do(ctx, "device", computer, Request{Op: "history"})

@@ -136,8 +136,27 @@ func TestAnAcceptThatTheAdminPutsOffSaysForHowLong(t *testing.T) {
 	if err != nil || o.State != JoinLimited || o.Retry <= 0 || o.Retry > time.Minute || !clock.Equal(start) {
 		t.Fatalf("accept answered 429: %+v after %s", o, clock.Sub(start))
 	}
+	status := func() string {
+		t.Helper()
+		js, err := (&Surface{m: b.m, r: b.r, j: j}).joining(ctx, nil)
+		if err != nil || len(js) != 1 {
+			t.Fatalf("%+v %v", js, err)
+		}
+		return js[0].Reason
+	}
+	if got := status(); got != ReasonNotAccepted {
+		t.Errorf("the join was not sent, and status says %q", got)
+	}
+	j = b.joiner(jn) // a restart; the admin's computer says again that it knows of no accept
 	*clock = clock.Add(o.Retry)
+	if _, err := j.Resume(ctx, 0); err != nil || status() != ReasonNotAccepted {
+		t.Errorf("after a restart: %q %v", status(), err)
+	}
+	b.preview(j, tok)
 	if o := b.accept(j, tok, 0); o.State != wire.JoinStateAccepted {
 		t.Fatalf("accept after the stated delay: %+v", o)
+	}
+	if got := status(); got != "" {
+		t.Errorf("the join waits for the admin, and status says %q", got)
 	}
 }

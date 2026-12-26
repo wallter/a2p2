@@ -28,7 +28,7 @@ func besideStudio(t *testing.T) (*daemonForCLI, *promptstest.Program) {
 	h.Rights = func(context.Context, string) ([]remote.Right, error) {
 		return []remote.Right{remote.See, remote.Approve}, nil
 	}
-	others := remote.NewComputers(t.Context(), strings.Repeat("a", 64), linkTo{remote.NewServe(h)}, func() []remote.Known {
+	others := remote.NewComputers(t.Context(), linkTo{remote.NewServe(h)}, func() []remote.Known {
 		return []remote.Known{{ID: strings.Repeat("b", 64), Name: "studio"}}
 	})
 	return newDaemonForCLIInfo(t, nil, localapi.Info{Version: "t", Computers: others}), p
@@ -47,7 +47,7 @@ func (l *anotherStudio) Call(_ context.Context, id string, q remote.Request) (re
 
 func besideAnother(t *testing.T, l *anotherStudio, known func() []remote.Known) *daemonForCLI {
 	t.Helper()
-	return newDaemonForCLIInfo(t, nil, localapi.Info{Version: "t", Computers: remote.NewComputers(t.Context(), strings.Repeat("a", 64), l, known)})
+	return newDaemonForCLIInfo(t, nil, localapi.Info{Version: "t", Computers: remote.NewComputers(t.Context(), l, known)})
 }
 
 // answerCommand is the first command to answer that a2p2 remote shows, after "remote".
