@@ -208,7 +208,7 @@ func (w *world) addRooms(i int) {
 	check(st.Close())
 	w.open(i, func(_ *store.Store, rooms *node.Rooms, _ *node.Surface) {
 		for _, g := range w.rooms {
-			must(rooms.Receive(ctx, g.id, 0, g.entries...))
+			must(rooms.LoadLog(ctx, g.id, g.entries...))
 		}
 	})
 }

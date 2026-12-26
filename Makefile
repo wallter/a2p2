@@ -30,8 +30,9 @@ fast:             ## cached tests without the race detector (only changed packag
 fmt:              ## fail if any file is not gofmt-clean
 	@out=$$(gofmt -l cmd internal); [ -z "$$out" ] || { echo "gofmt needed:"; echo "$$out"; exit 1; }
 
-vet:              ## go vet
+vet:              ## go vet, also of the load measurements, which no other check builds
 	$(GO) vet ./...
+	$(GO) vet -tags scale ./internal/scale
 
 windows:          ## build and vet (test files included) for Windows on amd64 and arm64; running there is the dispatch-only CI job
 	GOOS=windows GOARCH=amd64 $(GO) build ./...
