@@ -25,7 +25,7 @@ type remoteSide struct {
 func newRemoteSide(s *node.Surface, board *prompts.Board, version string, changed <-chan struct{}) remoteSide {
 	return remoteSide{serve: remote.NewServe(localapi.RemoteHost(s, version, board)), changed: changed,
 		granted: func() []string {
-			ids, err := s.GrantedComputers(context.Background())
+			ids, err := s.Grants().Computers(context.Background())
 			if err != nil {
 				slog.Error("remote control: reading the permissions", "err", err)
 			}
@@ -59,7 +59,7 @@ func newControl(id *peer.Identity, book *addrbook.Book, rooms *node.Rooms, g *ga
 // only while the page here is used or another computer may answer (D234).
 func newBoard(ctx context.Context, s *node.Surface, sources ...prompts.Source) *prompts.Board {
 	return prompts.NewBoard(func() bool {
-		ok, err := s.SomebodyMay(ctx, remote.Approve)
+		ok, err := s.Grants().SomebodyMay(ctx, remote.Approve)
 		if err != nil && ctx.Err() == nil {
 			slog.Error("remote control: reading the permissions", "err", err)
 		}

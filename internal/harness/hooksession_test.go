@@ -130,7 +130,7 @@ func TestTheHookOfAFolderThatTwoSessionsShareWithoutNamesNamesNoMailboxAsYours(t
 	hook := func(name, event, label string) string {
 		t.Helper()
 		var out bytes.Buffer
-		if err := HookWith(t.Context(), m.Here.C, name, event, label, "", strings.NewReader(`{"cwd":"/w/shared"}`), &out); err != nil {
+		if err := hookWith(t.Context(), m.Here.C, name, event, label, "", strings.NewReader(`{"cwd":"/w/shared"}`), &out); err != nil {
 			t.Fatal(err)
 		}
 		return out.String()
@@ -173,10 +173,10 @@ func TestTheHookOfAFolderThatTwoSessionsShareWithoutNamesNamesNoMailboxAsYours(t
 			t.Errorf("%s with the other name: %s", name, got)
 		}
 	}
-	if got := hook("claude", WakeEvent, "two-claude"); !strings.HasPrefix(got, "two-claude@") {
+	if got := hook("claude", wakeEvent, "two-claude"); !strings.HasPrefix(got, "two-claude@") {
 		t.Errorf("the wake hook of a named session waits for %q", got)
 	}
-	if got := hook("claude", WakeEvent, ""); got != "" {
+	if got := hook("claude", wakeEvent, ""); got != "" {
 		t.Errorf("the wake hook waits for %q", got)
 	}
 }

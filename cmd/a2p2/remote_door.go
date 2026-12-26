@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/wallter/a2p2/internal/display"
+	"github.com/wallter/a2p2/internal/grants"
 	"github.com/wallter/a2p2/internal/harness"
 	"github.com/wallter/a2p2/internal/localapi"
 	"github.com/wallter/a2p2/internal/node"
@@ -31,7 +32,7 @@ func doorCmd(c *cmd, set, origin, owner string) error {
 		}
 	}
 	if set == node.NetworkOn {
-		d, err := node.CheckDoor(origin, owner)
+		d, err := grants.CheckDoor(origin, owner)
 		if err != nil {
 			return err
 		}
@@ -50,7 +51,7 @@ func doorCmd(c *cmd, set, origin, owner string) error {
 }
 
 // doorTerms says what opens, before the yes.
-func doorTerms(d node.Door) string {
+func doorTerms(d grants.Door) string {
 	who := "Whoever can reach " + d.Origin
 	if d.Owner != "" {
 		who = "Whoever reaches " + d.Origin + " with the login " + d.Owner

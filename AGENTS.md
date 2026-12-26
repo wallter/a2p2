@@ -41,13 +41,15 @@ docs/design docs/protocol`) and read the subsection that holds it.
 | `internal/addrbook` | Addresses of the other machines, and which of them are dialled | D11 |
 | `internal/members` | Members and admins of a room, from signed log entries. Pure | D3, P3 |
 | `internal/store` | SQLite: records, logs, requests, invites, peers, read state | D5, P8 |
+| `internal/grants` | What the person decided about Remote Control: which computers and devices may see and write here, until when, the words for it, and whether the door is open | D13a, D13c |
 | `internal/node` | Behaviour: `Machine`, `Rooms`, `Joiner`, `JoinServer`, `Exchange`, `Scheduler`, `Surface` | pull D4a P4; inbox D6a, views D6c, P7; join, invites, permissions D7 P5; addresses D11; files D12 P10 |
 | `internal/peer` | Machine key and pinned mutual TLS for `/p/v3/join`, `/p/v3/pull` and `/p/v3/control` | P4, P5 |
 | `internal/remote` | Remote Control: the closed list of what another computer can ask, `Serve`, which checks the right for each request, the other computers as seen from here, and the keeper of the links; no HTTP, TLS or SQL | D13, P4c |
 | `internal/door` | The door for a phone: its own listener, Host, Origin and owner, codes, cookie and tokens. Of `internal/web` it serves the plain files, never a call of the local page | D13c |
 | `internal/localapi` | JSON over HTTP on the Unix socket, server and client | P7 |
+| `internal/mailwait` | The engine of `a2p2 wait` and of the wake hook: waits for an agent's mail through restarts of the daemon | D6a |
 | `internal/mcpshim` | Stdio MCP server on the local API | D6d, P6 |
-| `internal/harness` | Install, uninstall, hooks and doctor per harness | [HARNESSES](docs/HARNESSES.md) |
+| `internal/harness` | Install, uninstall and doctor per harness; what its hook does: the unread notice, the wake, a permission prompt | [HARNESSES](docs/HARNESSES.md) |
 | `internal/prompts` | The open permission prompts of agent sessions, who could answer now and the answer; knows no harness | D13d |
 | `internal/sessions` | Which agent sessions are open on this computer and what each does, and their permission prompts: one adapter for each harness | D6e, D13d |
 | `internal/web`, `internal/daemon` | Loopback page; the daemon that assembles the rest | D6d, D11 |
@@ -55,7 +57,7 @@ docs/design docs/protocol`) and read the subsection that holds it.
 | `internal/model/delivery` | Model of the delivery rules, for tests only | its [FINDINGS](internal/model/delivery/FINDINGS.md) |
 
 Imports point one way: `core`, then `wire` and `members`, then `store`, then
-`addrbook`, then `node`, then the rest. `peer` does not import `node`. `node` knows
+`addrbook` and `grants`, then `node`, then the rest. `peer` does not import `node`. `node` knows
 nothing about HTTP, TLS or MCP. It uses `wire.PullTransport` and
 `wire.JoinTransport`, which tests replace with a network that injects faults
 (`internal/node/memnet_test.go`).

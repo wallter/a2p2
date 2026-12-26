@@ -103,18 +103,6 @@ func replyShown(v *roomView, d Draft, p *rec) error {
 	return err
 }
 
-func (m *Machine) Replace(ctx context.Context, room, agent, ref, text string) (Sent, error) {
-	return m.amend(ctx, room, agent, ref, core.KindReplace, text)
-}
-
-func (m *Machine) Withdraw(ctx context.Context, room, agent, ref string) (Sent, error) {
-	return m.amend(ctx, room, agent, ref, core.KindWithdraw, "")
-}
-
-func (m *Machine) amend(ctx context.Context, room, agent, ref string, k core.Kind, text string) (Sent, error) {
-	return m.write(ctx, room, agent, amendDecide(m.ID, ref, k, text))
-}
-
 func (m *Machine) AmendKeyed(ctx context.Context, room, agent, ref, text string, key *store.ClientRef) (Sent, error) {
 	k := core.KindReplace
 	if text == "" {

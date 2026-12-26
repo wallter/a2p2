@@ -24,7 +24,7 @@ type Config struct {
 	Remote []RemoteEntry `json:"remote,omitempty"`
 }
 
-// Wake says whether mail wakes an idle session (harness.Wakes, D227). Empty is "on".
+// Wake says whether mail wakes an idle session (harness.MailWakes, D227). Empty is "on".
 type Wake string
 
 const WakeOff Wake = "off" // never

@@ -10,6 +10,7 @@ import (
 
 	"github.com/wallter/a2p2/internal/daemon"
 	"github.com/wallter/a2p2/internal/localapi"
+	"github.com/wallter/a2p2/internal/mailwait"
 	"github.com/wallter/a2p2/internal/node"
 )
 
@@ -78,7 +79,7 @@ func TestAWaitSaysWhatItLeavesUnread(t *testing.T) {
 func TestAWaitStartsADaemonThatCrashedButNoneThatWasStopped(t *testing.T) {
 	d := newDaemonForCLI(t)
 	d.home = t.TempDir()
-	d.pace = waitPace{retry: 5 * time.Millisecond, retryCap: 20 * time.Millisecond}
+	d.pace = mailwait.Pace{Retry: 5 * time.Millisecond, RetryCap: 20 * time.Millisecond}
 	registerBob(t, d)
 	var starts atomic.Int32
 	may := make(chan struct{}) // the server of d is this test's until then

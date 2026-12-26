@@ -17,10 +17,6 @@ var (
 )
 
 const (
-	CodeWrongRoom    = "wrong_room"
-	CodeSecondCreate = "second_create"
-	CodeBadSignature = "bad_signature"
-
 	ReasonKnownInvalid = "it was found invalid before"
 
 	ReasonOverLimit = "the room keeps as many invalid or refused entries as it allows; this one was not taken"

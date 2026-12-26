@@ -39,6 +39,8 @@ func networkOf(q store.Request) Network {
 		n.IPv4Only = !slices.Contains(role, roleIPv6)
 	}
 
+	// A home of a version before v0.19.0 can hold a decision for one of these,
+	// which no longer exist: it opens nothing.
 	if slices.ContainsFunc(role, func(w string) bool { return w == "proxy" || w == "link" || w == "link_only" }) {
 		n.State = NetworkOff
 	}

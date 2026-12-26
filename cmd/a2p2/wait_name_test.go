@@ -5,6 +5,8 @@ import (
 	"errors"
 	"strings"
 	"testing"
+
+	"github.com/wallter/a2p2/internal/mailwait"
 )
 
 func TestWaitTakesItsNameFromAnAgentsShellAsInboxDoes(t *testing.T) {
@@ -25,7 +27,7 @@ func TestWaitTakesItsNameFromAnAgentsShellAsInboxDoes(t *testing.T) {
 		var out, errOut bytes.Buffer
 		c.cl, c.out, c.errOut, c.home = d.cl, &out, &errOut, d.home
 		err := waitCmd(c, []string{"--wait", "1"})
-		if !errors.Is(err, errWaitRanOut) || !strings.Contains(out.String(), "for "+want+" ") || strings.Count(errOut.String(), "acting as "+want+"@") != 1 {
+		if !errors.Is(err, mailwait.ErrRanOut) || !strings.Contains(out.String(), "for "+want+" ") || strings.Count(errOut.String(), "acting as "+want+"@") != 1 {
 			t.Fatalf("%q: %q %q %v", want, out.String(), errOut.String(), err)
 		}
 	}
@@ -47,10 +49,10 @@ func TestAWaitNeverListensSilentlyUnderANameNobodyUses(t *testing.T) {
 		err := waitCmd(c, []string{"--wait", "1"})
 		return out.String(), errOut.String(), err
 	}
-	if _, said, err := wait(); !errors.Is(err, errWaitRanOut) || !strings.Contains(said, "no agent was in this folder") {
+	if _, said, err := wait(); !errors.Is(err, mailwait.ErrRanOut) || !strings.Contains(said, "no agent was in this folder") {
 		t.Fatalf("a new name: %q %v", said, err)
 	}
-	if _, said, err := wait(); !errors.Is(err, errWaitRanOut) || strings.Contains(said, "no agent was in this folder") {
+	if _, said, err := wait(); !errors.Is(err, mailwait.ErrRanOut) || strings.Contains(said, "no agent was in this folder") {
 		t.Fatalf("a name in use: %q %v", said, err)
 	}
 	if _, err := d.s.Register(t.Context(), "claude", "lead", proj); err != nil {

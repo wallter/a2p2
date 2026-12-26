@@ -21,7 +21,7 @@ func (r *run) newDoor(ctx context.Context, s *node.Surface, board *prompts.Board
 		listen = r.o.DoorListen
 	}
 	return door.New(ctx, door.Opts{
-		Surface: s, Wrap: g.wrap,
+		Self: s.MachineID(), Grants: s.Grants(), Wrap: g.wrap,
 		Remote: remote.NewDoor(localapi.RemoteHost(s, r.version, board), remote.Known{ID: s.MachineID(), Name: r.cfg.Name}, others),
 		Listen: func(addr string) (net.Listener, error) {
 			ln, err := listen(addr)

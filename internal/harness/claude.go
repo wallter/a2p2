@@ -19,7 +19,7 @@ var claudeSpec = spec{
 	remove:  []string{"--scope", "user"},
 	first:   "UserPromptSubmit",
 	wake:    []string{"Stop", "SessionStart", "StopFailure"},
-	asks:    PromptEvent,
+	asks:    promptEvent,
 }
 
 // claudeConfigDir is Claude Code's variable for another configuration folder,

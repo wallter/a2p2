@@ -32,13 +32,13 @@ type hookInput struct {
 // field counts as 0 too.
 func turnStart(n any) bool { return n == nil || n == 0.0 || n == "0" }
 
-// HookWith prints the unread notice or, for WakeEvent, the agent whose mail
+// hookWith prints the unread notice or, for wakeEvent, the agent whose mail
 // the hook is to wait for, if any. wake is the config key of that name. Only
-// for WakeEvent does it return an error, that of the call to the daemon.
-func HookWith(ctx context.Context, c *localapi.Client, name, event, label string, wake daemon.Wake, stdin io.Reader, stdout io.Writer) error {
+// for wakeEvent does it return an error, that of the call to the daemon.
+func hookWith(ctx context.Context, c *localapi.Client, name, event, label string, wake daemon.Wake, stdin io.Reader, stdout io.Writer) error {
 	defer func() { _ = recover() }()
-	// Installed hooks name the turn-start event or WakeEvent; nothing else speaks.
-	if c == nil || event != WakeEvent && (event == "" || event != specs[name].first) {
+	// Installed hooks name the turn-start event or wakeEvent; nothing else speaks.
+	if c == nil || event != wakeEvent && (event == "" || event != specs[name].first) {
 		return nil
 	}
 
@@ -77,11 +77,11 @@ func HookWith(ctx context.Context, c *localapi.Client, name, event, label string
 	if cwd == "" && label == "" {
 		return nil
 	}
-	if name == "agy" && event != WakeEvent && !turnStart(in.Invocation) {
+	if name == "agy" && event != wakeEvent && !turnStart(in.Invocation) {
 		return nil
 	}
 
-	if event != WakeEvent {
+	if event != wakeEvent {
 		said := in.Prompt
 		if name == "agy" {
 			said = in.LastInput
@@ -106,13 +106,13 @@ func HookWith(ctx context.Context, c *localapi.Client, name, event, label string
 			return nil
 		}
 	}
-	if event == WakeEvent && !Wakes(name, wake) {
+	if event == wakeEvent && !wakes(name, wake) {
 		return nil
 	}
 	var u localapi.Unread
 	err := c.Call(ctx, "unread", localapi.UnreadReq{Harness: name, Label: label, Cwd: cwd,
-		Session: SessionOf(name, session, os.Getenv), Tell: event != WakeEvent}, &u)
-	if event == WakeEvent {
+		Session: SessionOf(name, session, os.Getenv), Tell: event != wakeEvent}, &u)
+	if event == wakeEvent {
 		if err == nil && u.UsesA2P2 {
 			_, _ = io.WriteString(stdout, u.Agent)
 		}

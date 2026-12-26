@@ -22,7 +22,7 @@ type RunOpts struct {
 	Listen func(addr string) (net.Listener, error)
 
 	UIListen func(addr string) (net.Listener, error)
-	// DoorListen is for tests: the door has a port of its own (node.DefaultDoorPort).
+	// DoorListen is for tests: the door has a port of its own (grants.DefaultDoorPort).
 	DoorListen func(addr string) (net.Listener, error)
 
 	Ready func()

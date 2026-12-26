@@ -10,10 +10,6 @@ import (
 	"github.com/wallter/a2p2/internal/store"
 )
 
-func (m *Machine) Thread(ctx context.Context, room, root string) ([]Entry, error) {
-	return m.readThread(ctx, room, root, wholeThread, "", ViewOpts{})
-}
-
 type threadScope uint8
 
 const (
@@ -166,10 +162,6 @@ func (m *Machine) readThread(ctx context.Context, room, root string, scope threa
 		sortEntries(out)
 	}
 	return out, err
-}
-
-func (m *Machine) Branch(ctx context.Context, room, under string) ([]Entry, error) {
-	return m.readThread(ctx, room, under, belowMessage, "", ViewOpts{})
 }
 
 func sortEntries(es []Entry) {

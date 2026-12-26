@@ -11,6 +11,7 @@ import (
 
 	"github.com/wallter/a2p2/internal/display"
 	"github.com/wallter/a2p2/internal/localapi"
+	"github.com/wallter/a2p2/internal/mailwait"
 	"github.com/wallter/a2p2/internal/node"
 )
 
@@ -229,8 +230,6 @@ func actorFlag(me string) string {
 	return "--person"
 }
 
-var errWaitRanOut = errors.New("the wait ran out")
-
 func exitCode(err error) int {
 	var le *localapi.Error
 	var tl *tooLongError
@@ -240,7 +239,7 @@ func exitCode(err error) int {
 		return 0
 	case errors.As(err, &ce):
 		return int(ce)
-	case errors.Is(err, errWaitRanOut):
+	case errors.Is(err, mailwait.ErrRanOut):
 		return exitWaitRanOut
 	case errors.As(err, &tl):
 		return exitTooLong

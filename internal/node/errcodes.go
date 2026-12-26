@@ -3,6 +3,7 @@ package node
 import (
 	"errors"
 
+	"github.com/wallter/a2p2/internal/grants"
 	"github.com/wallter/a2p2/internal/store"
 	"github.com/wallter/a2p2/internal/wire"
 )
@@ -74,7 +75,7 @@ var ErrorCodes = []string{ErrorInvalid, ErrorNotFound, ErrorNotAllowed, ErrorNot
 func Retryable(code string) bool { return errorRetryable[code] }
 
 // AsUserError is err as the refusal a person is told, if it is one. A transport's refusal of another machine's
-// address is one too, and a fault of this machine's disk.
+// address is one too, a refusal of internal/grants, and a fault of this machine's disk.
 func AsUserError(err error) (*UserError, bool) {
 	var ue *UserError
 	if errors.As(err, &ue) {
@@ -82,6 +83,10 @@ func AsUserError(err error) (*UserError, bool) {
 	}
 	if errors.Is(err, wire.ErrAddrRefused) {
 		return &UserError{wire.ErrAddrRefused.Error(), ErrorNotAllowed}, true
+	}
+	var g *grants.Refusal
+	if errors.As(err, &g) {
+		return &UserError{g.Msg, g.Code}, true
 	}
 	var f *store.Fault
 	if errors.As(err, &f) {

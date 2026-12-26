@@ -85,7 +85,7 @@ func RemoteHost(s *node.Surface, version string, board *prompts.Board) remote.Ho
 	start := rand.Text() // the counts of HistoryVersion and RoomVersions begin anew with the daemon
 	var looks node.PageMemo
 	h := remote.Host{
-		Rights: s.RemoteRights, Note: s.NoteRemote, Now: time.Now,
+		Rights: s.Grants().Rights, Note: s.Grants().Note, Now: time.Now,
 		Refusal: func(err error) (string, bool) {
 			ue, ok := node.AsUserError(err)
 			if !ok {
@@ -251,7 +251,7 @@ func remoteSend(ctx context.Context, s *node.Surface, r incomingSend, key string
 }
 
 func remoteLog(ctx context.Context, s *node.Surface) (RemoteLogResp, error) {
-	ls, err := s.RemoteLog(ctx)
+	ls, err := s.Grants().Log(ctx)
 	out := RemoteLogResp{Lines: []RemoteLogLine{}}
 	for _, l := range ls {
 		out.Lines = append(out.Lines, RemoteLogLine{At: Time(l.At), Computer: l.Computer, ID: l.ID, Op: l.Op, About: l.About, Result: l.Result})

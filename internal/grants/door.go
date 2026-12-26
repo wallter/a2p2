@@ -1,4 +1,4 @@
-package node
+package grants
 
 import (
 	"context"
@@ -18,6 +18,12 @@ type Door struct {
 	Owner  string // the login that the network must name; empty: none is asked for
 	Port   int
 }
+
+// How the store has it.
+const (
+	doorOn  = "on"
+	doorOff = "off"
+)
 
 // DefaultDoorPort is beside those of the page and of other computers.
 const DefaultDoorPort = 7424
@@ -51,9 +57,9 @@ func CheckDoor(origin, owner string) (Door, error) {
 }
 
 // LoadDoor reads the last decision.
-func (s *Surface) LoadDoor(ctx context.Context) (Door, error) {
-	q, ok, err := s.m.st.LatestDecision(ctx, store.RequestDoor)
-	if err != nil || !ok || q.Action != NetworkOn {
+func (b *Book) LoadDoor(ctx context.Context) (Door, error) {
+	q, ok, err := b.o.Store.LatestDecision(ctx, store.RequestDoor)
+	if err != nil || !ok || q.Action != doorOn {
 		return Door{}, err
 	}
 	port, owner, _ := strings.Cut(q.Role, " ")
@@ -63,11 +69,11 @@ func (s *Surface) LoadDoor(ctx context.Context) (Door, error) {
 }
 
 // SaveDoor stores the decision of a person at a terminal.
-func (s *Surface) SaveDoor(ctx context.Context, d Door) error {
-	now := s.m.now()
-	q := store.Request{ID: s.r.newID(), Kind: store.RequestDoor, Action: NetworkOff, Created: now, DecidedAt: time.UnixMilli(now.UnixMilli())}
+func (b *Book) SaveDoor(ctx context.Context, d Door) error {
+	now := b.o.Now()
+	q := store.Request{ID: b.newID("q_"), Kind: store.RequestDoor, Action: doorOff, Created: now, DecidedAt: time.UnixMilli(now.UnixMilli())}
 	if d.On {
-		q.Action, q.Name, q.Role = NetworkOn, d.Origin, strings.TrimSpace(strconv.Itoa(d.Port)+" "+d.Owner)
+		q.Action, q.Name, q.Role = doorOn, d.Origin, strings.TrimSpace(strconv.Itoa(d.Port)+" "+d.Owner)
 	}
-	return s.m.st.RecordDecision(ctx, q)
+	return b.o.Store.RecordDecision(ctx, q)
 }

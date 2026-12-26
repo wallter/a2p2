@@ -678,7 +678,7 @@ func TestIngressRefusesWrongRoomSecondCreateAndBadSignature(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := []string{CodeWrongRoom, CodeSecondCreate, "", CodeBadSignature}
+	want := []string{core.CodeWrongRoom, core.CodeSecondCreate, "", core.CodeBadSignature}
 	for i, r := range res {
 		if r.Disposition != members.Invalid || want[i] != "" && r.Reason != want[i] {
 			t.Fatalf("wire %d: %+v", i, r)

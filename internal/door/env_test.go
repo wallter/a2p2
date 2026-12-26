@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/wallter/a2p2/internal/core"
+	"github.com/wallter/a2p2/internal/grants"
 	"github.com/wallter/a2p2/internal/localapi"
 	"github.com/wallter/a2p2/internal/node"
 	"github.com/wallter/a2p2/internal/remote"
@@ -102,9 +103,9 @@ func newEnv(t *testing.T) *env {
 		return remote.Done{Result: "too late"}, nil
 	}
 	others := remote.NewComputers(t.Context(), m.ID, e.far, func() []remote.Known { return []remote.Known{{ID: e.far.id, Name: "studio"}} })
-	e.d = New(t.Context(), Opts{Surface: e.s, Remote: remote.NewDoor(host, remote.Known{ID: m.ID, Name: "box"}, others),
+	e.d = New(t.Context(), Opts{Self: m.ID, Grants: e.s.Grants(), Remote: remote.NewDoor(host, remote.Known{ID: m.ID, Name: "box"}, others),
 		Listen: func(addr string) (net.Listener, error) { return net.Listen("tcp", addr) }})
-	set, err := node.CheckDoor(origin, owner)
+	set, err := grants.CheckDoor(origin, owner)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -173,13 +174,13 @@ func (p *phone) ask(fresh bool) signinReply {
 }
 
 // allow is what a2p2 allow device does.
-func (e *env) allow(code string, may ...string) (node.GrantView, string, error) {
-	ask := node.GrantAsk{Code: code, May: may}
-	until, text, err := e.s.OfferGrant(e.t.Context(), ask)
+func (e *env) allow(code string, may ...string) (grants.View, string, error) {
+	ask := grants.Ask{Code: code, May: may}
+	until, text, err := e.s.Grants().Offer(e.t.Context(), ask)
 	if err != nil {
-		return node.GrantView{}, "", err
+		return grants.View{}, "", err
 	}
-	g, err := e.s.GiveGrant(e.t.Context(), ask, until, text)
+	g, err := e.s.Grants().Give(e.t.Context(), ask, until, text)
 	return g, text, err
 }
 
@@ -194,7 +195,7 @@ func (p *phone) tab() {
 	p.token = r.Session
 }
 
-func (e *env) signedIn(may ...string) (*phone, node.GrantView) {
+func (e *env) signedIn(may ...string) (*phone, grants.View) {
 	e.t.Helper()
 	p := e.phone()
 	g, _, err := e.allow(p.ask(true).Code, may...)

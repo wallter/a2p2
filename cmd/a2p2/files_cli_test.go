@@ -19,7 +19,9 @@ import (
 	"time"
 
 	"github.com/wallter/a2p2/internal/core"
+	"github.com/wallter/a2p2/internal/daemon"
 	"github.com/wallter/a2p2/internal/localapi"
+	"github.com/wallter/a2p2/internal/mailwait"
 	"github.com/wallter/a2p2/internal/node"
 	"github.com/wallter/a2p2/internal/store"
 	"github.com/wallter/a2p2/internal/surfacetest"
@@ -28,7 +30,7 @@ import (
 type daemonForCLI struct {
 	brokenOut bool
 	ctx       context.Context
-	pace      waitPace
+	pace      mailwait.Pace
 	stream    chan string
 	input     io.Reader // answers to questions, in place of the answers of run
 	outTerm   bool      // stdout is a terminal too
@@ -89,7 +91,8 @@ func newDaemonForCLISurface(t *testing.T, wrap func(http.Handler) http.Handler, 
 		t.Fatal(err)
 	}
 	dir := surfacetest.TempDir(t, "a2p2")
-	l, err := net.Listen("unix", filepath.Join(dir, "s"))
+	sock := daemon.SockPath(dir)
+	l, err := net.Listen("unix", sock)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -100,7 +103,7 @@ func newDaemonForCLISurface(t *testing.T, wrap func(http.Handler) http.Handler, 
 	srv := &http.Server{Handler: h}
 	go srv.Serve(l)
 	t.Cleanup(func() { srv.Close() })
-	d := &daemonForCLI{s: s, rooms: rooms, cl: localapi.NewClient(filepath.Join(dir, "s")), sock: filepath.Join(dir, "s"), h: h, srv: srv, st: st, info: info}
+	d := &daemonForCLI{s: s, rooms: rooms, cl: localapi.NewClient(sock), sock: sock, h: h, srv: srv, st: st, info: info}
 	if _, err := s.CreateRoom(ctx, "team"); err != nil {
 		t.Fatal(err)
 	}

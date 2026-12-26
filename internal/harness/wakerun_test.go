@@ -1,4 +1,4 @@
-package main
+package harness
 
 import (
 	"bytes"
@@ -9,8 +9,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/wallter/a2p2/internal/harness"
 	"github.com/wallter/a2p2/internal/localapi"
+	"github.com/wallter/a2p2/internal/mailwait"
 )
 
 type wakeRun struct {
@@ -18,21 +18,21 @@ type wakeRun struct {
 	stderr string
 }
 
-func (d *daemonForCLI) startWake(ctx context.Context, agent string) chan wakeRun {
-	c := newCmd(ctx, "hook")
-	c.home = d.home // no config.json there; never the person's
+// wakePace is quick; the home of the hook has no config.json.
+var wakePace = mailwait.Pace{Retry: 5 * time.Millisecond, RetryCap: 20 * time.Millisecond, Settle: time.Millisecond}
+
+func (d *hookDaemon) startWake(ctx context.Context, agent string) chan wakeRun {
 	var errOut bytes.Buffer
-	c.errOut = &errOut
-	c.pace = waitPace{retry: 5 * time.Millisecond, retryCap: 20 * time.Millisecond, settle: time.Millisecond}
+	r := HookRun{Harness: "claude", Home: d.home, Stderr: &errOut, Pace: wakePace, Start: startedElsewhere}
 	done := make(chan wakeRun, 1)
 	go func() {
-		err := c.hookWake(d.cl, "claude", agent, "", nil)
+		err := r.hookWake(ctx, d.cl, agent, "", nil)
 		done <- wakeRun{err, errOut.String()}
 	}()
 	return done
 }
 
-func (d *daemonForCLI) wakeAgent(t *testing.T, label string) string {
+func (d *hookDaemon) wakeAgent(t *testing.T, label string) string {
 	t.Helper()
 	a, err := d.s.Register(t.Context(), "claude", label, "/work/"+label)
 	if err != nil {
@@ -41,7 +41,7 @@ func (d *daemonForCLI) wakeAgent(t *testing.T, label string) string {
 	return a.ID
 }
 
-func (d *daemonForCLI) listening(t *testing.T, label string) {
+func (d *hookDaemon) listening(t *testing.T, label string) {
 	t.Helper()
 	for end := time.Now().Add(10 * time.Second); !d.s.Listening(label); time.Sleep(time.Millisecond) {
 		if time.Now().After(end) {
@@ -50,7 +50,7 @@ func (d *daemonForCLI) listening(t *testing.T, label string) {
 	}
 }
 
-func (d *daemonForCLI) mail(t *testing.T, from, to string) {
+func (d *hookDaemon) mail(t *testing.T, from, to string) {
 	t.Helper()
 	if err := d.cl.Call(t.Context(), "send", localapi.SendReq{Agent: from, Text: "zq7 private words", To: []string{to}}, nil); err != nil {
 		t.Fatal(err)
@@ -61,7 +61,7 @@ func hookEnds(t *testing.T, done chan wakeRun, wakes bool, why string) {
 	t.Helper()
 	select {
 	case r := <-done:
-		if wakes && (exitStatus(r.err) != exitWake || r.stderr != harness.WakePrompt+"\n") || !wakes && (r.err != nil || r.stderr != "") {
+		if wakes && (r.err != ErrWake || r.stderr != WakePrompt+"\n") || !wakes && (r.err != nil || r.stderr != "") {
 			t.Fatalf("%s: %v %q", why, r.err, r.stderr)
 		}
 	case <-time.After(10 * time.Second):
@@ -80,7 +80,7 @@ func hookStays(t *testing.T, done chan wakeRun, why string) {
 
 func TestTheWakeHookWakesOnceWithTheFixedPromptForMailLeftUnread(t *testing.T) {
 	t.Parallel()
-	d := newDaemonForCLI(t)
+	d := newHookDaemon(t)
 	reader, writer := d.wakeAgent(t, "reader"), d.wakeAgent(t, "writer")
 	done := d.startWake(t.Context(), reader)
 	d.listening(t, "reader")
@@ -100,7 +100,7 @@ func TestTheWakeHookWakesOnceWithTheFixedPromptForMailLeftUnread(t *testing.T) {
 
 func TestTheWakeHookEndsQuietlyWhenAnotherWaitOpens(t *testing.T) {
 	t.Parallel()
-	d := newDaemonForCLI(t)
+	d := newHookDaemon(t)
 	reader, writer := d.wakeAgent(t, "reader"), d.wakeAgent(t, "writer")
 	done := d.startWake(t.Context(), reader)
 	d.listening(t, "reader")
@@ -122,7 +122,7 @@ func TestTheWakeHookRidesOutADaemonThatIsAwayWithoutSpinningAndStillWakes(t *tes
 	t.Parallel()
 	var away atomic.Bool
 	var refused atomic.Int32
-	d := newDaemonForCLIWith(t, func(h http.Handler) http.Handler {
+	d := newHookDaemonWith(t, func(h http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			if away.Load() && strings.HasSuffix(r.URL.Path, "/wait") {
 				refused.Add(1)
@@ -166,7 +166,7 @@ func TestAWakeHookWhoseParentIsGoneEnds(t *testing.T) {
 
 func TestTheWakeHookEndsQuietlyAtADaemonThatKnowsNoWakeWait(t *testing.T) {
 	t.Parallel()
-	d := newDaemonForCLIWith(t, func(h http.Handler) http.Handler {
+	d := newHookDaemonWith(t, func(h http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			if strings.HasSuffix(r.URL.Path, "/wait") {
 				r.URL.Path += "_unknown"
@@ -177,7 +177,7 @@ func TestTheWakeHookEndsQuietlyAtADaemonThatKnowsNoWakeWait(t *testing.T) {
 	hookEnds(t, d.startWake(t.Context(), d.wakeAgent(t, "reader")), false, "an older daemon")
 }
 
-func (d *daemonForCLI) replaceWith(t *testing.T, wrap func(http.Handler) http.Handler) {
+func (d *hookDaemon) replaceWith(t *testing.T, wrap func(http.Handler) http.Handler) {
 	t.Helper()
 	d.stopLocalAPI(t)
 	// A daemon that is replaced takes its waits with it. This one keeps its
@@ -193,7 +193,7 @@ func (d *daemonForCLI) replaceWith(t *testing.T, wrap func(http.Handler) http.Ha
 
 func TestTheWakeHookKeepsWaitingAcrossAnUpgradeThatStillKnowsItsCall(t *testing.T) {
 	t.Parallel()
-	d := newDaemonForCLI(t)
+	d := newHookDaemon(t)
 	reader, writer := d.wakeAgent(t, "reader"), d.wakeAgent(t, "writer")
 	done := d.startWake(t.Context(), reader)
 	d.listening(t, "reader")
@@ -205,7 +205,7 @@ func TestTheWakeHookKeepsWaitingAcrossAnUpgradeThatStillKnowsItsCall(t *testing.
 
 func TestTheWakeHookStartsATurnWhenAnUpgradeRefusesItsWait(t *testing.T) {
 	t.Parallel()
-	d := newDaemonForCLI(t)
+	d := newHookDaemon(t)
 	reader := d.wakeAgent(t, "reader")
 	done := d.startWake(t.Context(), reader)
 	d.listening(t, "reader")
@@ -219,7 +219,7 @@ func TestTheWakeHookStartsATurnWhenAnUpgradeRefusesItsWait(t *testing.T) {
 	})
 	select {
 	case r := <-done:
-		if exitStatus(r.err) != exitWake || r.stderr != harness.WakePrompt+"\n" {
+		if r.err != ErrWake || r.stderr != WakePrompt+"\n" {
 			t.Fatalf("%v %q", r.err, r.stderr)
 		}
 	case <-time.After(10 * time.Second):

@@ -9,19 +9,6 @@ import (
 	"github.com/wallter/a2p2/internal/store"
 )
 
-func (r *Rooms) Receive(ctx context.Context, room string, gen int64, wires ...[]byte) ([]EntryResult, error) {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	rl, err := r.room(room)
-	if err != nil {
-		return nil, err
-	}
-	if gen != 0 && gen != rl.gen {
-		return nil, ErrStaleGeneration
-	}
-	return r.ingest(ctx, rl, gen, wires, nil)
-}
-
 type completion struct {
 	request, entry string
 	notCaughtUp    bool
@@ -55,15 +42,15 @@ func (r *Rooms) ingestChecked(ctx context.Context, rl *roomLog, gen int64, entri
 		out[i].ID = e.ID()
 		switch {
 		case f.Room != rl.id:
-			out[i].Disposition, out[i].Reason = members.Invalid, CodeWrongRoom
+			out[i].Disposition, out[i].Reason = members.Invalid, core.CodeWrongRoom
 			continue
 		case f.Kind == core.EntryCreate && e.ID() != rl.createID:
-			out[i].Disposition, out[i].Reason = members.Invalid, CodeSecondCreate
+			out[i].Disposition, out[i].Reason = members.Invalid, core.CodeSecondCreate
 			continue
 		}
 		v, err := c.verified(keys)
 		if err != nil {
-			out[i].Disposition, out[i].Reason = members.Invalid, refusalCodeOr(err, CodeBadSignature)
+			out[i].Disposition, out[i].Reason = members.Invalid, refusalCodeOr(err, core.CodeBadSignature)
 			continue
 		}
 		idx[i] = v.ID()

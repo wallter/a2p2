@@ -70,9 +70,6 @@ func (x *Exchange) Serve(ctx context.Context, peer string, q *wire.PullRequest) 
 	if !core.ValidNode(peer) || peer == x.r.m.ID {
 		return nil, wire.NotMember()
 	}
-	if x.isClosed() {
-		return nil, wire.Refuse(503, wire.CodeUnavailable, "closing")
-	}
 	b, err := x.serve(ctx, peer, q)
 	if err != nil {
 		return nil, err

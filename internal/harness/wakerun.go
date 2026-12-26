@@ -1,7 +1,7 @@
 // The wake hook, a2p2 hook --event Wake: one wait for the mail of a session,
 // and how a turn starts in each harness.
 
-package main
+package harness
 
 import (
 	"context"
@@ -12,13 +12,13 @@ import (
 	"time"
 
 	"github.com/wallter/a2p2/internal/daemon"
-	"github.com/wallter/a2p2/internal/harness"
+	"github.com/wallter/a2p2/internal/display"
 	"github.com/wallter/a2p2/internal/localapi"
+	"github.com/wallter/a2p2/internal/mailwait"
 	"github.com/wallter/a2p2/internal/node"
 )
 
 const (
-	exitWake    = 2 // with asyncRewake, starts a turn
 	parentEvery = 5 * time.Second
 	queueFor    = 30 * time.Second // of codex queue
 
@@ -35,8 +35,9 @@ const (
 // Mail counts as signalled only once the harness took the wake. Until then the
 // next look finds it again, here or in the next hook, unless the agent has read
 // it. After wakeTries failures the daemon logs it and only newer mail wakes.
-func (c *cmd) hookWake(cl *localapi.Client, name, agent, session string, stdin *json.Decoder) error {
-	ctx, end := context.WithCancel(c.ctx)
+func (r HookRun) hookWake(ctx context.Context, cl *localapi.Client, agent, session string, stdin *json.Decoder) error {
+	name := r.Harness
+	ctx, end := context.WithCancel(ctx)
 	defer end()
 	if agent == "" {
 		return nil
@@ -45,21 +46,21 @@ func (c *cmd) hookWake(cl *localapi.Client, name, agent, session string, stdin *
 	var takeover time.Time
 	var answers chan bool
 	go whileParentLives(ctx, end, os.Getppid, parentEvery)
-	if harness.HasPlugin(name) {
+	if hasPlugin(name) {
 		answers, takeover = make(chan bool), time.Now().Add(hookTakeover)
 		go readAnswers(ctx, end, stdin, answers)
 	}
-	w := mailWait{cl: cl, pace: c.pace, home: c.home, q: localapi.MailReq{Hook: true, Session: harness.SessionOf(name, session, getenv).ID, SettleMS: c.pace.filled().settle.Milliseconds(),
+	w := mailwait.Wait{Client: cl, Pace: r.Pace, Home: r.Home, Start: r.Start, Req: localapi.MailReq{Hook: true, Session: SessionOf(name, session, os.Getenv).ID, SettleMS: r.Pace.Filled().Settle.Milliseconds(),
 		InboxReq: localapi.InboxReq{Agent: agent, Listen: &localapi.ListenReq{Kind: node.ListenHook, Since: time.Now()}}}}
 	for failed := 0; ; {
-		res, _, err := w.next(ctx)
+		res, _, err := w.Next(ctx)
 		if ctx.Err() != nil {
 			return nil // not reported, so the next hook wakes
 		}
 		// The daemon was replaced during this wait: that wakes once. A hook that
 		// is refused at once ends, or it would wake the session after every turn.
 		replaced := localapi.IsVersion(err)
-		if replaced && w.calls == 1 {
+		if replaced && w.Calls == 1 {
 			return nil
 		}
 		if err != nil && !replaced { // another wait is open
@@ -69,34 +70,34 @@ func (c *cmd) hookWake(cl *localapi.Client, name, agent, session string, stdin *
 			rest(ctx, time.Second)
 			continue
 		}
-		if !c.wakeStillOn() {
+		if !r.wakeStillOn() {
 			return nil
 		}
 		if name == "claude" { // the exit is the wake: nothing can answer it
-			fmt.Fprintln(c.stderr(), harness.WakePrompt)
+			fmt.Fprintln(r.Stderr, WakePrompt)
 			if !replaced {
-				_ = w.reported(res.Signal, true)
+				_ = w.Report(localapi.ReportedReq{Entries: res.Signal, Signal: true})
 			}
-			return childExit(exitWake)
+			return ErrWake
 		}
-		err = c.startTurn(ctx, name, session, answers)
+		err = r.startTurn(ctx, session, answers)
 		if replaced {
 			return err
 		}
 		if err == nil { // before the check of ctx: a plugin answers and then ends the wait
 			failed = 0
-			_ = w.reported(res.Signal, true)
+			_ = w.Report(localapi.ReportedReq{Entries: res.Signal, Signal: true})
 		}
 		if ctx.Err() != nil {
 			return nil
 		}
 		if err != nil {
 			if failed++; failed < wakeTries {
-				rest(ctx, w.pace.filled().retry<<(2*(failed-1)))
+				rest(ctx, w.Pace.Filled().Retry<<(2*(failed-1)))
 				continue
 			}
 			failed = 0
-			_ = w.report(localapi.ReportedReq{Entries: res.Signal, Signal: true, Failed: name + ": " + errorText(err)})
+			_ = w.Report(localapi.ReportedReq{Entries: res.Signal, Signal: true, Failed: name + ": " + display.EscapeDisplay(err.Error())})
 		}
 		if name == "codex" {
 			return err // the end of the next turn starts another
@@ -129,18 +130,18 @@ func readAnswers(ctx context.Context, end func(), stdin *json.Decoder, answers c
 }
 
 // wakeStillOn reads the setting again: the wait may have been long.
-func (c *cmd) wakeStillOn() bool {
-	cfg, err := daemon.LoadConfig(c.home)
+func (r HookRun) wakeStillOn() bool {
+	cfg, err := daemon.LoadConfig(r.Home)
 	return err == nil && cfg.Wake != daemon.WakeOff
 }
 
 // startTurn starts a turn with the fixed prompt, in the harness's own way, and
 // returns nil once the harness took it.
-func (c *cmd) startTurn(ctx context.Context, name, session string, answers <-chan bool) error {
-	if name == "codex" {
-		return runWake(ctx, queueFor, c.stderr(), "codex", "queue", "--thread="+session, "--message="+harness.WakePrompt)
+func (r HookRun) startTurn(ctx context.Context, session string, answers <-chan bool) error {
+	if r.Harness == "codex" {
+		return runWake(ctx, queueFor, r.Stderr, "codex", "queue", "--thread="+session, "--message="+WakePrompt)
 	}
-	if _, err := fmt.Fprintln(c.stdout(), harness.WakePrompt); err != nil {
+	if _, err := fmt.Fprintln(r.Stdout, WakePrompt); err != nil {
 		return err
 	}
 	select {

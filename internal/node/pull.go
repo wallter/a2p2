@@ -61,8 +61,6 @@ type Exchange struct {
 
 	nextHold map[[2]string][]chan struct{}
 	known    map[[2]string]peerHas // what a push to a waiting peer may leave out
-	closed   chan struct{}
-	closing  sync.Once
 
 	atRelease func(room, peer string, q *wire.PullRequest)
 
@@ -83,7 +81,7 @@ func NewExchange(r *Rooms, t wire.PullTransport, o ExchangeOpts) *Exchange {
 		heard: map[[2]string][]string{}, seen: map[[2]string]seenSums{}, resume: map[[2]string]string{}, carries: map[[2]string]carried{}, latest: map[[2]string]int64{},
 		evidence: map[[2]string]map[string]bool{}, pages: map[[2]string]*pageMemory{},
 		book: o.Book, addrs: o.Addrs, after: o.After, waiting: map[[2]string]chan struct{}{},
-		asked: map[[2]string]time.Time{}, nextHold: map[[2]string][]chan struct{}{}, known: map[[2]string]peerHas{}, closed: make(chan struct{}),
+		asked: map[[2]string]time.Time{}, nextHold: map[[2]string][]chan struct{}{}, known: map[[2]string]peerHas{},
 		budget: newPullBudget(PullBudgetRate, PullBudgetBurst), lastEx: map[[2]string]time.Time{}, strangerBy: map[string]*tokens{}}
 	r.reached = x.exchangedIn
 	if x.after == nil {

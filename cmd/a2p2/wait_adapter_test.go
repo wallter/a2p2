@@ -4,8 +4,6 @@ package main
 
 import (
 	"context"
-	"errors"
-	"io"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -15,6 +13,7 @@ import (
 	"time"
 
 	"github.com/wallter/a2p2/internal/harness"
+	"github.com/wallter/a2p2/internal/mailwait"
 )
 
 func wakeAdapter(t *testing.T, body string) string {
@@ -32,7 +31,7 @@ func startWatch(t *testing.T, d *daemonForCLI, path string) (stop func() *waitRu
 	t.Helper()
 	ctx, cancel := context.WithCancel(t.Context())
 	d.ctx = ctx
-	d.pace = waitPace{retry: 5 * time.Millisecond, retryCap: 20 * time.Millisecond}
+	d.pace = mailwait.Pace{Retry: 5 * time.Millisecond, RetryCap: 20 * time.Millisecond}
 	r := d.runBackground(t, "wait", "--as", "bob", "--room", "local", "--settle", "0", "--watch", "--notify-to", path)
 	started = func(n int) string {
 		t.Helper()
@@ -129,13 +128,5 @@ func TestAWatchRefusesAnAdapterItCannotRun(t *testing.T) {
 		if _, _, err := d.run(t, false, "", "wait", append([]string{"--as", "bob", "--watch"}, args...)...); exitCode(err) != 2 {
 			t.Fatalf("%q: want usage error, got %v", args, err)
 		}
-	}
-}
-
-func TestWakeAdapterDeadline(t *testing.T) {
-	t.Parallel()
-	path := wakeAdapter(t, "exec sleep 20")
-	if err := runWake(t.Context(), 100*time.Millisecond, io.Discard, path, harness.WakePrompt); !errors.Is(err, context.DeadlineExceeded) || exitCode(err) != 2 {
-		t.Fatalf("want deadline error with exit 2, got %v", err)
 	}
 }

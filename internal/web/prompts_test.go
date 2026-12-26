@@ -39,7 +39,7 @@ func TestThePageAnswersAPromptHereAndAtAnotherComputer(t *testing.T) {
 			t.Fatalf("answer: %d %s, want %s", c, b, want)
 		}
 	}
-	log, err := e.s.RemoteLog(t.Context())
+	log, err := e.s.Grants().Log(t.Context())
 	if err != nil || len(log) != 1 || log[0].Computer != "this computer" || log[0].Result != remote.ResultAllowed || strings.Contains(log[0].About, "zq7private") {
 		t.Fatalf("log %+v %v", log, err)
 	}

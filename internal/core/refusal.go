@@ -5,20 +5,19 @@ import (
 )
 
 const (
-	CodeBadWire           = "bad_wire"
-	CodeBadBase64         = "bad_base64"
-	CodeTooLarge          = "too_large"
-	CodeBadUTF8           = "bad_utf8"
-	CodeBadJSON           = "bad_json"
-	CodeBadField          = "bad_field"
-	CodeBadBody           = "bad_body"
-	CodeBadVersion        = "bad_version"
-	CodeWrongRoom         = "wrong_room"
-	CodeAuthorNotAdmitted = "author_not_admitted"
-	CodeBadSignature      = "bad_signature"
-	CodeSecondCreate      = "second_create"
-	CodeUnknownKey        = "unknown_key"
-	CodeTooManyHeads      = "too_many_heads"
+	CodeBadWire      = "bad_wire"
+	CodeBadBase64    = "bad_base64"
+	CodeTooLarge     = "too_large"
+	CodeBadUTF8      = "bad_utf8"
+	CodeBadJSON      = "bad_json"
+	CodeBadField     = "bad_field"
+	CodeBadBody      = "bad_body"
+	CodeBadVersion   = "bad_version"
+	CodeWrongRoom    = "wrong_room"
+	CodeBadSignature = "bad_signature"
+	CodeSecondCreate = "second_create"
+	CodeUnknownKey   = "unknown_key"
+	CodeTooManyHeads = "too_many_heads"
 )
 
 type Refusal struct {

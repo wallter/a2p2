@@ -193,7 +193,7 @@ func (r *Rooms) aheadAlerts() []Alert {
 
 func (r *Rooms) aheadText(room, author string, created time.Time) string {
 	return "messages of " + r.machineCalled(room, author) + " are dated " + display.Age(created.Sub(r.m.now())) +
-		" ahead of the clock of this computer. They are not taken before " + dateText(created.Add(-store.FutureSlack)) +
+		" ahead of the clock of this computer. They are not taken before " + display.DateTime(created.Add(-store.FutureSlack)) +
 		". One of the two clocks is wrong: set it right, and what is sent after that arrives at once"
 }
 

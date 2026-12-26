@@ -9,8 +9,8 @@ import (
 	"net/url"
 	"sync"
 
+	"github.com/wallter/a2p2/internal/grants"
 	"github.com/wallter/a2p2/internal/localapi"
-	"github.com/wallter/a2p2/internal/node"
 	"github.com/wallter/a2p2/internal/web"
 )
 
@@ -23,7 +23,7 @@ const maxAtOnce = 16
 // handler is everything that can be reached through the door. The local page's
 // own calls are not here: a phone uses this computer as the page uses another
 // one, through remote.Ops.
-func (d *Door) handler(set node.Door) http.Handler {
+func (d *Door) handler(set grants.Door) http.Handler {
 	mux := http.NewServeMux()
 	index := web.Files(mux)
 	mux.HandleFunc("GET /{$}", d.page(index))
@@ -44,14 +44,14 @@ func (d *Door) handler(set node.Door) http.Handler {
 func (d *Door) page(index http.HandlerFunc) http.HandlerFunc {
 	signin := web.Page(assets, "door.html")
 	return func(w http.ResponseWriter, r *http.Request) {
-		_, ok, err := d.o.Surface.Device(r.Context(), secretOf(r))
+		_, ok, err := d.o.Grants.Device(r.Context(), secretOf(r))
 		switch {
 		case err != nil:
 			web.WriteErr(w, r, err)
 		case !ok:
 			signin(w, r)
 		case r.URL.Query().Get("computer") == "":
-			http.Redirect(w, r, "/?computer="+url.QueryEscape(d.o.Surface.MachineID()), http.StatusSeeOther)
+			http.Redirect(w, r, "/?computer="+url.QueryEscape(d.o.Self), http.StatusSeeOther)
 		default:
 			index(w, r)
 		}
@@ -59,18 +59,18 @@ func (d *Door) page(index http.HandlerFunc) http.HandlerFunc {
 }
 
 // check answers the page's question whether the same daemon still answers.
-func (d *Door) check(r *http.Request, _ node.Device) (any, error) {
+func (d *Door) check(r *http.Request, _ grants.Device) (any, error) {
 	if r.URL.Query().Get("check") != "1" {
-		return nil, &node.UserError{Msg: "the page of the door asks for the operations of a computer"}
+		return nil, &grants.Refusal{Msg: "the page of the door asks for the operations of a computer"}
 	}
 	return map[string]string{"run": d.run}, nil
 }
 
-func (d *Door) computers(r *http.Request, dev node.Device) (any, error) {
+func (d *Door) computers(r *http.Request, dev grants.Device) (any, error) {
 	return localapi.ComputersOf(d.o.Remote.List(r.Context(), dev.May, r.URL.Query().Get("again") == "1")), nil
 }
 
-func (d *Door) do(r *http.Request, dev node.Device) (any, error) {
+func (d *Door) do(r *http.Request, dev grants.Device) (any, error) {
 	q, err := web.RemoteRequest(r)
 	if err != nil {
 		return nil, err
@@ -86,7 +86,7 @@ var errEnded = errors.New("the permission of the device ended")
 
 // signedIn takes a call only with the cookie of a device and a token of the same
 // device, asks for its grant each time, and ends the call when the grant ends.
-func (d *Door) signedIn(fn func(*http.Request, node.Device) (any, error)) http.HandlerFunc {
+func (d *Door) signedIn(fn func(*http.Request, grants.Device) (any, error)) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		who, id, ok := d.tokens.device(r)
 		if !ok {
@@ -101,7 +101,7 @@ func (d *Door) signedIn(fn func(*http.Request, node.Device) (any, error)) http.H
 			return
 		}
 		defer done()
-		dev, ok, err := d.o.Surface.Device(ctx, who)
+		dev, ok, err := d.o.Grants.Device(ctx, who)
 		if err != nil {
 			web.WriteErr(w, r, err)
 			return
@@ -174,7 +174,7 @@ func (d *Door) GrantsChanged() {
 	}
 	go func() {
 		for _, id := range devices {
-			if may, err := d.o.Surface.RemoteRights(d.ctx, id); err != nil || len(may) > 0 {
+			if may, err := d.o.Grants.Rights(d.ctx, id); err != nil || len(may) > 0 {
 				continue
 			}
 			d.live.mu.Lock()

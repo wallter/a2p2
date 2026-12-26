@@ -11,6 +11,7 @@ import (
 
 	"github.com/wallter/a2p2/internal/addrbook"
 	"github.com/wallter/a2p2/internal/core"
+	"github.com/wallter/a2p2/internal/grants"
 	"github.com/wallter/a2p2/internal/store"
 	"github.com/wallter/a2p2/internal/wire"
 )
@@ -93,9 +94,8 @@ type Surface struct {
 	board *AgentBoard
 	live  func(context.Context) (LiveSessions, error)
 
-	lists   listHolds
-	grants  grantSignal
-	devices deviceWaits
+	lists  listHolds
+	grants *grants.Book
 
 	waiting func()
 
@@ -113,7 +113,8 @@ func OpenSurface(ctx context.Context, m *Machine, r *Rooms, o SurfaceOpts) (*Sur
 		net: o.Network, fault: o.NetworkFault, onNet: o.OnNetwork, onReached: o.OnReached, notMb: o.NotMember,
 		probe: o.Probe, reach: o.Reach, resolve: o.Resolve, notAdv: o.NotAdvertised,
 		board: o.AgentStatus, live: o.Live}
-	s.grants.tell = o.OnGrants
+	s.grants = grants.New(grants.Opts{Store: m.st, Self: m.ID, Now: m.now, Rand: m.rand, Shares: r.SharesRoom, NameOf: r.nameOf,
+		Rooms: s.roomLabels, Changed: o.OnGrants})
 	if s.board == nil {
 		s.board = NewAgentBoard()
 	}

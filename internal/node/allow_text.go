@@ -14,7 +14,7 @@ import (
 
 func offerText(a store.Allowance, label string, net Network) string {
 	var b strings.Builder
-	fmt.Fprintf(&b, "Until %s, any agent on this computer may do this without asking you:\n", dateText(a.Expires))
+	fmt.Fprintf(&b, "Until %s, any agent on this computer may do this without asking you:\n", display.DateTime(a.Expires))
 	switch {
 	case a.Net != "":
 		fmt.Fprintf(&b, "- once, turn networking on: %s\n", NetworkText(Network{State: a.Net, Listen: a.Listen}))
@@ -77,12 +77,12 @@ func allowanceText(a store.Allowance, label string) (title string, lines []strin
 		what = fmt.Sprintf("permission to let %d %s into room %s", a.Places, computers(a.Places), display.Isolate(display.EscapeDisplay(label)))
 	}
 	if a.Open() {
-		title = fmt.Sprintf("%s, open until %s", what, dateText(a.Expires))
+		title = fmt.Sprintf("%s, open until %s", what, display.DateTime(a.Expires))
 	} else {
-		title = fmt.Sprintf("%s, ended %s: %s", what, dateText(a.Ended), a.Why)
+		title = fmt.Sprintf("%s, ended %s: %s", what, display.DateTime(a.Ended), a.Why)
 	}
 	add := func(format string, x ...any) { lines = append(lines, fmt.Sprintf(format, x...)) }
-	add("given %s, until %s", dateText(a.Created), dateText(a.Expires))
+	add("given %s, until %s", display.DateTime(a.Created), display.DateTime(a.Expires))
 	switch {
 	case len(a.Machines) == 0:
 		add("for any computer that has an invite made under it")
@@ -103,7 +103,7 @@ func allowanceText(a store.Allowance, label string) (title string, lines []strin
 		if u.Name != "" {
 			name = display.Isolate(display.EscapeDisplay(u.Name)) + ", "
 		}
-		add("%s %s%s at %s, %s", verb, name, u.Node, dateText(u.At()), allowedBy(a.Created, u.By))
+		add("%s %s%s at %s, %s", verb, name, u.Node, display.DateTime(u.At()), allowedBy(a.Created, u.By))
 	}
 	if len(a.LetIn) == 0 {
 		add("not used")

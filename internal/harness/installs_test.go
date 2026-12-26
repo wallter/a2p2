@@ -73,10 +73,10 @@ func TestInstallFresh(t *testing.T) {
 		default:
 			want = map[string]any{"UserPromptSubmit": []any{map[string]any{"hooks": []any{map[string]any{"type": "command", "command": cmd + "UserPromptSubmit", "timeout": 5.0}}}}}
 			for _, event := range specs[name].wake {
-				want.(map[string]any)[event] = []any{map[string]any{"hooks": []any{map[string]any{"type": "command", "command": wakeExec + cmd + WakeEvent, "timeout": 604800.0, map[string]string{"claude": "asyncRewake", "codex": "async"}[name]: true}}}}
+				want.(map[string]any)[event] = []any{map[string]any{"hooks": []any{map[string]any{"type": "command", "command": wakeExec + cmd + wakeEvent, "timeout": 604800.0, map[string]string{"claude": "asyncRewake", "codex": "async"}[name]: true}}}}
 			}
 			if name == "claude" {
-				want.(map[string]any)[PromptEvent] = []any{map[string]any{"hooks": []any{map[string]any{"type": "command", "command": wakeExec + cmd + PromptEvent, "timeout": 604800.0}}}}
+				want.(map[string]any)[promptEvent] = []any{map[string]any{"hooks": []any{map[string]any{"type": "command", "command": wakeExec + cmd + promptEvent, "timeout": 604800.0}}}}
 			}
 			want = map[string]any{"hooks": want}
 		}

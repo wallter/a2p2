@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/wallter/a2p2/internal/core"
+	"github.com/wallter/a2p2/internal/grants"
 	"github.com/wallter/a2p2/internal/node"
 	"github.com/wallter/a2p2/internal/remote"
 )
@@ -21,8 +22,8 @@ type RemoteEntry struct {
 
 // remoteGrants checks the entries. One whose date is over is no fault: a daemon
 // must not stop working on that day.
-func remoteGrants(entries []RemoteEntry) ([]node.ConfigGrant, error) {
-	var out []node.ConfigGrant
+func remoteGrants(entries []RemoteEntry) ([]grants.Entry, error) {
+	var out []grants.Entry
 	named := map[string]bool{}
 	for i, e := range entries {
 		bad := func(format string, a ...any) error {
@@ -44,7 +45,7 @@ func remoteGrants(entries []RemoteEntry) ([]node.ConfigGrant, error) {
 		if err != nil {
 			return nil, bad(`"until" must be a date such as "2027-03-31" (found %.40q)`, e.Until)
 		}
-		out = append(out, node.ConfigGrant{Computer: id, May: may, Until: day.AddDate(0, 0, 1)})
+		out = append(out, grants.Entry{Computer: id, May: may, Until: day.AddDate(0, 0, 1)})
 	}
 	return out, nil
 }
@@ -54,7 +55,7 @@ func (r *run) useRemoteEntries(ctx context.Context, s *node.Surface) error {
 	if err != nil {
 		return err
 	}
-	err = s.UseConfigGrants(ctx, entries)
+	err = s.Grants().UseConfig(ctx, entries)
 	if _, ok := node.AsUserError(err); ok {
 		return fmt.Errorf(`config.json: "remote": %w`, err)
 	}

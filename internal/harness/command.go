@@ -111,7 +111,7 @@ func isOurs(name, cmd string) bool {
 	if !ok || !isA2p2(path) {
 		return false
 	}
-	for _, ev := range append(hookEvents(specs[name]), WakeEvent) {
+	for _, ev := range append(hookEvents(specs[name]), wakeEvent) {
 		if rest == marker(name)+"--event "+ev {
 			return true
 		}

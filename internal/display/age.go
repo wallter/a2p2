@@ -24,3 +24,7 @@ func unitPair(a int, au string, b int, bu string) string {
 	}
 	return fmt.Sprintf("%d%s %d%s", a, au, b, bu)
 }
+
+// DateTime is a moment in the time of this computer, as a person reads it. It
+// names the zone: the reader may be at another computer.
+func DateTime(t time.Time) string { return t.Local().Format("2 January 2006, 15:04 MST") }

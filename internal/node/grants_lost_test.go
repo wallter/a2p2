@@ -1,13 +1,50 @@
 package node
 
 import (
+	"context"
+	"slices"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/wallter/a2p2/internal/core"
+	"github.com/wallter/a2p2/internal/grants"
 	"github.com/wallter/a2p2/internal/remote"
 	"github.com/wallter/a2p2/internal/store"
 )
+
+// sharing is a with a room that b has joined.
+func sharing(t *testing.T) (clock *time.Time, a, b *allowSide, room string) {
+	t.Helper()
+	clock, _, a, b, room = allowPair(t)
+	ready(t, a, b, room)
+	if _, err := b.allowedJoin(a.allowedInvite(room)); err != nil {
+		t.Fatal(err)
+	}
+	return clock, a, b, room
+}
+
+func (a *allowSide) grant(computer string, lasts time.Duration, may ...string) grants.View {
+	a.t.Helper()
+	ask := grants.Ask{Computer: computer, May: may, Lasts: lasts}
+	until, text, err := a.s.Grants().Offer(context.Background(), ask)
+	if err != nil {
+		a.t.Fatal(err)
+	}
+	g, err := a.s.Grants().Give(context.Background(), ask, until, text)
+	if err != nil {
+		a.t.Fatal(err)
+	}
+	return g
+}
+
+func (a *allowSide) wantRights(what, computer string, want ...remote.Right) {
+	a.t.Helper()
+	got, err := a.s.Grants().Rights(context.Background(), computer)
+	if err != nil || !slices.Equal(got, want) {
+		a.t.Fatalf("%s: rights %v %v, want %v", what, got, err, want)
+	}
+}
 
 func (a *allowSide) wantEnded(what, why string) {
 	a.t.Helper()
@@ -116,7 +153,9 @@ func TestTheCreatorOfTheRoomNeedsANewGrantTooWhenItComesBack(t *testing.T) {
 func TestAConfigEntryOutlivesTheLossOfTheSharedRoom(t *testing.T) {
 	t.Parallel()
 	a, b, c, room := inOneRoom(t)
-	a.entries(ConfigGrant{Computer: b.id, May: []remote.Right{remote.See}, Until: a.clock.Add(30 * 24 * time.Hour)})
+	if err := a.s.Grants().UseConfig(t.Context(), []grants.Entry{{Computer: b.id, May: []remote.Right{remote.See}, Until: a.clock.Add(30 * 24 * time.Hour)}}); err != nil {
+		t.Fatal(err)
+	}
 	a.wantRights("an entry", b.id, remote.See)
 	c.change(room, Change{Kind: core.EntryRemove, Target: b.id})
 	a.pull(room, c)
@@ -126,17 +165,37 @@ func TestAConfigEntryOutlivesTheLossOfTheSharedRoom(t *testing.T) {
 	a.wantRights("a room shared again", b.id, remote.See)
 }
 
-func TestAGrantIsRefusedWhenTheSharedRoomIsLostBeforeTheYes(t *testing.T) {
+func TestAGrantIsShownUntilItIsDismissedAndAgainWhenItEndsByItself(t *testing.T) {
 	t.Parallel()
-	a, b, c, room := inOneRoom(t)
-	g, err := a.s.grant(GrantAsk{Computer: b.id, May: []string{"see"}}, a.clock.Add(time.Hour))
-	if err != nil {
-		t.Fatal(err)
+	ctx := context.Background()
+	clock, a, b, _ := sharing(t)
+	shown := func() int {
+		t.Helper()
+		as, err := a.s.Alerts(ctx, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return len(slices.DeleteFunc(as, func(x Alert) bool { return !strings.HasPrefix(x.ID, grants.IDPrefix) }))
 	}
-	c.change(room, Change{Kind: core.EntryRemove, Target: b.id})
-	a.pull(room, c)
-	g.ID = "g_1"
-	if err := a.st.AddGrant(t.Context(), g); err == nil {
-		t.Fatal("stored without a shared room")
+	g := a.grant(b.id, time.Hour, "see")
+	if shown() != 1 {
+		t.Fatal("a new grant is no alert")
+	}
+	if err := a.s.Grants().Dismiss(ctx, g.ID, g.Rev); err != nil || shown() != 0 {
+		t.Fatalf("dismissed: %v", err)
+	}
+	if st, err := a.s.Status(ctx); err != nil || len(st.Grants) != 1 {
+		t.Fatalf("status leaves out an open grant: %+v %v", st.Grants, err)
+	}
+	*clock = clock.Add(2 * time.Hour)
+	if err := a.s.Grants().Settle(ctx); err != nil || shown() != 1 {
+		t.Fatalf("the end of a grant is no alert: %v", err)
+	}
+	a.grant(b.id, time.Hour, "see")
+	if gs, err := a.s.Grants().Stop(ctx, ""); err != nil || len(gs) != 1 {
+		t.Fatalf("stopped %v %v", gs, err)
+	}
+	if shown() != 1 {
+		t.Fatal("what the person stopped is an alert")
 	}
 }

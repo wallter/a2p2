@@ -210,7 +210,7 @@ func TestRandomBatchesOfEntriesAreDecidedTheSameWithAndWithoutTheCheckAhead(t *t
 			}
 		}
 	}
-	for _, want := range []string{"accepted ", "invalid " + CodeBadSignature, "invalid " + CodeWrongRoom, "invalid " + CodeSecondCreate,
+	for _, want := range []string{"accepted ", "invalid " + core.CodeBadSignature, "invalid " + core.CodeWrongRoom, "invalid " + core.CodeSecondCreate,
 		"invalid " + core.CodeUnknownKey, "dropped " + core.CodeUnknownKey} {
 		if seen[want] == 0 {
 			t.Errorf("no entry came out %q: %v", want, seen)

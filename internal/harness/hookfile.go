@@ -231,7 +231,7 @@ func (h *hookFile) entry(event string, o Options) (cmd string, entry any) {
 	cmd = hookCmd(h.spec.name, event, o)
 	obj := map[string]any{"type": "command", "command": cmd, "timeout": 5}
 	if slices.Contains(h.spec.wake, event) {
-		cmd = wakeExec + hookCmd(h.spec.name, WakeEvent, o)
+		cmd = wakeExec + hookCmd(h.spec.name, wakeEvent, o)
 		obj = map[string]any{"type": "command", "command": cmd, "timeout": waitHookSeconds, "asyncRewake": true}
 		if h.spec.name == "codex" {
 			delete(obj, "asyncRewake")

@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/wallter/a2p2/internal/node"
+	"github.com/wallter/a2p2/internal/grants"
 	"github.com/wallter/a2p2/internal/remote"
 )
 
@@ -36,13 +36,13 @@ func (e *env) visit(origin string) int {
 func TestAChangeThatCannotBeSavedChangesNothing(t *testing.T) {
 	t.Parallel()
 	const second = "https://other.example.ts.net"
-	first, _ := node.CheckDoor(origin, owner)
+	first, _ := grants.CheckDoor(origin, owner)
 	first.Port = 0
-	other, _ := node.CheckDoor(second, owner)
-	for name, c := range map[string]struct{ before, change node.Door }{
-		"off":            {first, node.Door{}},
+	other, _ := grants.CheckDoor(second, owner)
+	for name, c := range map[string]struct{ before, change grants.Door }{
+		"off":            {first, grants.Door{}},
 		"another origin": {first, other},
-		"on":             {node.Door{}, first},
+		"on":             {grants.Door{}, first},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -132,7 +132,7 @@ func TestAVisitorThatStopsReadingHoldsNoCallForLong(t *testing.T) {
 		return smallBuffers{ln}, err
 	}
 	e.far.result = json.RawMessage(`"` + strings.Repeat("x", remote.MaxResult-100) + `"`)
-	set, _ := node.CheckDoor(origin, owner)
+	set, _ := grants.CheckDoor(origin, owner)
 	if err := e.d.Set(t.Context(), set); err != nil {
 		t.Fatal(err)
 	}

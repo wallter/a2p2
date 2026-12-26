@@ -455,7 +455,7 @@ another session's.
 
 ### The wake hook (D195, D214)
 
-`a2p2 hook --harness NAME --event Wake` (`cmd/a2p2/hookwake.go`) is a wait with `hook`
+`a2p2 hook --harness NAME --event Wake` (`internal/harness/wakerun.go`) is a wait with `hook`
 set. It counts only mail for the agent or for everyone that no read has shown at its
 current version, and shows no text. Every wake is the one sentence `harness.WakePrompt`.
 How each harness runs it and what a person sees is in the [harness

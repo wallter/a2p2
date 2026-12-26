@@ -19,6 +19,11 @@ import (
 
 func hookInput(t *testing.T, prompt string) *os.File {
 	t.Helper()
+	return hookInputOf(t, map[string]string{"cwd": "project", "prompt": prompt})
+}
+
+func hookInputOf(t *testing.T, in map[string]string) *os.File {
+	t.Helper()
 	r, w, err := os.Pipe()
 	if err != nil {
 		t.Fatal(err)
@@ -27,7 +32,7 @@ func hookInput(t *testing.T, prompt string) *os.File {
 	os.Stdin = r
 	t.Cleanup(func() { os.Stdin = old; r.Close() })
 	defer w.Close()
-	if err := json.NewEncoder(w).Encode(map[string]string{"cwd": "project", "prompt": prompt}); err != nil {
+	if err := json.NewEncoder(w).Encode(in); err != nil {
 		t.Fatal(err)
 	}
 	return r

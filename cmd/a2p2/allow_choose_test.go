@@ -22,7 +22,7 @@ func TestAllowRemoteWithoutComputerLetsThePersonChooseByNumber(t *testing.T) {
 	if strings.Contains(shown, "allowed already") {
 		t.Errorf("marked before it was allowed:\n%s", shown)
 	}
-	if gs, err := d.s.Grants(context.Background()); err != nil || len(gs) != 1 || gs[0].Who != other {
+	if gs, err := d.s.Grants().List(context.Background()); err != nil || len(gs) != 1 || gs[0].Who != other {
 		t.Fatalf("given: %+v %v", gs, err)
 	}
 	if _, shown, _ = d.run(t, true, "\n", "allow", "remote"); !strings.Contains(shown, other+"  allowed already\n") {
@@ -42,7 +42,7 @@ func TestAllowRemoteChoiceTakesOnlyAListedNumber(t *testing.T) {
 		!strings.Contains(err.Error(), "--machine ID") || strings.Contains(shown, other) {
 		t.Errorf("--json: %q %v", shown, err)
 	}
-	if gs, err := d.s.Grants(context.Background()); err != nil || len(gs) != 0 {
+	if gs, err := d.s.Grants().List(context.Background()); err != nil || len(gs) != 0 {
 		t.Fatalf("given all the same: %+v %v", gs, err)
 	}
 }

@@ -122,11 +122,6 @@ func (m *Machine) Level(ctx context.Context, room, agent string) (string, error)
 	return l, err
 }
 
-func (m *Machine) SetLevel(ctx context.Context, room, agent, level string) error {
-	_, err := m.SetLevels(ctx, []string{room}, agent, level)
-	return err
-}
-
 // SetLevels sets the agent's level in the given rooms, or with nil in every
 // room and for later ones. It returns the rooms held if rooms is nil.
 func (m *Machine) SetLevels(ctx context.Context, rooms []string, agent, level string) ([]store.LogRoom, error) {
@@ -172,13 +167,9 @@ func (m *Machine) SetLevels(ctx context.Context, rooms []string, agent, level st
 	return held, nil
 }
 
-func (m *Machine) Skipped(ctx context.Context, room, agent string) ([]Entry, error) {
-	return m.skippedPage(ctx, room, agent, nil, 0, viewWindow{})
-}
-
 var errCounted = errors.New("counted enough")
 
-// countSkipped counts what Skipped lists, up to MaxLeftOut. The answer is kept
+// countSkipped counts what skippedPage lists, up to MaxLeftOut. The answer is kept
 // until the room, the agent's reading state or the age of a text changes it.
 func (m *Machine) countSkipped(ctx context.Context, room, agent string) (n int, err error) {
 	err = m.readView(ctx, room, func(v *roomView) error {

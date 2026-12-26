@@ -1,10 +1,10 @@
-package main
+package harness
 
 import (
+	"bytes"
 	"encoding/json"
 	"net"
 	"net/http"
-	"os"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -13,39 +13,24 @@ import (
 	"github.com/wallter/a2p2/internal/daemon"
 	"github.com/wallter/a2p2/internal/localapi"
 	"github.com/wallter/a2p2/internal/sessions"
+	"github.com/wallter/a2p2/internal/surfacetest"
 )
 
 // The input as Claude Code 2.1.358 gives it (captured 2026-12-24).
 const promptInput = `{"session_id":"s1","transcript_path":"/t.jsonl","cwd":"/w","permission_mode":"default","hook_event_name":"PermissionRequest","tool_name":"Bash","tool_input":{"command":"make"},"permission_suggestions":[{"type":"addRules"}]}`
 
-func givePromptInput(t *testing.T, in string) {
-	t.Helper()
-	r, w, err := os.Pipe()
-	if err != nil {
-		t.Fatal(err)
-	}
-	old := os.Stdin
-	os.Stdin = r
-	t.Cleanup(func() { os.Stdin = old; r.Close() })
-	if _, err := w.WriteString(in); err != nil {
-		t.Fatal(err)
-	}
-	w.Close()
-}
-
 // Whatever happens, the hook prints a person's answer or nothing, and exits 0.
 func TestThePromptHookPrintsAPersonsAnswerOrNothing(t *testing.T) {
-	home := hookHome(t)
+	home := surfacetest.TempDir(t, "a2p2")
 	hook := func(entry, in string) string {
 		t.Helper()
 		t.Setenv("CLAUDE_CODE_ENTRYPOINT", entry)
 		t.Setenv("CLAUDE_CONFIG_DIR", "/cfg")
-		givePromptInput(t, in)
-		out, err := cli(t, "hook", "--harness", "claude", "--event", "PermissionRequest")
-		if err != nil {
+		var out bytes.Buffer
+		if err := RunHook(t.Context(), HookRun{Harness: "claude", Event: promptEvent, Home: home, Stdin: strings.NewReader(in), Stdout: &out}); err != nil {
 			t.Fatalf("the hook failed: %v", err)
 		}
-		return out
+		return out.String()
 	}
 	if out := hook("cli", promptInput); out != "" {
 		t.Fatalf("without a daemon: %q", out)

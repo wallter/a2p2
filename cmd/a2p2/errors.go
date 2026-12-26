@@ -12,6 +12,7 @@ import (
 	"github.com/wallter/a2p2/internal/display"
 	"github.com/wallter/a2p2/internal/harness"
 	"github.com/wallter/a2p2/internal/localapi"
+	"github.com/wallter/a2p2/internal/mailwait"
 	"github.com/wallter/a2p2/internal/members"
 	"github.com/wallter/a2p2/internal/node"
 )
@@ -89,13 +90,15 @@ func (r reported) Unwrap() error { return r.error }
 // childExit is an exit status with a meaning of its own, and nothing to say.
 type childExit int
 
+const exitWake = 2 // of a hook with asyncRewake: Claude Code starts a turn
+
 func (e childExit) Error() string { return fmt.Sprintf("exit status %d", int(e)) }
 
 // reportJSON writes {"error","code"} for a command that failed under --json
 // before it printed anything of its own.
 func reportJSON(w io.Writer, err error) error {
 	var child childExit
-	if errors.Is(err, errWaitRanOut) || errors.As(err, &child) || errors.As(err, new(signalStop)) {
+	if errors.Is(err, mailwait.ErrRanOut) || errors.As(err, &child) || errors.As(err, new(signalStop)) {
 		return err
 	}
 	out := struct {
@@ -145,4 +148,9 @@ func cliError(err *localapi.Error) error {
 		return say("this machine has no message with that ID. Run a2p2 history --room ROOM to find a message ID")
 	}
 	return err
+}
+
+// unreachable is mailwait.Away for a command, whose own refusals can quote any text.
+func unreachable(err error) bool {
+	return !errors.Is(err, errUsage) && !errors.Is(err, errNoTerminal) && mailwait.Away(err)
 }

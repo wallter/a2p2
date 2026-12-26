@@ -30,11 +30,11 @@ func TestInstallClaudeAddsTheWakeHookBesideForeignStopHooksAndUninstallTakesIt(t
 	o, _ := setup(t)
 	p := hookPath("claude", o)
 	writeHooks(t, p, oddHooks)
-	if WakeInstalled("claude", o) {
+	if wakeInstalled("claude", o) {
 		t.Fatal("the old Stop hook passed for the wake hook")
 	}
 	rep, err := Install("claude", o)
-	if err != nil || !strings.Contains(rep, "UserPromptSubmit, Stop, SessionStart, StopFailure, PermissionRequest") || !WakeInstalled("claude", o) {
+	if err != nil || !strings.Contains(rep, "UserPromptSubmit, Stop, SessionStart, StopFailure, PermissionRequest") || !wakeInstalled("claude", o) {
 		t.Fatalf("%v\n%s", err, rep)
 	}
 	stop := stopEntries(t, p)
@@ -50,7 +50,7 @@ func TestInstallClaudeAddsTheWakeHookBesideForeignStopHooksAndUninstallTakesIt(t
 	if rep, err = Install("claude", o); err != nil || !strings.Contains(rep, "already up to date") || readString(t, p) != first {
 		t.Fatalf("a second install changed the file: %v\n%s", err, rep)
 	}
-	if _, err := Uninstall("claude", o); err != nil || WakeInstalled("claude", o) || strings.Contains(readString(t, p), "asyncRewake") {
+	if _, err := Uninstall("claude", o); err != nil || wakeInstalled("claude", o) || strings.Contains(readString(t, p), "asyncRewake") {
 		t.Fatalf("uninstall left the wake hook: %v\n%s", err, readString(t, p))
 	}
 }
@@ -119,7 +119,7 @@ func TestTheWakeHookWaitsOnlyInAnInteractiveSessionOfAnAgentThatUsesA2P2(t *test
 		t.Setenv("CLAUDE_CODE_ENTRYPOINT", entry)
 		var out bytes.Buffer
 		in := `{"cwd":"/work/proj","permission_mode":"` + mode + `","stop_hook_active":true,"hook_event_name":"Stop"}`
-		if err := HookWith(t.Context(), c, "claude", WakeEvent, "", set, strings.NewReader(in), &out); err != nil {
+		if err := hookWith(t.Context(), c, "claude", wakeEvent, "", set, strings.NewReader(in), &out); err != nil {
 			t.Fatal(err)
 		}
 		return out.String()
@@ -170,7 +170,7 @@ func TestTheTurnOfAWakeGetsNoNoticeAndDoesNotStartAfterThePersonStoppedOne(t *te
 		}
 		var out bytes.Buffer
 		in := `{"cwd":"/work/proj","permission_mode":"bypassPermissions","transcript_path":"` + path + `","prompt":"` + woke + `"}`
-		if err := HookWith(t.Context(), c, "claude", "UserPromptSubmit", "", x.wake, strings.NewReader(in), &out); err != nil {
+		if err := hookWith(t.Context(), c, "claude", "UserPromptSubmit", "", x.wake, strings.NewReader(in), &out); err != nil {
 			t.Fatal(err)
 		}
 		var got struct{ Decision, Reason string }
@@ -187,7 +187,7 @@ func TestOnlyOffAndAnUnwatchedSessionStopAWake(t *testing.T) {
 	for entry, watched := range map[string]bool{"cli": true, "sdk-cli": false, "": false} {
 		t.Setenv("CLAUDE_CODE_ENTRYPOINT", entry)
 		for _, name := range Names {
-			if Wakes(name, "") != (name != "claude" || watched) || Wakes(name, daemon.WakeOff) {
+			if wakes(name, "") != (name != "claude" || watched) || wakes(name, daemon.WakeOff) {
 				t.Errorf("%s, entrypoint %q", name, entry)
 			}
 		}

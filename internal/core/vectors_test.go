@@ -86,7 +86,7 @@ func outcome(v vector) (id, code, check string) {
 		case r.Fields().Room != v.Room:
 			return "", CodeWrongRoom, "R1"
 		case !admitted[r.Author()]:
-			return "", CodeAuthorNotAdmitted, "A1"
+			return "", "author_not_admitted", "A1"
 		}
 		if err := r.VerifySignature(testKeys()); err != nil {
 			return fail(err)
@@ -405,7 +405,7 @@ func buildVectors() []namedVector {
 	keyD := testKey("a2p2 test key D, not admitted")
 	dm := msg
 	dm.Prev = fakeID("d prev")
-	rec("author-not-admitted", "A1: a valid record whose author is not admitted (admitted here: keys A, B, C)", CodeAuthorNotAdmitted,
+	rec("author-not-admitted", "A1: a valid record whose author is not admitted (admitted here: keys A, B, C)", "author_not_admitted",
 		string(mustRecord(keyD, dm).Wire()))
 	rec("bad-signature", "G1: record-message signed by another key", CodeBadSignature, signWire(keyB, rm.Header(), rm.Body()))
 	rec("bad-signature-p384-half", "G1: record-message with its ML-DSA-87 half intact and its P-384 half changed", CodeBadSignature,

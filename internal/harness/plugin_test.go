@@ -98,7 +98,7 @@ func TestAPluginWakesOnlyTheIdleSessionThatIsOpenAndAnswers(t *testing.T) {
 					refused++
 				case isCall:
 					opened++
-					session := WakeSession([]byte("{" + in))
+					session := wakeSession([]byte("{" + in))
 					if args != "hook --harness "+name+" --event Wake" || session != "s1" && session != "s2" || !strings.Contains(in, `"cwd"`) {
 						t.Errorf("%s: called with %q", name, line)
 					}
@@ -138,7 +138,7 @@ func TestDoctorSaysWhetherAPluginWakesTheSession(t *testing.T) {
 			o.Wake = wake
 			return wakeLine(t, name, o)
 		}
-		if c := line(""); !c.OK || !WakeInstalled(name, o) {
+		if c := line(""); !c.OK || !wakeInstalled(name, o) {
 			t.Errorf("%s: %+v", name, c)
 		}
 		if c := line(daemon.WakeOff); c.OK || !strings.Contains(c.Info, `"off"`) {
@@ -146,7 +146,7 @@ func TestDoctorSaysWhetherAPluginWakesTheSession(t *testing.T) {
 		}
 		path, _ := adapters[name].pluginPath(adapters[name].plugin[0], o)
 		writeFile(t, path, "// "+pluginMark)
-		if c := line(""); c.OK || WakeInstalled(name, o) || c.Fix != "a2p2 install "+name {
+		if c := line(""); c.OK || wakeInstalled(name, o) || c.Fix != "a2p2 install "+name {
 			t.Errorf("%s: changed file: %+v", name, c)
 		}
 	}

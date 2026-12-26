@@ -10,7 +10,7 @@ import (
 
 	"github.com/wallter/a2p2/internal/addrbook"
 	"github.com/wallter/a2p2/internal/display"
-
+	"github.com/wallter/a2p2/internal/grants"
 	"github.com/wallter/a2p2/internal/store"
 )
 
@@ -72,7 +72,7 @@ type StatusView struct {
 	RecordForks map[string]int
 
 	Allowances []AllowanceView
-	Grants     []GrantView
+	Grants     []grants.View
 	listed     []store.Agent // every agent, for PeerStatus
 }
 
@@ -377,7 +377,7 @@ func (s *Surface) statusForRooms(ctx context.Context, report roomReport, mode st
 			return StatusView{}, err
 		}
 	}
-	if out.Grants, err = s.shownGrants(ctx); err != nil {
+	if out.Grants, err = s.grants.Shown(ctx); err != nil {
 		return StatusView{}, err
 	}
 	out.Allowances, out.RecordForks = allowances, forks
@@ -524,7 +524,7 @@ func (s *Surface) Alerts(ctx context.Context, wait time.Duration) ([]Alert, erro
 		if err != nil {
 			return nil, err
 		}
-		gs, err := s.shownGrants(ctx)
+		gs, err := s.grants.Shown(ctx)
 		if err != nil {
 			return nil, err
 		}
@@ -554,7 +554,7 @@ func (s *Surface) roomAlerts(ctx context.Context, report roomReport) ([]Alert, e
 	return as, nil
 }
 
-func (s *Surface) appendAlerts(as []Alert, vs []AllowanceView, gs []GrantView, f string, qs []Entry) []Alert {
+func (s *Surface) appendAlerts(as []Alert, vs []AllowanceView, gs []grants.View, f string, qs []Entry) []Alert {
 	as = append(as, allowanceAlerts(vs)...)
 	as = append(as, grantAlerts(gs)...)
 	if f != "" && s.net.State == NetworkOn {
