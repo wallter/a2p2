@@ -159,9 +159,30 @@ still use that path, so `person` says where a message was written, not who typed
   (`Rooms.ShownLabel`) and draw rooms that read alike [their own
   way](07-trust-changes.md). Nothing here changes what is stored.
 - **`ask_human`** addresses this machine's person by its full key. The answer is the
-  reply with `from_this_machine` and `person` yours. A message to the person is on the
-  page under "Needs you" while it asks, and under "For you" once it is a reply with no
-  choices (D101). The results of the MCP server say so.
+  reply with `from_this_machine` and `person` yours. The question is on the page under
+  "Needs you" until the person deals with it ([open questions](#open-questions)). Any
+  other message to the person is under "For you" until they read it. The results of the
+  MCP server say which.
+
+### Open questions
+
+A question to the person is a message that names them and has choices or came by
+`ask_human` (`internal/node/questions.go`). Reading it does not close it. It is open
+until the person replies to it or reports it handled (`a2p2 ack ID`, "Mark handled"),
+until it is withdrawn, or until its text expires.
+
+- **It stays unread.** An open question is unread mail that a `Seen` does not confirm
+  (`waits`), so no table holds it: the page, `doctor` and `status` list it as they list
+  other mail. The cursor waits behind it, and the reader index skips the rest, so
+  60,000 later messages do not make a look slower.
+- **`a2p2 inbox` prints it once.** The receipt of the read says that it was printed. A
+  later read leaves it out and ends with how many still wait. New text is printed again,
+  and an edit after the answer needs an answer of its own.
+- **`ask_human` leaves its mark in the client reference** (`ask:`), which only the
+  asking machine holds. The person is on that machine too, so nothing goes over the wire.
+- A room-wide message with choices asks everybody. The person has it until they read it.
+- An agent that is asked with choices is promised nothing of the kind: its mail is read
+  once it was shown. `sent` and `wait` show the asker who has not answered.
 
 ### Which agents and rooms are listed
 
@@ -291,10 +312,9 @@ draws text](07-trust-changes.md) are described elsewhere. The script files are i
 **Needs you** (`questions.js`, `requests.js`). First the alerts, then "Questions", then
 "Requests".
 
-- A question is a message to the person, or room-wide with choices, that has choices or
-  is no reply (`node.Asks`). It stays until the person replies or marks it handled,
-  which approves nothing. A reply with no choices is listed under "For you", closed at
-  first and left out of the count.
+- [Open questions](#open-questions) stay until the person replies or marks them handled,
+  which approves nothing. Other messages to the person are listed under "For you",
+  closed at first and left out of the count.
 - After an answer the card goes at once, so that it cannot be answered twice, and the
   section says to whom it went.
 - "Mark all handled without replying" and "Clear all" act only on what was drawn at the

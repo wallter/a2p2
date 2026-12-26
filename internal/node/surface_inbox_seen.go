@@ -116,11 +116,14 @@ func (s *Surface) seen(ctx context.Context, label string, reads []store.Read) (o
 		for k, i := range idx {
 			rs[k] = reads[i]
 		}
-		res, n, err := s.m.seen(ctx, room, label, rs)
+		res, n, err := s.m.seen(ctx, room, label, rs, false)
 		if err != nil {
 			return nil, 0, err
 		}
 		older += n
+		if err := s.printed(ctx, label, res); err != nil {
+			return nil, 0, err
+		}
 		for k, i := range idx {
 			if k < len(res) {
 				out[i] = res[k]

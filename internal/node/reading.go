@@ -74,6 +74,9 @@ type Entry struct {
 	Completes string
 	Choices   []string
 
+	// Asked, in the person's mail: it came by ask_human.
+	Asked bool
+
 	Skipped bool
 	Epoch   string
 	Seq     int64
@@ -133,6 +136,10 @@ type InboxView struct {
 
 	EarlierRooms []EarlierRoom
 
+	// Questions is how many questions still wait for the person, for a read of
+	// the person: those it lists and those listed before.
+	Questions int
+
 	// LeftOut is how much mail the agent's levels keep out, for an empty read.
 	LeftOut int
 
@@ -152,6 +159,7 @@ const (
 	SeenVersionChanged = "version_changed"
 	SeenCut            = "cut"       // the page gave only the start of the text
 	SeenAmbiguous      = "ambiguous" // a short key or version that several share
+	SeenWaits          = "waits"     // a question to the person: read, and open until it is answered
 )
 
 type SeenResult struct {

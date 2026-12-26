@@ -2,11 +2,10 @@ package node
 
 import (
 	"context"
-	"github.com/wallter/a2p2/internal/display"
-	"slices"
 	"time"
 
 	"github.com/wallter/a2p2/internal/core"
+	"github.com/wallter/a2p2/internal/display"
 	"github.com/wallter/a2p2/internal/store"
 )
 
@@ -95,61 +94,3 @@ func (s *Surface) requestViews(ctx context.Context, qs []store.Request) ([]Reque
 	}
 	return out, nil
 }
-
-func (s *Surface) Questions(ctx context.Context) ([]Entry, error) {
-	rs, err := s.readRooms(ctx, "")
-	if err != nil {
-		return nil, err
-	}
-	var out []Entry
-	for _, r := range rs {
-		v, err := s.m.Inbox(ctx, r.ID, HumanLabel)
-		if err != nil {
-			return nil, err
-		}
-		for _, e := range v.Entries {
-			if s.forPerson(e) {
-				out = append(out, e)
-			}
-		}
-	}
-	sortEntries(out)
-	return s.marked(ctx, out)
-}
-
-func (s *Surface) forPerson(e Entry) bool {
-	if e.Kind != EntryMessage && e.Kind != EntryReplaced {
-		return false
-	}
-	if e.FromNode == s.m.ID && fromLabel(e) == HumanLabel {
-		return false
-	}
-	return len(e.Choices) > 0 || slices.Contains(e.To, core.Addressee{Node: s.m.ID, Agent: HumanLabel})
-}
-
-// answered marks as read the question that this machine's person answered, if
-// the version answered is still the one listed. For an agent the reply itself
-// does this.
-func (s *Surface) answered(ctx context.Context, agent, id, version string) {
-	if label, err := s.label(agent); err != nil || label != HumanLabel {
-		return
-	}
-	if err := s.resolveIDs(ctx, &id); err != nil {
-		return
-	}
-	qs, err := s.Questions(ctx)
-	if err != nil {
-		return
-	}
-	for _, q := range qs {
-		if q.ID != id || version != q.Version {
-			continue
-		}
-		if err := s.m.Showed(ctx, q.Room, HumanLabel, []Entry{q}, true); err != nil {
-			return
-		}
-		_, _ = s.m.Seen(ctx, q.Room, HumanLabel, []store.Read{{Key: q.Key, Version: q.Version}})
-	}
-}
-
-func Asks(e Entry) bool { return len(e.Choices) > 0 || e.Parent == "" }

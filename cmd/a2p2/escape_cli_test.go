@@ -53,7 +53,7 @@ func TestAWaitingThingIsOneShortLineAndJSONHoldsAllOfIt(t *testing.T) {
 	a := localapi.Alert{Kind: node.AlertQuestion, ID: strings.Repeat("ab", 32), Room: "r_1", Text: "bot@1a2b3c4d asks: " + long + "\nReally"}
 	short := alertCheck(a, "team", false)
 	if want := "warning: team abababababab bot@1a2b3c4d asks: " + long[:2*80] + "..."; short.Info != want ||
-		short.Fix != "answer with a2p2 send --room team --reply-to abababababab TEXT" {
+		short.Fix != "answer with a2p2 reply abababababab TEXT, or put it away with a2p2 ack abababababab" {
 		t.Fatalf("short %+v", short)
 	}
 	if full := alertCheck(a, "r_1", true); full.Info != "warning: "+a.ID+" in room r_1: "+a.Text {

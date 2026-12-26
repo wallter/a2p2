@@ -39,7 +39,7 @@ func (s *Surface) inbox(ctx context.Context, label, room string, w *inboxWindow)
 		return InboxView{}, err
 	}
 	if w != nil {
-		out.More, out.MoreToYou = w.more, w.moreToYou
+		out.More, out.MoreToYou, out.Questions = w.more, w.moreToYou, w.open
 	}
 	questions := w.questions()
 	if len(out.Entries) == 0 && len(questions) == 0 {

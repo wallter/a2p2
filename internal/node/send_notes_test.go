@@ -198,7 +198,7 @@ func TestOnlyThisMachinesPersonIsTheOneTheNoteNames(t *testing.T) {
 		in    SendInput
 		needs bool
 	}{
-		{SendInput{To: []string{HumanLabel}}, true},
+		{SendInput{To: []string{HumanLabel}, Choices: []string{"yes"}}, true},
 		{SendInput{To: []string{"human@" + short(a.id)}}, false},
 		{SendInput{}, false},
 	} {

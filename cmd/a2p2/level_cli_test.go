@@ -52,7 +52,7 @@ func TestSendWithChoicesSaysWhereThePersonAnswers(t *testing.T) {
 	if len(id) != 12 {
 		t.Fatalf("send --choice: stdout %q", out)
 	}
-	want := "the person answers in a2p2 ui, or in their own terminal (not an agent's shell): a2p2 send --reply-to " + id + " <choice>"
+	want := "the person answers in a2p2 ui, or in their own terminal (not an agent's shell): a2p2 reply " + id + " <choice>"
 	if !strings.Contains(errOut, want) {
 		t.Fatalf("stderr %q lacks %q", errOut, want)
 	}

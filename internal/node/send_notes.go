@@ -223,10 +223,14 @@ func (s *Surface) personNote(in SendInput, to []core.Addressee) string {
 	if label, err := s.label(in.Agent); err != nil || IsPerson(label) || !slices.Contains(to, core.Addressee{Node: s.m.ID, Agent: HumanLabel}) {
 		return ""
 	}
-	if in.ReplyTo != "" {
-		return "It is on your person's For you list until they clear it."
+	if !Asks(Entry{Choices: in.Choices, Asked: strings.HasPrefix(in.ClientRef, AskRef)}) {
+		note := "It is on your person's For you list until they read it."
+		if in.ReplyTo == "" {
+			note += " If you need an answer, use ask_human or a2p2 send --choice."
+		}
+		return note
 	}
-	return "It stays on your person's Needs you list until they answer or you withdraw it."
+	return "It stays on your person's Needs you list until they answer it or mark it handled, or you withdraw it."
 }
 
 // newMail tells of the agent's own unread mail that no inbox read has shown

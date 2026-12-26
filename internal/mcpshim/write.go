@@ -130,7 +130,7 @@ func (sh *shim) askHuman(ctx context.Context, in askIn) (string, error) {
 	if strings.TrimSpace(in.Question) == "" {
 		return "", inputError("question must not be empty")
 	}
-	m, err := sh.post(ctx, localapi.SendReq{Room: in.Room, Text: in.Question, Choices: in.Choices, To: []string{node.HumanLabel}})
+	m, err := sh.post(ctx, localapi.SendReq{Room: in.Room, Text: in.Question, Choices: in.Choices, To: []string{node.HumanLabel}, ClientRef: node.AskRef})
 	if err != nil {
 		return "", err
 	}

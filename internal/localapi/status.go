@@ -96,6 +96,8 @@ type (
 		Peers   []Peer  `json:"peers"`
 		Network Network `json:"network"`
 		Waiting int     `json:"waiting"`
+		// Questions is how many questions wait for the person's answer.
+		Questions int `json:"questions,omitempty"`
 		// Joining is the joins of this machine that wait for their admin, and those that failed.
 		Joining []Joining `json:"joining,omitempty"`
 		Listen  []string  `json:"listen"`
@@ -147,7 +149,7 @@ func NetworkOf(n node.Network) Network {
 func StatusOf(st node.StatusView, listen []string, info Info) Status {
 	out := Status{Node: st.Node, Name: st.Name, Human: st.Human, Local: st.Local, IDShared: st.Shared[st.Node], Rooms: roomsOf(st.Rooms),
 		Agents: st.Agents, Peers: []Peer{}, Listen: listen, Version: info.Version, PID: info.PID,
-		Network: statusNetwork(st), Waiting: st.Waiting, Levels: st.Levels, Reach: st.Reach}
+		Network: statusNetwork(st), Waiting: st.Waiting, Questions: st.Questions, Levels: st.Levels, Reach: st.Reach}
 	if out.Levels == nil {
 		out.Levels = []store.AgentLevel{}
 	}

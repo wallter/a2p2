@@ -17,6 +17,8 @@ type inboxWindow struct {
 	cutoff    entryPosition
 	full      bool
 
+	open int // questions met that wait for the person
+
 	// lapsed: the rooms where the look met posts whose time ended unread.
 	lapsed []string
 }

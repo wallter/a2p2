@@ -108,7 +108,7 @@ func alertCheck(a localapi.Alert, room string, full bool) harness.Check {
 		if !full {
 			id = a.ID[:min(len(a.ID), node.ShortIDLen)]
 		}
-		ch.Fix = "answer with " + shellLine([]string{"a2p2", "send", "--room", room, "--reply-to", id}) + " TEXT"
+		ch.Fix = "answer with a2p2 reply " + id + " TEXT, or put it away with a2p2 ack " + id
 	case node.AlertNetwork:
 		text = display.EscapeDisplay(a.Text)
 		switch {

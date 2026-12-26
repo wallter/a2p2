@@ -10,12 +10,13 @@ import (
 // Confirming what an agent was shown: by Seen, or by its reply to it.
 
 func (m *Machine) Seen(ctx context.Context, room, agent string, reads []store.Read) ([]SeenResult, error) {
-	res, _, err := m.seen(ctx, room, agent, reads)
+	res, _, err := m.seen(ctx, room, agent, reads, false)
 	return res, err
 }
 
 // seen also says how many posts whose time ended unread the cursors passed.
-func (m *Machine) seen(ctx context.Context, room, agent string, reads []store.Read) (results []SeenResult, older int, err error) {
+// With settles the person answered the messages, or put them away.
+func (m *Machine) seen(ctx context.Context, room, agent string, reads []store.Read, settles bool) (results []SeenResult, older int, err error) {
 	if err := checkAgent(agent); err != nil {
 		return nil, 0, err
 	}
@@ -42,6 +43,7 @@ func (m *Machine) seen(ctx context.Context, room, agent string, reads []store.Re
 		if err != nil {
 			return p, err
 		}
+		g.settles = settles
 		p, results, err = v.planSeen(g, agent, reads)
 		older = g.lapsed
 		return p, err
@@ -56,7 +58,7 @@ func (m *Machine) seen(ctx context.Context, room, agent string, reads []store.Re
 // transaction that writes the reply. It does so only if p is mail for the agent
 // and any view gave the agent its current version, ver, whole.
 func (v *roomView) answered(agent string, p *rec, ver string) error {
-	if ver == "" || agent == HumanLabel || !relevant(p, v.self, agent) { // Surface.answered settles the person's questions
+	if ver == "" || agent == HumanLabel || !relevant(p, v.self, agent) { // Surface.answered settles the person's mail
 		return nil
 	}
 	if shown, err := v.rd.ShownVersion(agent, v.room, p.id, ver); err != nil || !shown {
@@ -136,6 +138,16 @@ func (v *roomView) planSeen(g *agentState, agent string, reads []store.Read) (p 
 		case item.read().Version != r.Version:
 			results[i].Reason = SeenVersionChanged
 			continue
+		}
+		if agent == HumanLabel && !g.settles {
+			_, open, err := v.question(item)
+			if err != nil {
+				return p, nil, err
+			}
+			if open {
+				results[i].Reason = SeenWaits
+				continue
+			}
 		}
 		results[i].Confirmed = true
 		read := item.read()

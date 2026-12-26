@@ -44,7 +44,7 @@ func OlderPosts(n int) string {
 func (m *Machine) passLapsed(ctx context.Context, agent string, rooms []string) int {
 	n := 0
 	for _, room := range rooms {
-		if _, older, err := m.seen(ctx, room, agent, nil); err == nil {
+		if _, older, err := m.seen(ctx, room, agent, nil, false); err == nil {
 			n += older
 		}
 	}

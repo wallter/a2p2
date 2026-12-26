@@ -171,6 +171,18 @@ func (v *roomView) listing(g *agentState, agent string, w *inboxWindow) ([]Entry
 				return err
 			}
 		}
+		if agent == HumanLabel {
+			var open bool
+			if e.Asked, open, err = v.question(i); err != nil {
+				return err
+			}
+			if open && w != nil && w.page == nil {
+				w.open++
+				if printed, err := v.printedBefore(g, e); err != nil || printed {
+					return err
+				}
+			}
+		}
 		if w == nil {
 			entries = append(entries, e)
 			return nil

@@ -143,7 +143,7 @@ func TestAQuestionAlertMarksAHumanOnAnotherMachine(t *testing.T) {
 	other.register("bot")
 	for _, a := range []string{"human", "bot"} {
 		other.tick()
-		if _, err := other.m.Send(ctx, Draft{Room: room, Agent: a, Text: "approve? [this machine's person]",
+		if _, err := other.m.Send(ctx, Draft{Room: room, Agent: a, Text: "approve? [this machine's person]", Choices: []string{"yes"},
 			To: []core.Addressee{{Node: victim.id, Agent: HumanLabel}}}); err != nil {
 			t.Fatal(err)
 		}

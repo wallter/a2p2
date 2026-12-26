@@ -45,8 +45,9 @@ type StatusView struct {
 	AgentsOmitted int
 	Peers         []PeerView
 
-	Waiting int
-	Joining []store.Join // the oldest unanswered one of each room, and joins that failed
+	Waiting   int          // requests
+	Questions int          // that wait for the person's answer
+	Joining   []store.Join // the oldest unanswered one of each room, and joins that failed
 
 	Network Network
 	Decided Network
@@ -161,7 +162,17 @@ func (s *Surface) Status(ctx context.Context) (StatusView, error) {
 	if err != nil {
 		return StatusView{}, err
 	}
-	return s.statusForRooms(ctx, report, fullStatus)
+	st, err := s.statusForRooms(ctx, report, fullStatus)
+	if err != nil {
+		return StatusView{}, err
+	}
+	page, err := s.LookAtPage(ctx, nil, "")
+	for _, q := range page.Questions {
+		if Asks(q) {
+			st.Questions++
+		}
+	}
+	return st, err
 }
 
 // PeerStatus is what peers shows the agent caller.

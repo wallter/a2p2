@@ -3,8 +3,6 @@ package node
 import (
 	"context"
 	"slices"
-
-	"github.com/wallter/a2p2/internal/store"
 )
 
 // ShowPerson lists as shown to the person here those entries of the page's
@@ -43,10 +41,5 @@ func (s *Surface) PersonAck(ctx context.Context, memo *PageMemo, id, version str
 	if err != nil {
 		return Sent{}, err
 	}
-	reads := make([]store.Read, 0, len(es))
-	for _, e := range es {
-		reads = append(reads, store.Read{Key: e.Key, Version: e.Version})
-	}
-	_, err = s.Seen(ctx, s.HumanID(), reads)
-	return h, err
+	return h, s.putAway(ctx, es)
 }

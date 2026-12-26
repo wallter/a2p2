@@ -357,7 +357,7 @@ func TestAWaitingAlertsCallEndsForANewQuestion(t *testing.T) {
 	case <-time.After(10 * time.Second):
 		t.Fatal("the waiting call never walked the unread mail")
 	}
-	e.send(SendInput{Agent: a, Text: "ship it?", To: []string{e.s.HumanID()}})
+	e.send(SendInput{Agent: a, Text: "ship it?", Choices: []string{"yes"}, To: []string{e.s.HumanID()}})
 	select {
 	case as := <-out:
 		if len(as) != 1 || as[0].Kind != AlertQuestion {

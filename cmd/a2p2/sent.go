@@ -36,7 +36,7 @@ func (c *cmd) printSent(out io.Writer, req localapi.SendReq, m localapi.SendResp
 		return
 	}
 	if len(req.Choices) > 0 && toThePerson(req.To) {
-		say("the person answers in a2p2 ui, or in their own terminal (not an agent's shell): a2p2 send --reply-to " + node.ShortID(m.Message) + " <choice>")
+		say("the person answers in a2p2 ui, or in their own terminal (not an agent's shell): a2p2 reply " + node.ShortID(m.Message) + " <choice>")
 	}
 	if where := sentTo(req, m); where != "" {
 		say(where)

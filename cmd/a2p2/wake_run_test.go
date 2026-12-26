@@ -60,9 +60,9 @@ func TestMailWakesASessionThatAsksForNoPermissionUnlessWakeIsOff(t *testing.T) {
 		t.Fatalf("woken %d times with wake off: %q", n, log())
 	}
 
-	a2p2("send", "--as", "writer", "--to", "human", "Ship it?")
+	a2p2("send", "--as", "writer", "--to", "human", "--choice", "yes", "Ship it?")
 	out, _ := cli(t, "doctor")
-	for _, want := range []string{"waiting: question", "writer@", "asks: Ship it?", "a2p2 send --room local --reply-to "} {
+	for _, want := range []string{"waiting: question", "writer@", "asks: Ship it?", "answer with a2p2 reply "} {
 		if !strings.Contains(out, want) {
 			t.Fatalf("doctor lacks %q:\n%s", want, out)
 		}

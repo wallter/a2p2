@@ -353,7 +353,7 @@ func TestPageScriptHistoryVersionAndReceipts(t *testing.T) {
 			}
 		}
 	}
-	m, err := e.s.Send(e.ctx, node.SendInput{Agent: alice, Text: "first", To: []string{e.s.HumanID()}})
+	m, err := e.s.Send(e.ctx, node.SendInput{Agent: alice, Text: "first", Choices: []string{"yes"}, To: []string{e.s.HumanID()}})
 	if err != nil {
 		t.Fatal(err)
 	}

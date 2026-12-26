@@ -17,7 +17,7 @@ func TestAlertsListQuestionsWaitingForThePerson(t *testing.T) {
 	e := newSurf(t)
 	alice := e.agent("alice")
 	e.send(SendInput{Agent: alice, Text: "for everyone"})
-	q := e.send(SendInput{Agent: alice, Text: "Ship it?", To: []string{e.s.HumanID()}})
+	q := e.send(SendInput{Agent: alice, Text: "Ship it?", Choices: []string{"yes"}, To: []string{e.s.HumanID()}})
 	as, err := e.s.Alerts(ctx, 0)
 	if err != nil || len(as) != 1 || as[0].Kind != AlertQuestion || as[0].ID != q.ID || as[0].Room != e.s.LocalRoom() ||
 		as[0].Text != alice+" [this machine] asks: Ship it?" {
@@ -25,14 +25,15 @@ func TestAlertsListQuestionsWaitingForThePerson(t *testing.T) {
 	}
 }
 
-func TestAsksTellsTheAsksFromTheReplies(t *testing.T) {
+func TestAsksTellsTheAsksFromTheNotes(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
 		e    Entry
 		want bool
 	}{
 		{Entry{Choices: []string{"yes"}}, true},
-		{Entry{}, true},
+		{Entry{}, false},
+		{Entry{Asked: true}, true},
 		{Entry{Choices: []string{"yes"}, Parent: "m_1"}, true},
 		{Entry{Parent: "m_1"}, false},
 	} {
@@ -50,7 +51,7 @@ func TestAlertsDoNotListAReplyToThePersonAsAQuestion(t *testing.T) {
 	human := e.s.HumanID()
 	h := e.send(SendInput{Agent: human, Text: "status?"})
 	r := e.send(SendInput{Agent: alice, ReplyTo: h.ID, Text: "all done", To: []string{human}})
-	q := e.send(SendInput{Agent: alice, Text: "Ship it?", To: []string{human}})
+	q := e.send(SendInput{Agent: alice, Text: "Ship it?", Choices: []string{"yes"}, To: []string{human}})
 	qs, err := e.s.Questions(ctx)
 	if err != nil || len(qs) != 2 {
 		t.Fatalf("questions %+v %v, want the reply and the question both listed", qs, err)

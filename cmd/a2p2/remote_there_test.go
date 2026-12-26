@@ -140,7 +140,7 @@ func TestTheTerminalUsesAnotherComputer(t *testing.T) {
 	callOf[localapi.ConfirmResp](t, a, "confirm", localapi.ConfirmReq{ID: q.ID, Text: q.Text, Approve: true})
 	alpha := callOf[localapi.Status](t, a, "status", localapi.Empty{}).Node
 	bea := callOf[store.Agent](t, b, "register", localapi.RegisterReq{Harness: "test", Label: "bea", Cwd: "/w"}).ID
-	callOf[localapi.SendResp](t, b, "send", localapi.SendReq{Agent: bea, Room: "local", Text: "which one?", To: []string{"human"}, Names: true})
+	callOf[localapi.SendResp](t, b, "send", localapi.SendReq{Agent: bea, Room: "local", Text: "which one?", Choices: []string{"left", "right"}, To: []string{"human"}, Names: true})
 
 	list := func() string {
 		out, _, err := a.run(t, true, "", "remote")

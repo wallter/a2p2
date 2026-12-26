@@ -110,6 +110,9 @@ func status(c *cmd, all bool) error {
 		if st.Waiting > 0 {
 			fmt.Fprintf(out, "requests %d pending. Run a2p2 confirm to review.\n", st.Waiting)
 		}
+		if st.Questions > 0 {
+			fmt.Fprintf(out, "questions %d waiting for the person. Run a2p2 doctor to see them.\n", st.Questions)
+		}
 		for _, l := range joiningLines(st) {
 			fmt.Fprintln(out, "joining  "+l)
 		}

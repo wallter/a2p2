@@ -54,7 +54,7 @@ func TestAQuestionAlertNamesTheEditorWithItsMark(t *testing.T) {
 	ctx := context.Background()
 	p := surfacetest.NewPair(t)
 	local, human := p.Here.Agent(t, "local"), p.Here.S.HumanID()
-	id := p.Here.Send(t, node.SendInput{Agent: local, Room: p.Room, To: []string{human}, Text: "ship it?"})
+	id := p.Here.Send(t, node.SendInput{Agent: local, Room: p.Room, To: []string{human}, Text: "ship it?", Choices: []string{"yes"}})
 	if _, err := p.Here.S.Send(ctx, node.SendInput{Agent: human, Replaces: id, Text: "pick one"}); err != nil {
 		t.Fatal(err)
 	}

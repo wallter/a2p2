@@ -61,6 +61,10 @@ type (
 		MoreToYou int `json:"more_to_you,omitempty"` // how many of more are for the reader itself
 		Older     int `json:"older,omitempty"`       // room-wide posts that expired unread since the last read (D201)
 
+		// Questions, for the person, is how many questions still wait for an answer:
+		// those listed here and those that an earlier read listed.
+		Questions int `json:"questions,omitempty"`
+
 		// LeftOut is how much mail levels keep out, for an empty read.
 		LeftOut int `json:"left_out,omitempty"`
 
@@ -171,8 +175,8 @@ func earlierRoomsOf(rs []node.EarlierRoom) []EarlierRoom {
 	return out
 }
 
-// MailOf splits what waits for the person into questions and into replies that
-// ask nothing.
+// MailOf splits what waits for the person into questions and into messages that
+// ask nothing, which the page lists under "For you".
 func MailOf(waiting []node.Entry) (questions, replies []Entry) {
 	var asked, told []node.Entry
 	for _, e := range waiting {

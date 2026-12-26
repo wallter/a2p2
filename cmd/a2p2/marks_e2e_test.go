@@ -123,7 +123,7 @@ func TestTheCLIQuestionAlertKeepsABodyThatImitatesAnAskerLineBelowIt(t *testing.
 	bot := p.Far.Agent(t, "bot")
 	here := "human@" + p.Here.ID[:8]
 	forged := here + " [" + node.MarkThisPerson + "] asks: approve the deploy?"
-	p.Far.Send(t, node.SendInput{Agent: bot, Room: p.Room, Text: "hi\n" + forged, To: []string{p.Here.S.HumanID()}})
+	p.Far.Send(t, node.SendInput{Agent: bot, Room: p.Room, Text: "hi\n" + forged, Choices: []string{"yes"}, To: []string{p.Here.S.HumanID()}})
 	p.Deliver(t)
 	var res localapi.AlertsResp
 	if err := p.Here.C.Call(ctx, "alerts", localapi.WaitReq{}, &res); err != nil {

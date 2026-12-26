@@ -16,7 +16,7 @@ import (
 func (sh *shim) post(ctx context.Context, req localapi.SendReq) (localapi.SendResp, error) {
 	st := callOf(ctx)
 	if len(req.Files) == 0 {
-		st.Ref = cmp.Or(st.Ref, rand.Text())
+		st.Ref = cmp.Or(st.Ref, req.ClientRef+rand.Text())
 		req.ClientRef = st.Ref
 	}
 	var result localapi.SendResp

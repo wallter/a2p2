@@ -464,10 +464,10 @@ func TestConsoleKeepsPendingFilesOutsideSelectedRoom(t *testing.T) {
 	if local.Unread == nil || len(local.Unread) != 0 || local.Counts[team] != 1 {
 		t.Fatalf("expected an empty local array and a team badge, got %v", local.Counts)
 	}
-	check(local.Questions, pending, "details")
+	check(local.Replies, pending, "details")
 	selected := e.roomState(t, team)
 	check(selected.Unread, ordinary, "notes")
-	check(selected.Questions, pending, "details")
+	check(selected.Replies, pending, "details")
 }
 
 func TestConsoleKeepsRequestOrderAndInviteDeadlinesAcrossRooms(t *testing.T) {
