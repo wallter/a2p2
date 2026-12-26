@@ -289,6 +289,7 @@ func hasText(k core.Kind) bool { return k == core.KindMessage || k == core.KindR
 type RecordPlan struct {
 	Refuse Outcome
 	Now    time.Time
+	Steady time.Time // as in PutOpts
 
 	Text TextAccess
 
@@ -324,7 +325,7 @@ func putPlanned(tx *sql.Tx, r *core.VerifiedRecord, gen int64, plan func(*Reader
 	if p.Refuse != "" {
 		return p.Refuse, nil
 	}
-	opts, rec := PutOpts{Now: p.Now, MayRead: p.Text != TextHidden, Undecided: p.Text == TextUndecided}, r
+	opts, rec := PutOpts{Now: p.Now, Steady: p.Steady, MayRead: p.Text != TextHidden, Undecided: p.Text == TextUndecided}, r
 	if p.Text == TextUndecided {
 		rec = r.WithoutBody()
 	}

@@ -137,6 +137,7 @@ func (s *pullServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		pullRefuse(w, perr)
 		return
 	}
+	q.Date = dateOf(r.Header)
 
 	if err := http.NewResponseController(w).SetWriteDeadline(time.Now().Add(time.Duration(q.WaitMS)*time.Millisecond + pullSlack)); err != nil {
 		pullRefuse(w, &wire.PullError{Status: http.StatusServiceUnavailable, Code: wire.CodeUnavailable})

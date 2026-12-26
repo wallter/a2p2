@@ -13,7 +13,6 @@ import (
 	"github.com/wallter/a2p2/internal/harness"
 	"github.com/wallter/a2p2/internal/localapi"
 	"github.com/wallter/a2p2/internal/mcpshim"
-	"github.com/wallter/a2p2/internal/store"
 )
 
 var version = "dev"
@@ -35,13 +34,8 @@ func main() {
 		fmt.Fprintln(stderrFile(), "a2p2:", errorText(err))
 	}
 	if os.Args[1] == "daemon" {
-		switch {
-		case errors.Is(err, store.ErrOldSchema):
-			os.Exit(daemon.ExitOldSchema)
-		case errors.Is(err, store.ErrNewSchema):
-			os.Exit(daemon.ExitNewSchema)
-		case errors.Is(err, store.ErrNoUpgradeCopy):
-			os.Exit(daemon.ExitNoUpgradeCopy)
+		if code := daemon.ExitCode(err); code != 0 {
+			os.Exit(code)
 		}
 	}
 	if code := exitStatus(err); code != 0 {

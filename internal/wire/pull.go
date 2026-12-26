@@ -60,6 +60,9 @@ type PullRequest struct {
 	Push      bool                      `json:"push,omitempty"`
 
 	Peers bool `json:"peers,omitempty"`
+
+	// Date is the peer's clock, by the header of that name; zero without one.
+	Date time.Time `json:"-"`
 }
 
 type PullLog struct {
@@ -85,6 +88,9 @@ type PullResponse struct {
 
 	// Parsed is the receiver's own memo of Page, parsed once. It never travels.
 	Parsed any `json:"-"`
+
+	// Date is the peer's clock, by the header of that name; zero without one.
+	Date time.Time `json:"-"`
 }
 
 type PullPeer struct {

@@ -42,6 +42,7 @@ func (s *Surface) SendNotes(ctx context.Context, in SendInput, sent Sent) []stri
 		s.cutNote(ctx, sent),
 		s.postNote(ctx, in, sent),
 		s.personNote(in, sent.To),
+		s.clockNote(sent.Room),
 	}, func(n string) bool { return n == "" })
 	if sent.State != RequestSent {
 		return notes
@@ -50,6 +51,18 @@ func (s *Surface) SendNotes(ctx context.Context, in SendInput, sent Sent) []stri
 		notes = append(notes, n)
 	}
 	return notes
+}
+
+// clockNote warns of a wrong clock where it matters to others.
+func (s *Surface) clockNote(room string) string {
+	if room == s.local {
+		return ""
+	}
+	t := s.r.OwnClockText()
+	if t == "" {
+		return ""
+	}
+	return strings.ToUpper(t[:1]) + t[1:] + "."
 }
 
 // namesNote says which addressees the text named, so that one named by chance

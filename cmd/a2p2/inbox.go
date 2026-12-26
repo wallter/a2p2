@@ -186,6 +186,9 @@ func printUnread(w io.Writer, res localapi.InboxResp, as, room string) {
 	if len(res.Waiting) > 0 {
 		fmt.Fprintf(w, "(%d stream(s) still being fetched from other machines)\n", len(res.Waiting))
 	}
+	for _, l := range res.Clock {
+		fmt.Fprintln(w, "("+l+")")
+	}
 }
 
 // moreUnread counts what a page left out.
@@ -231,7 +234,7 @@ func exitCode(err error) int {
 		return exitWaitRanOut
 	case errors.As(err, &tl):
 		return exitTooLong
-	case errors.As(err, &le) && le.Code == node.ErrorInternal:
+	case errors.As(err, &le) && (le.Code == node.ErrorInternal || le.Code == node.ErrorStorage):
 		return 1
 	case errors.As(err, &le):
 		return 2

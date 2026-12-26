@@ -8,7 +8,7 @@
 | `epoch` | epoch | stream id |
 | `seq` | integer ≥ 1 | position in the stream |
 | `prev` | record id | record at `seq − 1` |
-| `links` | array of `{"epoch","seq","id"}` | first record of a stream: the author's heads held |
+| `links` | array of `{"epoch","seq","id"}` | first record of a stream: the author's heads held, without what its members do not take yet (DESIGN 2) |
 | `version` | integer ≥ 1 | replace version |
 | `kind` | `message`, `handled`, `withdraw`, `replace` | |
 | `agent` | label | author's agent |

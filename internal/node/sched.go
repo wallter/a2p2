@@ -5,6 +5,8 @@ import (
 	"errors"
 	"sync"
 	"time"
+
+	"github.com/wallter/a2p2/internal/store"
 )
 
 const (
@@ -12,6 +14,7 @@ const (
 	SchedProbe      = 10 * time.Second
 	SchedBackoffMin = time.Second
 	SchedBackoffMax = 5 * time.Minute
+	SchedStoreRetry = 10 * time.Second // while this machine's disk fails
 )
 
 type SchedOpts struct {
@@ -170,7 +173,7 @@ func (s *Scheduler) room(ctx context.Context, room string, gen int64) {
 func (s *Scheduler) start(ctx context.Context, room string, gen int64) {
 	done := 0
 	tried := map[string]bool{}
-	for done < 2 && ctx.Err() == nil {
+	for done < 2 && ctx.Err() == nil && !s.cannotStore(ctx) {
 		if g, err := s.x.r.Gen(room); err != nil || g != gen {
 			return
 		}
@@ -195,6 +198,12 @@ func (s *Scheduler) start(ctx context.Context, room string, gen int64) {
 	}
 }
 
+// cannotStore: what a pull brought would be lost.
+func (s *Scheduler) cannotStore(ctx context.Context) bool {
+	f := s.x.r.m.st.TryWrite(ctx, false)
+	return f != nil && f.Kind != store.FaultDamaged
+}
+
 func (s *Scheduler) anchor(ctx context.Context, room string, gen int64, slot int) {
 
 	var offered uint64
@@ -208,6 +217,10 @@ func (s *Scheduler) anchor(ctx context.Context, room string, gen int64, slot int
 			return
 		}
 		s.changed(room, seq)
+		if s.cannotStore(ctx) {
+			s.sleep(ctx, nil, poked, SchedStoreRetry)
+			continue
+		}
 		peer, idle := s.pick(room, slot)
 		if peer == "" {
 			s.sleep(ctx, wake, poked, idle)

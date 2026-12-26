@@ -104,9 +104,9 @@ func (f *Files) sweep(ctx context.Context, room string) (int, error) {
 	var n int
 	var err error
 	if f.r.isQuarantined(room) {
-		n, err = f.m.st.SweepRetained(ctx, room, f.m.ID, f.m.now())
+		n, err = f.m.st.SweepRetained(ctx, room, f.m.ID, f.m.clock.steady())
 	} else {
-		n, err = f.m.st.SweepFiles(ctx, room, f.m.ID, f.m.now())
+		n, err = f.m.st.SweepFiles(ctx, room, f.m.ID, f.m.clock.steady())
 	}
 	if n > 0 {
 		f.m.wakes.touch(room)

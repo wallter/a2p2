@@ -46,8 +46,8 @@ function renderNeeds() {
   const al = $("alerts");
   al.replaceChildren();
   for (const a of alerts) {
-    const text = there(onPhone(escapeDisplay(a.text))), inText = !a.room || text.includes(roomParts(a.room)[0]);
-    al.append(el("div", "warnline", ...(inText ? [] : ["In ", ...roomNode(a.room), ": "]), text + (a.since ? " (since " + fmt(a.since) + ")" : "")));
+    const text = there(onPhone(a.text)), inText = !a.room || escapeDisplay(text).includes(roomParts(a.room)[0]);
+    al.append(el("div", "warnline", ...(inText ? [] : ["In ", ...roomNode(a.room), ": "]), ...isolated(text), a.since ? " (since " + fmt(a.since) + ")" : ""));
   }
   $("questions-title").hidden = !qs.length;
   $("questions-title").textContent = "Questions (" + qs.length + ")";

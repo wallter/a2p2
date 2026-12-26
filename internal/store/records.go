@@ -28,7 +28,8 @@ const Retention = 30 * 24 * time.Hour
 
 func TextExpired(created, now time.Time) bool { return !now.Before(created.Add(Retention)) }
 
-const futureSlack = 24 * time.Hour
+// FutureSlack is how far ahead of its own clock a machine takes a record.
+const FutureSlack = 24 * time.Hour
 
 const MaxForksPerPosition = 3
 
@@ -53,6 +54,9 @@ func (e *NotPlaced) Error() string { return "record not placed: " + string(e.Out
 
 type PutOpts struct {
 	Now time.Time
+	// Steady is the time by which text is past retention and not kept at all;
+	// zero is Now. It is behind Now while the clock is in doubt.
+	Steady time.Time
 
 	MayRead bool
 
@@ -115,12 +119,12 @@ func hook(tx *sql.Tx, point string) error {
 func (s *Store) View(ctx context.Context, fn func(*Reader) error) error {
 	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
 	if err != nil {
-		return err
+		return s.fault(err)
 	}
 	defer tx.Rollback()
 	txStates.Store(tx, &txState{s: s})
 	defer txStates.Delete(tx)
-	return endedBy(ctx, fn(&Reader{tx: tx}))
+	return s.fault(endedBy(ctx, fn(&Reader{tx: tx})))
 }
 
 func (s *Store) Seen(ctx context.Context, agent, room string, plan func(*Reader) (SeenPlan, error)) error {

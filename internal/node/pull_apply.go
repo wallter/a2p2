@@ -28,8 +28,11 @@ func (r *Rooms) place(tx *store.Tx, rl *roomLog, st members.State, look func(str
 	}
 	before := *refused
 	p, err := r.placeEach(tx, rl, st, look, keys, recs, refused, now)
-	if err != nil || !p.tooManyHeads {
-		return p, errors.Join(err, sp.Release())
+	if err != nil {
+		return p, err // the transaction ends, and may have done so already
+	}
+	if !p.tooManyHeads {
+		return p, sp.Release()
 	}
 	for _, deferred := range []bool{true, false} {
 		if err := sp.Rollback(); err != nil {
@@ -43,14 +46,17 @@ func (r *Rooms) place(tx *store.Tx, rl *roomLog, st members.State, look func(str
 		p, err = r.placeEach(tx, rl, st, look, keys, recs, refused, now)
 		tx.DeferHeads(false)
 		if err != nil {
-			return p, errors.Join(err, sp.Release())
+			return p, err
 		}
 		if !deferred {
 			break
 		}
 		over, err := tx.OverHeads(rl.id, sortedIDs(p.authors))
-		if err != nil || !over {
-			return p, errors.Join(err, sp.Release())
+		if err != nil {
+			return p, err
+		}
+		if !over {
+			return p, sp.Release()
 		}
 	}
 	return p, sp.Release()
@@ -94,6 +100,10 @@ func (r *Rooms) placeEach(tx *store.Tx, rl *roomLog, st members.State, look func
 		case store.OutcomeHeld:
 		case store.OutcomeTooManyHeads:
 			p.tooManyHeads = true
+			*refused++
+			p.blocked[k] = true
+		case store.OutcomeFuture:
+			r.m.waitsForDate(rl.id, a, k.epoch, rec.Fields().Created)
 			*refused++
 			p.blocked[k] = true
 		default:

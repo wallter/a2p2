@@ -15,7 +15,7 @@ func TestReplaceAfterTheWinningReplacementExpiredNeverReusesItsVersion(t *testin
 	r1 := must(w.Replace("A", "a", m, "R1"))
 	w.SetSkew("A", 0)
 	pull(t, w, "B", "A")
-	wantTexts(t, read(t, w, "B"), "replaced:R1")
+	wantTexts(t, read(t, w, "B"), "replaced:R1(late)") // written as if before v0
 	w.Advance(11 * Day)
 	if h := w.Machine("A").get(r1); h.dropped != Expired {
 		t.Fatalf("R1 is %v on A, want expired", h.dropped)

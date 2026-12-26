@@ -254,7 +254,7 @@ func TestARemovedPeerIsSentOnlyTheReadAndAnInterveningPageIsNotTaken(t *testing.
 			defer b.r.mu.Unlock()
 			return b.r.rooms[room].logHeads()
 		}()
-		want := wire.PullRequest{V: wire.PullVersion, Room: room, Sum: wire.Sum(nil), Log: wire.PullLog{Heads: heads, Extra: extra}}
+		want := wire.PullRequest{V: wire.PullVersion, Room: room, Sum: wire.Sum(nil), Log: wire.PullLog{Heads: heads, Extra: extra}, Date: qs[1].Date}
 		if q := qs[1]; !reflect.DeepEqual(q, want) {
 			t.Fatalf("the request to the removed peer:\n got %+v\nwant %+v", q, want)
 		}

@@ -198,6 +198,7 @@ func (c *PullClient) Pull(ctx context.Context, peer string, req *wire.PullReques
 			continue
 		}
 		hr.Header.Set("Content-Type", "application/json")
+		hr.Header.Set("Date", time.Now().UTC().Format(http.TimeFormat))
 		resp, err := hc.Do(hr)
 		if err != nil {
 			var icpt *Intercepted
@@ -250,7 +251,20 @@ func readPull(resp *http.Response) (*wire.PullResponse, error) {
 		return nil, errors.New("peer: pull response too large")
 	}
 	if resp.StatusCode == http.StatusOK {
-		return wire.DecodePullResponse(b)
+		r, err := wire.DecodePullResponse(b)
+		if err == nil {
+			r.Date = dateOf(resp.Header)
+		}
+		return r, err
 	}
 	return nil, wire.DecodePullError(resp.StatusCode, b, retry)
+}
+
+// dateOf is what the other machine's clock showed, to the second.
+func dateOf(h http.Header) time.Time {
+	t, err := http.ParseTime(h.Get("Date"))
+	if err != nil {
+		return time.Time{}
+	}
+	return t
 }

@@ -85,6 +85,9 @@ func statusRoutes(calls CallTable, s *node.Surface, info Info) {
 		if r.Brief {
 			return BriefStatus{Node: s.MachineID(), Local: s.LocalRoom()}, nil
 		}
+		if r.OpenFiles {
+			s.TryStorage(ctx)
+		}
 		st, err := s.Status(ctx)
 		out := StatusOf(st, s.Addrs(), info)
 		out.Unattended = info.Uses.get()

@@ -1,4 +1,4 @@
-## 8. Schema: version 30
+## 8. Schema: version 31
 
 Use [`version --check-schema`](07-local-api-and-cli.md) to compare a home
 with the build's migration range before opening it for writes.
@@ -9,7 +9,7 @@ The schema version is SQLite's `user_version`; `application_id` is
 step appended to `store.migrations`, and a later baseline may take the steps
 in and raise `oldestVersion` (D110, D209).
 
-This version opens 27 to 30. Versions v0.9.0 to v0.19.0 wrote 27, v0.20.0 wrote 28, v0.21.0 and v0.22.0 wrote 29. An older
+This version opens 27 to 31. Versions v0.9.0 to v0.19.0 wrote 27, v0.20.0 wrote 28, v0.21.0 and v0.22.0 wrote 29, v0.23.0 and v0.24.0 wrote 30. An older
 database is refused unchanged. The refusal says what to do: one of version 24
 to 26 is opened once by v0.19.0, which brings it to 27. An older
 version refuses a newer home as newer than it supports; the way back is the copy
@@ -20,8 +20,10 @@ version refuses a newer home as newer than it supports; the way back is the copy
 All due steps run in one transaction. If one fails, the home stays at its old
 version as it was (`TestAStepThatFailsLeavesTheHomeAtVersion27AsItWas`).
 
+The step from 30 to 31 (D237) adds the table `clock`, empty.
+
 The step from 29 to 30 (D230) adds the tables `grants` and `remote_log`, both empty
-(`TestTheStepTo30AddsTheGrantsAndKeepsAVersion29Home`).
+(`TestTheStepsFrom29AddTheirTablesAndKeepTheRows`).
 
 The step from 28 to 29 (D225) replaces the row of `cursors` for each agent and
 stream with marks ([DESIGN 6a](../design/06a-inbox.md#positions-d225)). It adds
@@ -72,6 +74,7 @@ The step from 27 to 28:
 | `grants` | `id`, `kind` (`computer`, `device`), `who` (the full id; for a device the hash of its secret), `name` (of a device: browser and address), `may` (`see`, with `write`, `approve` or both after it), `origin` (`terminal`, `config`), `created`, `until`, `used`, `ended` (0: open), `why`, `rev`, `dismissed` (D230, D233); times in milliseconds; local only, kept after it ended, which keeps a stopped entry of `config.json` stopped | `id`; one open row for each (`kind`,`who`) |
 | `client_refs` | `agent`, `ref`, `digest`, `room`, `record`, `created`, `at` (D90): a program's key for one send, so a send repeated after a lost answer writes no second message | (`agent`,`ref`); (`at`) |
 | `remote_log` | `at`, `who` (full id of the computer that asked, or the id of a device's grant), `op`, `about` (a room id or the agents written to), `result`: what other computers did here (D230), never a text; the newest 2,000 rows | none |
+| `clock` | `one` (always 1), `wall`: what the clock showed when it last agreed with the time the daemon ran, `waited`: how long the daemon has run since it does not ([DESIGN 5](../design/05-storage.md), D237); milliseconds. At most one row, written about every 3 hours | `one` |
 | `room_files` | `room`, `mode`, `ask` (D102: whether the person is asked before agents here send files) | `room` |
 | `sessions` | `session` (`<harness>:<id>`), `label` (the name it goes by), `named` (1: chosen, 0: derived; a derived name never replaces a chosen one), `used_at`; a row unused for 30 days is swept | `session` |
 

@@ -172,7 +172,7 @@ func RunWith(ctx context.Context, home, version string, o RunOpts) (err error) {
 	}
 
 	ready := func() {
-		tendUpgradeCopy(home)
+		sayUpgradeCopy(home)
 		if o.Ready != nil {
 			o.Ready()
 		}

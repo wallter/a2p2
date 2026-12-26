@@ -5,6 +5,7 @@ import (
 	"slices"
 	"time"
 
+	"github.com/wallter/a2p2/internal/store"
 	"github.com/wallter/a2p2/internal/wire"
 )
 
@@ -202,6 +203,9 @@ func (s *Scheduler) failedAt(room, peer string, err error, gen int) {
 	var pe *wire.PullError
 	errors.As(err, &pe)
 	switch {
+	case errors.As(err, new(*store.Fault)): // not the peer's
+		s.setUntil(ps, now, SchedStoreRetry)
+		return
 	case pe != nil && pe.Status == 403:
 
 		ps.fails++

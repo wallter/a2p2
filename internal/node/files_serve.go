@@ -229,6 +229,9 @@ func (f *Files) receive(peer, room, msg, sha string, total, offset, length int64
 		defer after()
 	}
 	n, err := io.Copy(localWriter{w}, rr)
+	if isLocal(err) {
+		err = ofStore(f.m.st.FileFault(err))
+	}
 	if err == nil && n != length {
 		err = io.ErrUnexpectedEOF
 	}

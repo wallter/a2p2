@@ -21,12 +21,6 @@ const (
 	daemonReady = 30 * time.Second
 )
 
-const (
-	ExitOldSchema     = 4
-	ExitNewSchema     = 5
-	ExitNoUpgradeCopy = 6
-)
-
 func Connect(ctx context.Context, home string) (*localapi.Client, error) {
 	return ConnectWithStatus(ctx, home, nil)
 }
@@ -126,31 +120,7 @@ var startDaemon = func(home string) (<-chan error, error) {
 	if err != nil {
 		return nil, err
 	}
-
-	logf, err := os.OpenFile(logPath(home), os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o600)
-	if err != nil {
-		return nil, err
-	}
-	defer logf.Close()
-	cmd := daemonCmd(exe, home)
-	cmd.Stdout, cmd.Stderr = logf, logf
-	if cmd, err = startDetached(cmd); err != nil {
-		return nil, fmt.Errorf("start daemon: %w", err)
-	}
-
-	refused := make(chan error, 1)
-	go func() {
-		_ = cmd.Wait()
-		switch cmd.ProcessState.ExitCode() {
-		case ExitOldSchema:
-			refused <- store.ErrOldSchema
-		case ExitNewSchema:
-			refused <- store.ErrNewSchema
-		case ExitNoUpgradeCopy:
-			refused <- store.ErrNoUpgradeCopy
-		}
-	}()
-	return refused, nil
+	return launch(daemonCmd(exe, home), home)
 }
 
 func daemonCmd(exe, home string) *exec.Cmd {

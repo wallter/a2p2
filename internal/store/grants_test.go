@@ -27,7 +27,7 @@ func home29(t *testing.T) string {
 	return path
 }
 
-func TestTheStepTo30AddsTheGrantsAndKeepsAVersion29Home(t *testing.T) {
+func TestTheStepsFrom29AddTheirTablesAndKeepTheRows(t *testing.T) {
 	t.Parallel()
 	path := home29(t)
 	const rows = `SELECT id, label, cwd FROM agents UNION ALL SELECT id, kind, machines FROM allowances`
@@ -45,7 +45,7 @@ func TestTheStepTo30AddsTheGrantsAndKeepsAVersion29Home(t *testing.T) {
 	if got := rowsOf(t, s.db, rows); !slices.Equal(got, before) || len(got) != 2 {
 		t.Errorf("rows %v, before %v", got, before)
 	}
-	if r, err := InspectSchema(path); err != nil || r.Version != 30 {
+	if r, err := InspectSchema(path); err != nil || r.Version != latestVersion() {
 		t.Errorf("%+v %v", r, err)
 	}
 	if gs, err := s.Grants(t.Context()); err != nil || len(gs) != 0 {

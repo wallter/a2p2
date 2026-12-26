@@ -26,12 +26,15 @@ func reasonFor(rd *Reader, id, author string, f core.RecordFields, o PutOpts, ha
 			return ReasonWithdrawn, nil
 		}
 	}
+	if o.Steady.IsZero() {
+		o.Steady = o.Now
+	}
 	switch {
 	case !o.MayRead:
 		return ReasonNotAdmitted, nil
 	case o.Undecided:
 		return ReasonMissing, nil
-	case TextExpired(f.Created, o.Now):
+	case TextExpired(f.Created, o.Steady):
 		return ReasonExpired, nil
 	case hasBody || (f.Kind != core.KindMessage && f.Kind != core.KindReplace):
 		return ReasonLive, nil

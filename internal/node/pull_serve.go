@@ -3,6 +3,7 @@ package node
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"slices"
 	"time"
 
@@ -76,6 +77,7 @@ func (x *Exchange) Serve(ctx context.Context, peer string, q *wire.PullRequest) 
 	if err != nil {
 		return nil, err
 	}
+	x.r.m.hearClock(peer, q.Date)
 	if x.book != nil {
 		x.book.SameVersion(peer)
 	}
@@ -100,6 +102,9 @@ func unavailable(err error) error {
 	var pe *wire.PullError
 	if errors.As(err, &pe) {
 		return pe
+	}
+	if !errors.As(err, new(*store.Fault)) && !errors.Is(err, context.Canceled) { // a fault has its own line
+		slog.Warn("a pull of another machine could not be answered", "err", err)
 	}
 	return wire.Refuse(503, wire.CodeUnavailable, "")
 }

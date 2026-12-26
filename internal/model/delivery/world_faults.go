@@ -15,7 +15,7 @@ func (w *World) Wake(id MachineID) {
 
 func (w *World) Crash(id MachineID) {
 	if m := w.machines[id]; m != nil && !m.Gone {
-		m.epoch, m.seq, m.last = 0, 0, nil
+		m.epoch, m.seq, m.last, m.parted = 0, 0, nil, false
 		m.Awake = true
 		w.forgetPushes(id)
 		m.st.files.reconcile()
@@ -52,7 +52,7 @@ func (w *World) Restore(id MachineID, s *Snapshot) {
 	m.st = s.st.clone()
 	w.forgetPushes(id)
 	m.st.files.reconcile()
-	m.epoch, m.seq, m.last = 0, 0, nil
+	m.epoch, m.seq, m.last, m.parted = 0, 0, nil, false
 	m.Awake = true
 	m.prune(w.Now)
 }

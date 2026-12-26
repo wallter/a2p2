@@ -6,6 +6,7 @@ import (
 	"encoding/binary"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -222,6 +223,7 @@ func (h *harness) clone() *harness {
 		}
 		cs.st = st
 		c.start(cs, s.m.out)
+		cs.m.parted = maps.Clone(s.m.parted)
 		cs.m.mail.copyFrom(h.t, s)
 		c.sims[n] = cs
 	}

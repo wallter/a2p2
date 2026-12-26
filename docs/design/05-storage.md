@@ -17,8 +17,7 @@ write-ahead log held, and copies pages as they are (never `VACUUM`, which may
 renumber rowids). If that fails, nothing is migrated and the daemon exits 6. One
 transaction for all steps means a crash leaves the old schema, so the next
 start copies the same state again. Only the newest copy is kept;
-`store.UpgradeCopyKeep` (14 days) after it was made, a good start or the
-daemon's hourly pass removes it. It keeps text withdrawn or expired since, so it is short-lived;
+`store.UpgradeCopyKeep` (14 days) after it was made, the daemon removes it. It keeps text withdrawn or expired since, so it is short-lived;
 the start's log line and `doctor` name it.
 
 **Backup (D222).** `a2p2 backup` needs no daemon call: it takes the same kind
@@ -43,11 +42,11 @@ If a checkpoint removed a log during the read, consult SQLite for the
 committed version and application ID in a single read transaction.
 
 The daemon checks both limits before opening for writes. It exits 4
-for an older schema and 5 for a newer one. The launching client
-reports the refusal as soon as its child exits. Other child exits leave
-the socket wait active because another starter may have won the lock.
-The client neither reads the database nor copies log contents into
-its output. The identity
+for an older schema and 5 for a newer one, 6 without a copy before an upgrade, and 7 if
+another daemon holds the lock (`daemon.ExitCode`). The client that started it
+reports the reason as soon as it exits, for any other failure with the last line it
+wrote to the log. Only after 7 the client waits on: the other one may be about to
+answer. The client does not read the database. The identity
 file, the database and its write-ahead log are left unchanged (SQLite may
 make its `-shm` index, derived from the log). In stage 1,
 the machine keeps signed headers and read state for the room's life.
@@ -87,6 +86,25 @@ invalid): the latest of those leave the log in the batch's commit
 and offer. Text past expiry becomes `expired` permanently. The daemon
 deletes withdrawn text when it stores the withdraw [R6].
 
+**A clock that is wrong deletes nothing (D237).** Text past 30 days by the
+clock is hidden at once. It is deleted only by a clock that agrees with the time the
+daemon ran, which nobody can set: `Machine.SteadyTime` compares the two, from a mark in
+the table `clock`. If the clock is more than a day off (`ClockJump`), the daemon
+goes on with the time that has passed for certain until it has run for 24 hours
+(`ClockWait`), counted over restarts, and logs one warning. A computer that was
+off for weeks thus deletes a day later. The same time decides about the bytes of
+files, the keys of sends, decided sends with files, the names of sessions, the copy from
+before an upgrade, and whether text that arrives is kept
+(`TestAClockThatIsWrongForAWhileDeletesNothing`). Not covered: a clock that
+stays wrong for longer than that.
+
+**The disk fails (D238).** Every transaction, read and write of a stored file goes
+through `Store.fault` or `FileFault`, which make an error of the disk a `store.Fault`: full,
+read-only, failing or damaged. It stands until `Store.TryWrite` can write 1 MiB to
+the home and a row to the database. While it stands that is tried at most every 10 seconds, by
+the scheduler and by whoever asks for the status; `a2p2 doctor` always
+tries. A damaged database stands until the daemon starts again.
+
 **The starts of streams.** Every start of a daemon begins a stream in each
 room it writes in, and every view of a room needs the first record of each:
 its time and the streams it goes on from. The store keeps those links in
@@ -104,7 +122,8 @@ file as free pages, which later writes use.
 **An idle machine writes nothing.** The periodic work (the file sweep, the
 pruning pass, the invite secrets, the queued deletions) reads first and
 opens a write transaction only when something is due, so it commits
-nothing and tells no waiting inbox or page that something changed. An open
+nothing and tells no waiting inbox or page that something changed. The mark of the
+clock is one row about every 3 hours, which signals nothing. An open
 setup permission is the exception: the time it was last looked at is saved
 each minute [D98], without signalling an inbox. Each
 minute the daemon also truncates the write-ahead log, so that removed text

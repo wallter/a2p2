@@ -94,14 +94,15 @@ func (m *Machine) writeWith(ctx context.Context, room, agent string, decide func
 	defer m.mu.Unlock()
 	now := m.now()
 	var epoch string
+	var parted bool
 	r, err := put(ctx, now, func(rd *store.Reader) (rec *core.VerifiedRecord, err error) {
-		rec, epoch, err = m.buildRecord(rd, room, agent, now, decide, m.newEpoch)
+		rec, epoch, parted, err = m.buildRecord(rd, room, agent, now, decide, m.newEpoch)
 		return rec, err
 	})
 	if err != nil {
 		return Sent{}, err
 	}
-	m.out[room] = epoch
+	m.out[room], m.parted[room] = epoch, parted
 	f := r.Fields()
 	if f.Files == "" {
 		m.wakes.touchWrite(room, m.ID, f)
@@ -115,50 +116,62 @@ func (m *Machine) writeWith(ctx context.Context, room, agent string, decide func
 }
 
 func (m *Machine) buildRecord(rd *store.Reader, room, agent string, now time.Time, decide func(*roomView, *core.RecordFields) error,
-	epochFn func() string) (*core.VerifiedRecord, string, error) {
+	epochFn func() string) (_ *core.VerifiedRecord, epoch string, parted bool, _ error) {
 	if m.setAside != nil {
 		if err := m.setAside(room); err != nil {
-			return nil, "", err
+			return nil, "", false, err
 		}
 	}
 	v := m.newView(rd, room, now)
 	if err := v.load(); err != nil {
-		return nil, "", err
+		return nil, "", false, err
 	}
 	if err := v.requireAgent(agent); err != nil {
-		return nil, "", err
+		return nil, "", false, err
 	}
 	f := core.RecordFields{Room: room, Agent: agent}
 	if err := decide(v, &f); err != nil {
-		return nil, "", err
+		return nil, "", false, err
 	}
-	epoch := m.out[room]
+	epoch = m.out[room]
 	var contig int64
 	for _, s := range v.streams {
 		if s.Author == m.ID && s.Epoch == epoch {
 			contig = s.Contig
 		}
 	}
-	if epoch == "" || contig == 0 {
-		links, err := v.ownHeads(m.ID)
+	var last *rec
+	if epoch != "" && contig > 0 {
+		var err error
+		if last, err = v.at(streamKey{m.ID, epoch}, contig, 1); err != nil || last == nil {
+			return nil, "", false, errors.Join(err, errors.New("own stream lost its last record"))
+		}
+	}
+	parted = m.parted[room]
+	anew := last == nil || last.f.Created.Sub(now) > store.FutureSlack
+	if !anew && parted {
+		ahead, err := v.ownAhead(m.ID)
 		if err != nil {
-			return nil, "", err
+			return nil, "", false, err
 		}
-		epoch, f.Seq, f.Links = epochFn(), 1, links
+		anew = len(ahead) == 0 // what was left out can be linked now
+	}
+	if anew {
+		links, left, err := v.startLinks(m.ID)
+		if err != nil {
+			return nil, "", false, err
+		}
+		epoch, f.Seq, f.Links, parted = epochFn(), 1, links, left
 	} else {
-		last, err := v.at(streamKey{m.ID, epoch}, contig, 1)
-		if err != nil || last == nil {
-			return nil, "", errors.Join(err, errors.New("own stream lost its last record"))
-		}
 		f.Seq, f.Prev = contig+1, last.id
 	}
 	f.Epoch, f.Created = epoch, now
 	rec, err := core.NewRecord(m.key, f)
 	if err != nil {
-		return nil, "", writeErr(err)
+		return nil, "", false, writeErr(err)
 	}
 	vr, err := rec.Verified(m.ownKeys())
-	return vr, epoch, err
+	return vr, epoch, parted, err
 }
 
 func (m *Machine) checkWrite(ctx context.Context, room, agent string, decide func(*roomView, *core.RecordFields) error) error {
@@ -169,7 +182,7 @@ func (m *Machine) checkWrite(ctx context.Context, room, agent string, decide fun
 	defer m.mu.Unlock()
 	now := m.now()
 	return m.st.View(ctx, func(rd *store.Reader) error {
-		_, _, err := m.buildRecord(rd, room, agent, now, decide, func() string { return "0000000000000001" })
+		_, _, _, err := m.buildRecord(rd, room, agent, now, decide, func() string { return "0000000000000001" })
 		return err
 	})
 }

@@ -4,7 +4,6 @@ import (
 	"context"
 	"slices"
 	"sort"
-	"strings"
 	"time"
 
 	"github.com/wallter/a2p2/internal/core"
@@ -394,32 +393,4 @@ func (v *roomView) includeHistory(positions map[string]int64, h *rec) {
 			positions[link.Epoch] = max(positions[link.Epoch], link.Seq)
 		}
 	}
-}
-
-func (v *roomView) ownHeads(author string) ([]core.Link, error) {
-	covered := make(map[string]bool)
-	for k, first := range v.first {
-		if k.author != author {
-			continue
-		}
-		for _, link := range first.Links {
-
-			if link.Seq == v.contig[streamKey{author, link.Epoch}] {
-				covered[link.Epoch] = true
-			}
-		}
-	}
-	var out []core.Link
-	for _, s := range v.streams {
-		if s.Author != author || s.Contig == 0 || covered[s.Epoch] {
-			continue
-		}
-		r, err := v.at(streamKey{author, s.Epoch}, s.Contig, 1)
-		if err != nil {
-			return nil, err
-		}
-		out = append(out, core.Link{Epoch: s.Epoch, Seq: s.Contig, ID: r.id})
-	}
-	slices.SortFunc(out, func(a, b core.Link) int { return strings.Compare(a.ID, b.ID) })
-	return out, nil
 }

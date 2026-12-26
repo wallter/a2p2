@@ -111,6 +111,12 @@ type (
 
 		Files FilesUsage `json:"files"`
 
+		// Storage is what is wrong with the disk that holds the home.
+		Storage *Storage `json:"storage,omitempty"`
+
+		// Clock is what is wrong with the clocks, a sentence each.
+		Clock []string `json:"clock,omitempty"`
+
 		// Database is the size in bytes of the database with its write-ahead log.
 		Database int64 `json:"database,omitempty"`
 
@@ -124,6 +130,13 @@ type (
 
 		// Door is the door for a phone, nil while it is off.
 		Door *StatusDoor `json:"door,omitempty"`
+	}
+
+	Storage struct {
+		Kind  string `json:"kind"`
+		Text  string `json:"text"`
+		Fix   string `json:"fix"`
+		Since string `json:"since"`
 	}
 
 	Unattended struct {
@@ -150,9 +163,12 @@ func NetworkOf(n node.Network) Network {
 func StatusOf(st node.StatusView, listen []string, info Info) Status {
 	out := Status{Node: st.Node, Name: st.Name, Human: st.Human, Local: st.Local, IDShared: st.Shared[st.Node], Rooms: roomsOf(st.Rooms),
 		Agents: st.Agents, Peers: []Peer{}, Listen: listen, Version: info.Version, PID: info.PID,
-		Network: statusNetwork(st), Waiting: st.Waiting, Levels: st.Levels, Reach: st.Reach}
+		Network: statusNetwork(st), Waiting: st.Waiting, Levels: st.Levels, Reach: st.Reach, Clock: st.Clock}
 	if out.Levels == nil {
 		out.Levels = []store.AgentLevel{}
+	}
+	if f := st.Storage; f != nil {
+		out.Storage = &Storage{Kind: f.Kind, Text: f.What(), Fix: f.Do(), Since: Time(f.Since)}
 	}
 	if len(st.Grants)+len(st.Allowances) > 0 {
 		out.Permissions = append(grantsOf(st.Grants), permissionsOf(st.Allowances)...)

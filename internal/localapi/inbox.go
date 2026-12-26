@@ -57,6 +57,9 @@ type (
 		Entries []Entry `json:"entries"`
 		Waiting []Wait  `json:"waiting"`
 
+		// Clock says whose messages wait for their date; waiting leaves them out.
+		Clock []string `json:"clock,omitempty"`
+
 		More      int `json:"more,omitempty"`
 		MoreToYou int `json:"more_to_you,omitempty"` // how many of more are for the reader itself
 		Older     int `json:"older,omitempty"`       // room-wide posts that expired unread since the last read (D201)

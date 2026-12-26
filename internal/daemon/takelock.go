@@ -16,6 +16,8 @@ var (
 	lockRest = time.Second
 )
 
+var errOtherDaemon = errors.New("another a2p2 daemon is already running")
+
 var errWaitEnded = errors.New("stopped while waiting for the other daemon to end")
 
 func takeLock(ctx context.Context, home string, wait bool) (*os.File, error) {
@@ -35,7 +37,7 @@ func takeLock(ctx context.Context, home string, wait bool) (*os.File, error) {
 		case !lockHeld(err):
 			return nil, fmt.Errorf("lock %s: %w", home, err)
 		case !wait:
-			return nil, fmt.Errorf("another a2p2 daemon is already running for %s", home)
+			return nil, fmt.Errorf("%w for %s", errOtherDaemon, home)
 		default:
 			free = false
 			if !said {

@@ -328,7 +328,7 @@ func TestExpiredTextStaysExpiredWhenTheClockGoesBackOrTextIsOfferedAgain(t *test
 func TestRecordDatedMoreThanADayAheadIsNotStoredYet(t *testing.T) {
 	t.Parallel()
 	s, _ := openTest(t)
-	m := mk(t, testKey("a"), core.RecordFields{Created: t0.Add(futureSlack + time.Millisecond)})
+	m := mk(t, testKey("a"), core.RecordFields{Created: t0.Add(FutureSlack + time.Millisecond)})
 	wantOutcome(t, put(t, s, m, t0), OutcomeFuture)
 	wantOutcome(t, put(t, s, m, t0.Add(time.Millisecond)), OutcomeStored)
 }

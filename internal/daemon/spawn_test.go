@@ -1,13 +1,18 @@
 package daemon
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
+	"time"
+
+	"github.com/wallter/a2p2/internal/store"
 )
 
 func runWhere(t *testing.T, dir string, env []string) (wd, home string) {
@@ -65,4 +70,43 @@ func TestHelperReportsWhereItRuns(t *testing.T) {
 	}
 	fmt.Printf("%s\n%s\n", wd, os.Getenv("A2P2_HOME"))
 	os.Exit(0)
+}
+
+func TestADaemonThatEndsAtStartIsToldAtOnceWithItsLastLine(t *testing.T) {
+	home := t.TempDir()
+	if err := os.WriteFile(logPath(home), []byte("a2p2: of an earlier start\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	old := startDaemon
+	defer func() { startDaemon = old }()
+	for _, tc := range []struct{ code, says, want string }{
+		{"1", "{\"msg\":\"starting\"}\na2p2: listen unix: no room\n", "could not start: listen unix: no room (see " + logPath(home) + ")"},
+		{"3", "", "could not start: exit status 3 (see "},
+		{"4", "a2p2: old\n", store.ErrOldSchema.Error()},
+		{"7", "a2p2: another daemon\n", "did not start; see "},
+	} {
+		startDaemon = func(home string) (<-chan error, error) {
+			cmd := exec.Command(os.Args[0], "-test.run=^TestHelperEndsAtStart$")
+			cmd.Env = append(os.Environ(), "A2P2_TEST_HELPER=ends", "A2P2_TEST_CODE="+tc.code, "A2P2_TEST_SAYS="+tc.says)
+			return launch(cmd, home)
+		}
+		began := time.Now()
+		err := ensureReady(t.Context(), home, func(context.Context) error { return os.ErrNotExist })
+		if err == nil || !strings.Contains(err.Error(), tc.want) {
+			t.Errorf("exit %s: %v, want %q", tc.code, err, tc.want)
+		}
+		if waited := time.Since(began) >= daemonStart; waited != (tc.code == "7") {
+			t.Errorf("exit %s: told after %s", tc.code, time.Since(began))
+		}
+	}
+}
+
+func TestHelperEndsAtStart(t *testing.T) {
+	t.Parallel()
+	if os.Getenv("A2P2_TEST_HELPER") != "ends" {
+		return
+	}
+	fmt.Fprint(os.Stderr, os.Getenv("A2P2_TEST_SAYS"))
+	code, _ := strconv.Atoi(os.Getenv("A2P2_TEST_CODE"))
+	os.Exit(code)
 }

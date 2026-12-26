@@ -3,6 +3,7 @@ package store
 import (
 	"database/sql"
 	"maps"
+	"time"
 
 	"github.com/wallter/a2p2/internal/core"
 )
@@ -102,4 +103,25 @@ func (sp *Savepoint) Rollback() error {
 	sp.t.state.notes = sp.t.state.notes[:sp.notes]
 	sp.t.state.drop = sp.drop
 	return sp.Release()
+}
+
+// FirstAfter is, by stream, the first position of the author that is dated
+// after that time.
+func (r *Reader) FirstAfter(room, author string, after time.Time) (map[string]int64, error) {
+	rows, err := r.tx.Query(`SELECT epoch, min(seq) FROM records WHERE room = ? AND kind IN ('message','handled','withdraw','replace')
+		AND created > ? AND author = ? GROUP BY epoch`, room, ms(after), author)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[string]int64{}
+	for rows.Next() {
+		var epoch string
+		var seq int64
+		if err := rows.Scan(&epoch, &seq); err != nil {
+			return nil, err
+		}
+		out[epoch] = seq
+	}
+	return out, rows.Err()
 }

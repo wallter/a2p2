@@ -161,7 +161,7 @@ func (s *Store) writeCopy(root *os.Root, tmp string, q CopyReq, live func() bool
 	defer src.Close()
 	out, err := root.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
 	if err != nil {
-		return err
+		return s.FileFault(err)
 	}
 	h := sha512.New384()
 	n, err := io.Copy(io.MultiWriter(out, h), &liveReader{r: src, live: live})
@@ -174,7 +174,7 @@ func (s *Store) writeCopy(root *os.Root, tmp string, q CopyReq, live func() bool
 	if err == nil && (n != q.Size || hex.EncodeToString(h.Sum(nil)) != q.SHA384) {
 		err = ErrBadBytes
 	}
-	return err
+	return s.FileFault(err)
 }
 
 type liveReader struct {

@@ -42,7 +42,7 @@ func (h *harness) read(id MachineID, half bool) {
 				h.fail("Q2: %s/%s shown %s's record #%d after #%d, not marked late", id, a, s.Author, wi, l.lastWrite[s.Author])
 			}
 			if e.Late && !h.restored[s.Author] {
-				h.fail("Q2: late flag without a restore of %s", s.Author)
+				h.fail("Q2: late flag without a restore of %s, or its clock set back", s.Author)
 			}
 			if wi > l.lastWrite[s.Author] {
 				l.lastWrite[s.Author] = wi

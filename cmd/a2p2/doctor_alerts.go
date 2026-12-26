@@ -32,6 +32,9 @@ func alertChecks(c *cmd, waitMS int64, st *localapi.Status) ([]harness.Check, in
 	if err := cl.Call(c.ctx, "alerts", localapi.WaitReq{WaitMS: waitMS}, &res); err != nil {
 		return nil, 0, err
 	}
+	if st != nil { // its line is "database"
+		res.Alerts = slices.DeleteFunc(res.Alerts, func(a localapi.Alert) bool { return a.Kind == node.AlertStorage })
+	}
 	n, more := len(res.Alerts), 0
 	var rooms map[string]string
 	if !*c.json && n > 0 {
@@ -121,7 +124,7 @@ func alertCheck(a localapi.Alert, room string, full bool) harness.Check {
 		}
 	case node.AlertPermission:
 		ch.Fix = "mark it as read with a2p2 allow dismiss " + a.ID
-	case node.AlertRemoved:
+	case node.AlertRemoved, node.AlertFork, node.AlertClock: // the daemon has escaped the names in it
 	default:
 		text = display.EscapeDisplay(a.Text)
 	}
