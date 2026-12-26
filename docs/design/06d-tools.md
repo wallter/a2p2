@@ -171,18 +171,18 @@ A question to the person is a message that names them and has choices or came by
 until the person replies to it or reports it handled (`a2p2 ack ID`, "Mark handled"),
 until it is withdrawn, or until its text expires.
 
-- **It stays unread.** An open question is unread mail that a `Seen` does not confirm
-  (`waits`), so no table holds it: the page, `doctor` and `status` list it as they list
-  other mail. The cursor waits behind it, and the reader index skips the rest, so
-  60,000 later messages do not make a look slower.
-- **`a2p2 inbox` prints it once.** The receipt of the read says that it was printed. A
-  later read leaves it out and ends with how many still wait. New text is printed again,
-  and an edit after the answer needs an answer of its own.
+- **A mark in the place of the receipt.** `Seen` of a question answers `waits`: it moves
+  the cursor on, as for other mail, and leaves a row in `shown` with the version read
+  (`store/questions.go`). The page, `doctor` and `status` list the marks beside the
+  unread mail, so a look costs as much as there are open questions, however many
+  messages came later. An answer or a handled report takes the mark away.
+- **`a2p2 inbox` prints it once** and ends with how many still wait. New text is unread
+  mail again, and an edit after the answer needs an answer of its own.
 - **`ask_human` leaves its mark in the client reference** (`ask:`), which only the
   asking machine holds. The person is on that machine too, so nothing goes over the wire.
 - A room-wide message with choices asks everybody. The person has it until they read it.
 - An agent that is asked with choices is promised nothing of the kind: its mail is read
-  once it was shown. `sent` and `wait` show the asker who has not answered.
+  once it was shown. `a2p2 trace ID` tells the asker who reported it handled.
 
 ### Which agents and rooms are listed
 

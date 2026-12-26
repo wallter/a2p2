@@ -91,6 +91,8 @@ type Read struct {
 
 type SeenPlan struct {
 	Reads   []Read
+	Open    []Read   // of the Reads, questions that the person still has to answer
+	Closed  []string // messages that are no open question any more
 	Heads   map[string][]string
 	Cursors []Cursor
 }
@@ -129,7 +131,7 @@ func (s *Store) Seen(ctx context.Context, agent, room string, plan func(*Reader)
 		if err != nil {
 			return err
 		}
-		if len(p.Reads) == 0 && len(p.Cursors) == 0 && len(p.Heads) == 0 {
+		if len(p.Reads) == 0 && len(p.Cursors) == 0 && len(p.Heads) == 0 && len(p.Closed) == 0 {
 			stateOf(tx).inboxUnchanged = true
 			return nil
 		}
@@ -161,6 +163,9 @@ func (p SeenPlan) apply(tx *sql.Tx, agent, room string, mark int64) error {
 		if err := deleteReceipts(tx, agent, room, batch); err != nil {
 			return err
 		}
+	}
+	if err := markQuestions(tx, room, p.Open, p.Closed); err != nil {
+		return err
 	}
 	if err := hook(tx, "seen:reads"); err != nil {
 		return err

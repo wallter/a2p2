@@ -1,7 +1,8 @@
 // Questions to the person of this machine. One has choices or came by
-// ask_human, and names the person. It stays unread, so it stays on every list,
-// until the person answers it or reports it handled, or until it is withdrawn or
-// its text expires. Reading it only keeps a2p2 inbox from printing it again.
+// ask_human, and names the person. It is open until the person answers it or
+// reports it handled, or until it is withdrawn or its text expires. Reading it
+// leaves a mark (store.OpenQuestions), so that the cursor goes on and the
+// question stays on the page and in the alerts.
 
 package node
 
@@ -41,31 +42,33 @@ func (v *roomView) question(i inboxItem) (asked, open bool, err error) {
 	return asked, asked || len(msg.f.Choices) > 0, nil
 }
 
-// printedBefore reports whether an inbox read gave the person this version.
-func (v *roomView) printedBefore(g *agentState, e Entry) (bool, error) {
-	if g.printed == nil {
-		var err error
-		if g.printed, err = v.rd.HowShown(g.agent, v.room); err != nil {
-			return false, err
+// openQuestions lists the questions that the person has read and not answered,
+// by message. An edit that the person has not read is mail of its own, and the
+// question is open as that. ended lists the marks that are left of others.
+func (v *roomView) openQuestions() (open map[string]inboxItem, ended []string, err error) {
+	marks, err := v.rd.OpenQuestions(v.room)
+	if err != nil || len(marks) == 0 {
+		return nil, nil, err
+	}
+	open = make(map[string]inboxItem, len(marks))
+	for msg, version := range marks {
+		h, err := v.get(msg)
+		if err != nil {
+			return nil, nil, err
+		}
+		if h == nil || h.reason == store.ReasonWithdrawn || h.reason == store.ReasonExpired {
+			ended = append(ended, msg)
+			continue
+		}
+		i, _, err := v.messageItem(h)
+		if err != nil {
+			return nil, nil, err
+		}
+		if i.kind == EntryMessage && i.ver.id == version {
+			open[msg] = i
 		}
 	}
-	r := g.printed[e.Key]
-	return r.Version == e.Version && r.How == store.ShownPrinted, nil
-}
-
-// printed keeps in mind which questions the person has read, so that the next
-// inbox read counts them and prints only what is new.
-func (s *Surface) printed(ctx context.Context, label string, res []SeenResult) error {
-	var reads []store.Read
-	for _, r := range res {
-		if r.Reason == SeenWaits {
-			reads = append(reads, store.Read{Key: r.Key, Version: r.Version})
-		}
-	}
-	if len(reads) == 0 {
-		return nil
-	}
-	return s.m.st.Printed(ctx, label, "", reads)
+	return open, ended, nil
 }
 
 // Questions lists what waits for the person: the questions, and unread messages

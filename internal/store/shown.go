@@ -230,8 +230,8 @@ func (rd *Reader) RoomGen(room string) (int64, error) {
 }
 
 func (rd *Reader) Receipts(agent, room string) (map[string]string, error) {
-	rows, err := rd.tx.Query(`SELECT key, version FROM shown WHERE agent = ? AND room = ? AND key NOT LIKE 's:%' AND key NOT LIKE ?`,
-		agent, room, requestMarkPrefix+"%")
+	rows, err := rd.tx.Query(`SELECT key, version FROM shown WHERE agent = ? AND room = ? AND key NOT LIKE 's:%' AND key NOT LIKE ? AND key NOT LIKE ?`,
+		agent, room, requestMarkPrefix+"%", questionMarkPrefix+"%")
 	if err != nil {
 		return nil, err
 	}
@@ -249,7 +249,7 @@ func (rd *Reader) Receipts(agent, room string) (map[string]string, error) {
 
 // HowShown lists the agent's receipts in a room and how each was shown.
 func (rd *Reader) HowShown(agent, room string) (map[string]Receipt, error) {
-	rows, err := rd.tx.Query(`SELECT key, version, how, printed_by FROM shown WHERE agent = ? AND room = ? AND key NOT LIKE 's:%'`, agent, room)
+	rows, err := rd.tx.Query(`SELECT key, version, how, printed_by FROM shown WHERE agent = ? AND room = ? AND key NOT LIKE 's:%' AND key NOT LIKE ?`, agent, room, questionMarkPrefix+"%")
 	if err != nil {
 		return nil, err
 	}

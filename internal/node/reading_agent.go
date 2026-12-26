@@ -27,9 +27,6 @@ type agentState struct {
 
 	receipts map[string]string
 
-	// printed is how reads showed the person each message, for its questions.
-	printed map[string]store.Receipt
-
 	// settles: what is confirmed was answered or put away, not only read.
 	settles bool
 

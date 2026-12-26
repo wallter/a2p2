@@ -152,7 +152,18 @@ func (v *roomView) listing(g *agentState, agent string, w *inboxWindow) ([]Entry
 	var heads map[string][]string
 	firstQuestion := len(w.questions())
 	var entries []Entry
-	_, ws, err := v.walk(g, agent, func(i inboxItem) error {
+	open := map[string]inboxItem{}
+	if agent == HumanLabel {
+		var err error
+		if open, _, err = v.openQuestions(); err != nil {
+			return nil, nil, err
+		}
+		if w != nil && w.page == nil { // an inbox read gave them before
+			w.open += len(open)
+			open = nil
+		}
+	}
+	visit := func(i inboxItem) error {
 		e, err := v.header(i)
 		if err != nil {
 			return err
@@ -176,11 +187,8 @@ func (v *roomView) listing(g *agentState, agent string, w *inboxWindow) ([]Entry
 			if e.Asked, open, err = v.question(i); err != nil {
 				return err
 			}
-			if open && w != nil && w.page == nil {
+			if open && w != nil {
 				w.open++
-				if printed, err := v.printedBefore(g, e); err != nil || printed {
-					return err
-				}
 			}
 		}
 		if w == nil {
@@ -192,7 +200,13 @@ func (v *roomView) listing(g *agentState, agent string, w *inboxWindow) ([]Entry
 			entries = w.add(entries, e)
 		}
 		return err
-	})
+	}
+	for _, i := range open {
+		if err := visit(i); err != nil {
+			return nil, nil, err
+		}
+	}
+	_, ws, err := v.walk(g, agent, visit)
 	if err != nil {
 		return nil, nil, err
 	}

@@ -2,6 +2,7 @@ package node
 
 import (
 	"context"
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -112,6 +113,16 @@ func TestAQuestionToThePersonEndsWhenItIsWithdrawnOrItsTextExpires(t *testing.T)
 	if got := e.openIDs(); len(got) != 0 {
 		t.Fatalf("after its text expired: %v", got)
 	}
+	e.toPerson(alice, "Done.")
+	e.personReads()
+	if err := e.s.m.st.View(t.Context(), func(rd *store.Reader) error {
+		if marks, err := rd.OpenQuestions(e.s.LocalRoom()); err != nil || len(marks) != 0 {
+			t.Fatalf("marks of ended questions stay: %v %v", marks, err)
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
 }
 
 func TestAnEditOfAQuestionIsShownAgainAndNeedsItsOwnAnswer(t *testing.T) {
@@ -199,25 +210,37 @@ func TestTheSenderIsToldHowLongAMessageWaitsForThePerson(t *testing.T) {
 }
 
 // BenchmarkPersonWithAnOldOpenQuestion is what the page's poll and a2p2 inbox
-// pay for a question that was asked before 60,000 messages the person has read.
+// pay when a question that waits is older than all messages the person has read.
 func BenchmarkPersonWithAnOldOpenQuestion(b *testing.B) {
+	for _, posts := range []int{5_000, 60_000} {
+		for _, open := range []bool{false, true} {
+			b.Run(fmt.Sprintf("%d/open=%v", posts, open), func(b *testing.B) { benchOldQuestion(b, posts, open) })
+		}
+	}
+}
+
+func benchOldQuestion(b *testing.B, posts int, open bool) {
 	e := newSurf(b)
 	alice := e.agent("alice")
-	e.toPerson(alice, "Deploy?", "yes", "no")
-	const posts = 60_000
+	want := 0
+	if open {
+		e.toPerson(alice, "Deploy?", "yes", "no")
+		want = 1
+	}
 	for i := range posts {
 		e.send(SendInput{Agent: alice, Text: "Update of the build, with a line of text as agents write it."})
 		if (i+1)%DefaultInboxLimit == 0 {
 			e.personReads()
 		}
 	}
+	e.personReads()
 	look := func(b *testing.B) {
 		page, err := e.s.LookAtPage(b.Context(), nil, "")
-		if err != nil || len(page.Questions) != 1 || len(page.Entries) != 0 {
+		if err != nil || len(page.Questions) != want || len(page.Entries) != 0 {
 			b.Fatalf("%d questions, %d entries, %v", len(page.Questions), len(page.Entries), err)
 		}
 	}
-	b.Run("after a start", func(b *testing.B) {
+	b.Run("page after a start", func(b *testing.B) {
 		for b.Loop() {
 			b.StopTimer()
 			e.restart()
@@ -225,20 +248,17 @@ func BenchmarkPersonWithAnOldOpenQuestion(b *testing.B) {
 			look(b)
 		}
 	})
-	b.Run("later", func(b *testing.B) {
-		look(b)
+	b.Run("page", func(b *testing.B) {
 		for b.Loop() {
 			look(b)
 		}
 	})
-	b.Run("after each new message", func(b *testing.B) {
-		look(b)
+	b.Run("inbox of one new message", func(b *testing.B) {
 		for b.Loop() {
 			b.StopTimer()
 			e.send(SendInput{Agent: alice, Text: "One more."})
-			e.personReads()
 			b.StartTimer()
-			look(b)
+			e.personReads()
 		}
 	})
 }

@@ -107,12 +107,26 @@ func (v *roomView) planSeen(g *agentState, agent string, reads []store.Read) (p 
 	}
 	before := copyCursor(g.cursor)
 	touched := map[string]bool{}
+	var open map[string]inboxItem
+	if agent == HumanLabel {
+		if open, p.Closed, err = v.openQuestions(); err != nil {
+			return p, nil, err
+		}
+	}
 	results = make([]SeenResult, len(reads))
 	for i, r := range reads {
 		results[i] = SeenResult{Key: r.Key, Version: r.Version}
 		item := byKey[r.Key]
 		listed, receipt := g.receipts[r.Key]
+		q := open[r.Key]
 		switch {
+		case q.h != nil && q.ver.id == r.Version && g.settles:
+			results[i].Confirmed = true
+			p.Closed = append(p.Closed, r.Key)
+			continue
+		case q.h != nil && q.ver.id == r.Version:
+			results[i].Reason = SeenWaits
+			continue
 		case shared[i] != nil:
 			results[i].Reason, results[i].Full = SeenAmbiguous, shared[i]
 			continue
@@ -139,18 +153,20 @@ func (v *roomView) planSeen(g *agentState, agent string, reads []store.Read) (p 
 			results[i].Reason = SeenVersionChanged
 			continue
 		}
-		if agent == HumanLabel && !g.settles {
-			_, open, err := v.question(item)
+		results[i].Confirmed = true
+		read := item.read()
+		if agent == HumanLabel {
+			_, waits, err := v.question(item)
 			if err != nil {
 				return p, nil, err
 			}
-			if open {
-				results[i].Reason = SeenWaits
-				continue
+			if waits && !g.settles {
+				results[i].Confirmed, results[i].Reason = false, SeenWaits
+				p.Open = append(p.Open, read)
+			} else {
+				p.Closed = append(p.Closed, read.Msg)
 			}
 		}
-		results[i].Confirmed = true
-		read := item.read()
 		g.confirm(read)
 		p.Reads = append(p.Reads, read)
 		h, err := v.get(item.h.id)

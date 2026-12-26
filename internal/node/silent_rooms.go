@@ -5,12 +5,18 @@ package node
 import (
 	"context"
 	"errors"
+	"maps"
+	"slices"
 
 	"github.com/wallter/a2p2/internal/store"
 )
 
 func (x *mailIndex) silentRooms(rd *store.Reader, agent, self string, rooms []string) (map[string]string, error) {
-	return rd.SilentRooms(agent, self, rooms, func(room string) int64 { return x.silentAt(rd, agent, room) })
+	silent, err := rd.SilentRooms(agent, self, rooms, func(room string) int64 { return x.silentAt(rd, agent, room) })
+	if err != nil || agent != HumanLabel || len(silent) == 0 {
+		return silent, err
+	}
+	return silent, rd.RoomsWithOpenQuestions(slices.Collect(maps.Keys(silent)), func(room string) { delete(silent, room) })
 }
 
 // silentRooms returns the rooms that hold nothing for the agent to read, neither
