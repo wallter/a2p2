@@ -221,6 +221,9 @@ func (s *Store) copyApproved(room, req string, idx int, sha string, size int64) 
 		return ErrStagingChanged
 	}
 	defer in.Close()
+	if done, err := s.linkApproved(in, room, req, idx, sha, size); done || err != nil {
+		return fileErr("write", s.FileFault(err))
+	}
 	dst := s.blobPath(room, sha)
 	tmp := filepath.Join(filepath.Dir(dst), tmpName())
 	out, err := os.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
