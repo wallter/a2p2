@@ -10,7 +10,9 @@ import (
 
 const (
 	keepRetryMin = time.Second
-	keepRetryMax = time.Minute      // while the other computer does not answer: it may be back at any time
+	keepRetryMax = 15 * time.Second // while the other computer does not answer: it may be back at any time
+	keepSoon     = time.Hour        // after that long without an answer the waits grow to keepAwayMax
+	keepAwayMax  = time.Minute
 	keepAskMax   = 10 * time.Minute // while it answers but takes no link: too old, or no longer in a shared room
 	keepLived    = 30 * time.Second // a link that lasted this long begins the waits anew
 	keepLook     = time.Minute      // a permission also ends by its date, which gives no signal
@@ -82,6 +84,7 @@ func (k Keeper) Run(ctx context.Context) {
 }
 
 func (k Keeper) keep(ctx context.Context, computer string) {
+	away := time.Now()
 	for tries := 0; ctx.Err() == nil; tries++ {
 		began := time.Now()
 		err := k.Hold(ctx, computer)
@@ -89,9 +92,9 @@ func (k Keeper) keep(ctx context.Context, computer string) {
 			return
 		}
 		if errors.Is(err, ErrUnreachable) && time.Since(began) >= keepLived {
-			tries = 0
+			tries, away = 0, time.Now()
 		}
-		wait := retryAfter(tries, err)
+		wait := retryAfter(tries, time.Since(away), err)
 		slog.Debug("no remote control link", "computer", computer[:min(len(computer), 12)], "why", err, "again_in", wait)
 		t := time.NewTimer(wait)
 		select {
@@ -102,11 +105,15 @@ func (k Keeper) keep(ctx context.Context, computer string) {
 	}
 }
 
-func retryAfter(tries int, err error) time.Duration {
+func retryAfter(tries int, away time.Duration, err error) time.Duration {
 	most := keepAskMax
-	if errors.Is(err, ErrUnreachable) {
+	switch {
+	case !errors.Is(err, ErrUnreachable):
+	case away < keepSoon:
 		most = keepRetryMax
+	default:
+		most = keepAwayMax
 	}
 	d := min(keepRetryMin<<min(tries, 10), most)
-	return time.Duration(float64(d) * (0.8 + 0.4*rand.Float64()))
+	return time.Duration(float64(d) * (0.8 + 0.2*rand.Float64()))
 }

@@ -92,7 +92,7 @@ func TestTheOtherComputersAreAskedOnlyWhenSomebodyLooks(t *testing.T) {
 		if w := cs[3].Why; !strings.Contains(w, "a2p2 allow remote --computer "+fullID("f")) {
 			t.Errorf("not allowed: %s", w)
 		}
-		if w := cs[1].Why; !strings.Contains(w, "switched off") || !strings.Contains(w, "older than v0.23.0") {
+		if w := cs[1].Why; !strings.Contains(w, "switched off") || !strings.Contains(w, "only connects out") {
 			t.Errorf("not reachable: %s", w)
 		}
 		if n := link.asked(); n != 4 {
@@ -157,8 +157,6 @@ func TestEachUseSaysWhetherAComputerCanStillBeControlled(t *testing.T) {
 	link := &farAway{answer: map[string]func(Request) (Reply, error){id: func(q Request) (Reply, error) { return do(q) }}}
 	c := NewComputers(t.Context(), fullID("f"), link, func() []Known { return []Known{{id, "an\u202ena"}, {fullID("b"), "bob"}, {fullID("c"), "BOB"}} })
 	state := func() string {
-		c.mu.Lock()
-		defer c.mu.Unlock()
 		k := c.computer(Known{ID: id})
 		return fmt.Sprint(k.State, k.May)
 	}
@@ -180,6 +178,7 @@ func TestEachUseSaysWhetherAComputerCanStillBeControlled(t *testing.T) {
 		{says(`"see","write"`), "status", "done", "ready[see write]"},
 		{refuses, "send", CodeNotAllowed, "ready[see]"},
 		{func(Request) (Reply, error) { return Reply{}, ErrBusy }, "history", CodeBusy, "ready[see]"},
+		{func(Request) (Reply, error) { return Reply{}, fmt.Errorf("%w: %w", ErrSlow, ErrUnreachable) }, "history", CodeBusy, "ready[see]"},
 		{func(Request) (Reply, error) { return Reply{Code: CodeBadRequest, Error: "x"}, nil }, "send", CodeBadRequest, "ready[see]"},
 		{func(Request) (Reply, error) { return Reply{Code: CodeFailed, Error: "x"}, nil }, "status", CodeFailed, "ready[see]"},
 		{says(``), "status", "done", "ready[see]"},

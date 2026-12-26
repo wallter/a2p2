@@ -43,16 +43,28 @@ func untilEnd(ctx context.Context, _ int) error { <-ctx.Done(); return ErrUnreac
 
 func TestTheKeeperAsksSeldomWhenTheOtherSideIsAwayTooOldOrRefuses(t *testing.T) {
 	for _, c := range []struct {
-		err  error
-		most int
-	}{{ErrUnreachable, 90}, {ErrTooOld, 20}, {ErrBusy, 20}} {
+		err          error
+		first, later int // in the first hour and in the third
+	}{{ErrUnreachable, 310, 80}, {ErrTooOld, 20, 10}, {ErrBusy, 20, 10}} {
 		synctest.Test(t, func(t *testing.T) {
 			h := &holds{hold: func(context.Context, int) error { return c.err }}
-			ctx, cancel := context.WithTimeout(t.Context(), time.Hour)
+			ctx, cancel := context.WithTimeout(t.Context(), 3*time.Hour)
+			began := time.Now()
 			defer cancel()
 			Keeper{Granted: func() []string { return []string{"x"} }, Hold: h.Hold}.Run(ctx)
-			if n, _ := h.state(); n < 7 || n > c.most {
-				t.Errorf("%v: asked %d times in an hour", c.err, n)
+			in := func(hour int) (n int) {
+				for _, at := range h.at {
+					if int(at.Sub(began)/time.Hour) == hour {
+						n++
+					}
+				}
+				return n
+			}
+			if n := in(0); n < 7 || n > c.first {
+				t.Errorf("%v: asked %d times in the first hour", c.err, n)
+			}
+			if n := in(2); n < 5 || n > c.later {
+				t.Errorf("%v: asked %d times in the third hour", c.err, n)
 			}
 		})
 	}
@@ -72,10 +84,31 @@ func TestTheKeeperOpensALinkAgainWithinSecondsAfterOneThatLasted(t *testing.T) {
 		if d := h.at[10].Sub(h.at[9]) - time.Hour; d > 2*time.Second {
 			t.Errorf("tried again after %s", d)
 		}
-		if d := h.at[9].Sub(h.at[8]); d < 40*time.Second {
+		if d := h.at[9].Sub(h.at[8]); d < 12*time.Second {
 			t.Errorf("after nine failures it waited only %s", d)
 		}
 	})
+}
+
+// A person who starts the computer they use looks for the other one at once.
+func TestALinkIsBackWithin15SecondsWhenTheOtherWasOffForLessThanAnHour(t *testing.T) {
+	for _, off := range []time.Duration{75 * time.Second, 50 * time.Minute} {
+		synctest.Test(t, func(t *testing.T) {
+			back := time.Now().Add(off)
+			ctx, cancel := context.WithTimeout(t.Context(), 2*time.Hour)
+			defer cancel()
+			var after time.Duration
+			Keeper{Granted: func() []string { return []string{"x"} }, Hold: func(context.Context, string) error {
+				if after = time.Since(back); after >= 0 {
+					cancel()
+				}
+				return ErrUnreachable
+			}}.Run(ctx)
+			if after < 0 || after > 15*time.Second {
+				t.Errorf("off for %s: tried again %s after it was back", off, after)
+			}
+		})
+	}
 }
 
 func TestTheKeeperFollowsThePermissionsAndTheNetwork(t *testing.T) {

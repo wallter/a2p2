@@ -4,7 +4,12 @@ import (
 	"context"
 	"encoding/json"
 	"slices"
+	"time"
 )
+
+// elsewhereLimit bounds an operation that goes on to another computer, whose
+// caller has a shorter limit of its own.
+const elsewhereLimit = 45 * time.Second
 
 // Door answers the devices that signed in at this computer. Everything goes
 // through the checks and the log of Serve. A device can also use the computers
@@ -23,7 +28,11 @@ func NewDoor(h Host, self Known, others *Computers) *Door {
 // Do has computer, this one or another, do q for device, which is the id of its
 // grant. An error is a *Refused.
 func (d *Door) Do(ctx context.Context, device, computer string, q Request) (json.RawMessage, error) {
-	r := d.sv.serve(ctx, device, q, func(op Op) Handler {
+	limit := Timeout
+	if computer != d.self.ID {
+		limit = elsewhereLimit
+	}
+	r := d.sv.serve(ctx, device, q, limit, func(op Op) Handler {
 		if computer == d.self.ID {
 			return d.sv.h.Handlers[op.Name]
 		}

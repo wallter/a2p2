@@ -79,7 +79,11 @@ func (c *Control) Call(ctx context.Context, computer string, q remote.Request) (
 		}
 		return remote.Reply{}, unreachable(err)
 	}
-	return readReply(resp)
+	r, err := readReply(resp)
+	if err != nil && callCtx.Err() == context.DeadlineExceeded {
+		err = fmt.Errorf("%w: %w", remote.ErrSlow, err)
+	}
+	return r, err
 }
 
 // asking is the calls on their way to one computer.

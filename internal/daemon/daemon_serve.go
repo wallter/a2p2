@@ -171,6 +171,7 @@ func (r *run) serve(parent context.Context, ready func()) (again bool, err error
 	}
 	ctl, keepLinks := newControl(r.id, book, rooms, g, usable, side)
 	others := remote.NewComputers(ctx, m.ID, ctl, surf.OtherComputers)
+	others.Heard = surf.HeardFrom
 	entry = r.newDoor(ctx, surf, board, others, g)
 	if netw.State == node.NetworkOff {
 		ctl.Close()

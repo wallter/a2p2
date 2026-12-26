@@ -102,7 +102,7 @@ var (
 func NewServe(h Host) Serve {
 	sv := newServer(h)
 	return func(ctx context.Context, from string, q Request) Reply {
-		return sv.serve(ctx, from, q, func(op Op) Handler { return h.Handlers[op.Name] })
+		return sv.serve(ctx, from, q, Timeout, func(op Op) Handler { return h.Handlers[op.Name] })
 	}
 }
 
@@ -115,9 +115,9 @@ type server struct {
 }
 
 // serve checks the request, has the handler that do names for it carry it out,
-// and notes it.
-func (sv *server) serve(ctx context.Context, from string, q Request, do func(Op) Handler) Reply {
-	ctx, cancel := context.WithTimeout(ctx, Timeout)
+// and notes it, within limit.
+func (sv *server) serve(ctx context.Context, from string, q Request, limit time.Duration, do func(Op) Handler) Reply {
+	ctx, cancel := context.WithTimeout(ctx, limit)
 	defer cancel()
 	op, known := Find(q.Op)
 	name := op.Name
