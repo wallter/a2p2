@@ -109,7 +109,7 @@ from 1,000 to 100,000 records of text, growing with the streams and not
 with those records.
 
 Each store keeps, in memory per room, the records without live text as of
-its last commit (`internal/store/summary.go`): per stream the runs of
+its last commit (`internal/store/summary_cache.go`): per stream the runs of
 positions without text, and the missing texts by position. It is read
 from the table once, the first time a summary of the room is asked for.
 After that, the writes keep it up to date. Every statement that inserts a
