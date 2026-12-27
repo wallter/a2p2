@@ -37,7 +37,7 @@ func (s *Surface) JoinPreview(ctx context.Context, token string) (Preview, error
 	if err := s.dials(); err != nil {
 		return Preview{}, err
 	}
-	if err := s.m.hookAt("join:preview"); err != nil {
+	if err := s.j.r.m.hookAt("join:preview"); err != nil {
 		return Preview{}, err
 	}
 	p, err := s.j.JoinPreview(ctx, token)

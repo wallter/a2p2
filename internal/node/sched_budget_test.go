@@ -66,7 +66,8 @@ func TestRoomsStartingTogetherKeepFewerRequestsInFlightThanTheListenerAllows(t *
 			}
 			net.run(t, 50*time.Millisecond)
 			for _, r := range rooms {
-				ps[r], worst = arrived(t, net, b, r, ps[r], 2*time.Second, worst)
+				// Up to about 2 s by the random waits of eight rooms that write 160 messages a second.
+				ps[r], worst = arrived(t, net, b, r, ps[r], 3*time.Second, worst)
 			}
 		}
 		net.mu.Lock()

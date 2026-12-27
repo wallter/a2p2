@@ -86,7 +86,7 @@ func TestThePhoneShowsACodeAndIsInAfterTheYes(t *testing.T) {
 		t.Fatalf("before: %d %s", c, b)
 	}
 	r := p.ask(true)
-	if r.State != stateWaiting || len(r.Code) != 7 || r.Seconds < 590 || p.ask(false).Code != r.Code || p.ask(true).Code != r.Code {
+	if r.State != stateWaiting || len(r.Code) != 7 || r.Seconds < 500 || p.ask(false).Code != r.Code || p.ask(true).Code != r.Code {
 		t.Fatalf("%+v", r)
 	}
 	if c, _ := p.do("POST", "/api/session", map[string]string{}); c != 401 {

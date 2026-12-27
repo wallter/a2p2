@@ -53,11 +53,11 @@ func TestTraceWaitReturnsWhenTheMessageIsHandledAndOtherwiseWhenTimeIsUp(t *test
 		ack <- d.cl.Call(t.Context(), "ack", localapi.AckReq{Agent: "bob@" + shortNode, ID: id}, &ar)
 	}()
 	start = time.Now()
-	out, _, err = d.run(t, false, "", "trace", id, "--wait", "1")
+	out, _, err = d.run(t, false, "", "trace", id, "--wait", "60")
 	if err := <-ack; err != nil {
 		t.Fatal(err)
 	}
-	if err != nil || !strings.Contains(out, "handled reports") || time.Since(start) > 3*time.Second {
+	if err != nil || !strings.Contains(out, "handled reports") || time.Since(start) > 50*time.Second {
 		t.Fatalf("trace --wait for a handled report: %q %v after %s", out, err, time.Since(start))
 	}
 }

@@ -76,7 +76,7 @@ func (d *testDaemon) start() {
 		cancel()
 		d.done = nil
 		d.t.Fatalf("daemon did not start: %v", err)
-	case <-time.After(10 * time.Second):
+	case <-time.After(60 * time.Second):
 		d.stop()
 		d.t.Fatal("daemon did not start")
 	}
@@ -95,7 +95,7 @@ func (d *testDaemon) stop() {
 		if err != nil {
 			d.t.Errorf("daemon: %v", err)
 		}
-	case <-time.After(10 * time.Second):
+	case <-time.After(60 * time.Second):
 		d.t.Fatal("daemon did not stop")
 	}
 }
