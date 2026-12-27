@@ -23,6 +23,8 @@ module.exports = async function remote(s) {
     const builder = there.send("builder", "The **build** is ready.\n\n| step | time |\n| --- | --- |\n| test | 3 s |");
     there.send("builder", "--to", "human", "--choice", "Run tests", "--choice", "Skip them", "What should happen next?");
     host.send("reviewer", "This is the computer here.");
+    // Before that the list says "cannot be reached", and the page keeps an answer for 30 s.
+    await until("the first message from there", () => host.json("status").peers?.some(p => p.node === far && p.last_heard));
 
     await s.open();
     await ui.said("This is the computer here.").waitFor();

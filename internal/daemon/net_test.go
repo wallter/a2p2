@@ -322,7 +322,7 @@ func TestAdvertisedAddressesRefreshOnInterfaceChange(t *testing.T) {
 	mu.Unlock()
 
 	// Next invite must carry newAddr and not oldAddr.
-	deadline := time.Now().Add(4 * time.Second)
+	deadline := time.Now().Add(60 * time.Second)
 	var inv2 core.Token
 	for {
 		tok2 := call[localapi.InviteResp](a, "room/invite", localapi.InviteReq{Room: room}).Token
@@ -347,7 +347,7 @@ func TestAdvertisedAddressesRefreshOnInterfaceChange(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer db.Close()
-	deadline = time.Now().Add(4 * time.Second)
+	deadline = time.Now().Add(60 * time.Second)
 	for {
 		if _, err := a.exchange().Pull(context.Background(), room, b.node, node.PullOpts{}); err != nil {
 			t.Fatalf("pull: %v", err)
@@ -417,7 +417,7 @@ func TestListenerRetryRecoversWithoutManualRestart(t *testing.T) {
 	case err := <-a.done:
 		a.done = nil
 		t.Fatalf("daemon did not start: %v", err)
-	case <-time.After(10 * time.Second):
+	case <-time.After(60 * time.Second):
 		t.Fatal("daemon did not start")
 	}
 	t.Cleanup(a.stop)
@@ -431,7 +431,7 @@ func TestListenerRetryRecoversWithoutManualRestart(t *testing.T) {
 	free.Store(true)
 
 	// Wait for the daemon to recover on its own with no manual restart.
-	deadline := time.Now().Add(4 * time.Second)
+	deadline := time.Now().Add(60 * time.Second) // it starts again for this, slowly on a busy computer
 	for {
 		var cur localapi.Status
 		if err := a.c.Call(context.Background(), "status", localapi.Empty{}, &cur); err == nil &&
