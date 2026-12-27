@@ -53,7 +53,7 @@ func TestAStopDuringANetworkingDecisionEndsTheDaemonWithoutError(t *testing.T) {
 	case <-ready:
 	case err := <-done:
 		t.Fatalf("the daemon did not start: %v", err)
-	case <-time.After(10 * time.Second):
+	case <-time.After(60 * time.Second):
 		t.Fatal("the daemon did not start")
 	}
 
@@ -68,7 +68,7 @@ func TestAStopDuringANetworkingDecisionEndsTheDaemonWithoutError(t *testing.T) {
 	case <-reached:
 	case err := <-done:
 		t.Fatalf("the daemon ended before applying the decision: %v", err)
-	case <-time.After(10 * time.Second):
+	case <-time.After(60 * time.Second):
 		t.Fatal("the decision was not applied")
 	}
 

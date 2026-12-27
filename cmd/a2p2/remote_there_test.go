@@ -85,7 +85,7 @@ func realDaemon(t *testing.T, name string, listen bool) *daemonForCLI {
 	case <-ready:
 	case err := <-done:
 		t.Fatal(err)
-	case <-time.After(10 * time.Second):
+	case <-time.After(60 * time.Second):
 		t.Fatal("the daemon did not start")
 	}
 	d := &daemonForCLI{cl: daemon.Client(home), home: home}

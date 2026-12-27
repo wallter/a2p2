@@ -17,6 +17,8 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
 - Claude Code and Codex: a session that began within 10 seconds of the end of another in the same folder got a name of
   its own, such as `claude-shop-9ab3`, and missed the mail for `claude-shop`. Scripts that run `claude -p` or
   `codex exec` again and again met this. A session whose process has ended no longer holds the name.
+- A script that gives its invite again (`a2p2 join --person`) at the moment when the daemon finishes that join is told
+  that it joined, not that the invite was used.
 
 ## [0.25.0] - 2026-12-26
 

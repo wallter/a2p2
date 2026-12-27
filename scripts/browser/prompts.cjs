@@ -183,7 +183,7 @@ module.exports = async function prompts(s) {
       else await page.clock.fastForward(30000);
       return at("studio").isVisible();
     });
-    await at("studio").getByText("fix-login").waitFor();
+    await shows(at("studio").getByText("fix-login")); // a question that failed is asked again after 30 s
     const fourth = asks(there, "t4", "make four");
     await (await shows(look("studio", "make four"))).click();
     await window.getByText("studio").first().waitFor();

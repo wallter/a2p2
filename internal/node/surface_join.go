@@ -20,16 +20,33 @@ func (s *Surface) JoinPreview(ctx context.Context, token string) (Preview, error
 	if err != nil {
 		return Preview{}, userErr("not an invite: %v", err)
 	}
-	switch rec, err := s.j.r.m.st.GetJoin(ctx, secretHash(tok.Secret)); {
-	case err == nil && rec.State != store.JoinAccepted:
-		return s.j.r.usedHere(rec)
-	case err != nil && !errors.Is(err, store.ErrNotFound):
-		return Preview{}, err
+	used := func() (bool, Preview, error) {
+		rec, err := s.j.r.m.st.GetJoin(ctx, secretHash(tok.Secret))
+		if errors.Is(err, store.ErrNotFound) || err == nil && rec.State == store.JoinAccepted {
+			return false, Preview{}, nil
+		}
+		if err != nil {
+			return true, Preview{}, err
+		}
+		p, err := s.j.r.usedHere(rec)
+		return true, p, err
+	}
+	if yes, p, err := used(); yes {
+		return p, err
 	}
 	if err := s.dials(); err != nil {
 		return Preview{}, err
 	}
-	return s.j.JoinPreview(ctx, token)
+	if err := s.m.hookAt("join:preview"); err != nil {
+		return Preview{}, err
+	}
+	p, err := s.j.JoinPreview(ctx, token)
+	if errors.Is(err, ErrInviteUsed) { // the daemon finished the join since the look above
+		if yes, p, err := used(); yes {
+			return p, err
+		}
+	}
+	return p, err
 }
 
 // usedHere is the answer to an invite whose join ended here: State signed if

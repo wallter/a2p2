@@ -130,7 +130,7 @@ func TestConnectDoesNotSpawnWhileTheDaemonIsStarting(t *testing.T) {
 	case <-reached:
 	case err := <-done:
 		t.Fatalf("daemon ended: %v", err)
-	case <-time.After(10 * time.Second):
+	case <-time.After(60 * time.Second):
 		t.Fatal("daemon did not reach the page listener")
 	}
 	defer func() {

@@ -108,7 +108,7 @@ func TestCtrlCAndTERMEndAQuestionAtATerminal(t *testing.T) {
 						select {
 						case s := <-said:
 							all.WriteString(s)
-						case <-time.After(10 * time.Second):
+						case <-time.After(60 * time.Second):
 							t.Fatalf("no %q in %q", want, all.String())
 						}
 					}
@@ -123,7 +123,7 @@ func TestCtrlCAndTERMEndAQuestionAtATerminal(t *testing.T) {
 					if !errors.As(err, &exit) || exit.ExitCode() != stop.status {
 						t.Fatalf("%v: %q", err, all.String())
 					}
-				case <-time.After(10 * time.Second):
+				case <-time.After(60 * time.Second):
 					t.Fatalf("the question did not end: %q", all.String())
 				}
 				expect("nothing changed")

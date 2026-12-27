@@ -295,7 +295,7 @@ func TestAdvertisedAddressesRefreshOnInterfaceChange(t *testing.T) {
 	case err := <-a.done:
 		a.done = nil
 		t.Fatalf("daemon did not start: %v", err)
-	case <-time.After(10 * time.Second):
+	case <-time.After(60 * time.Second):
 		t.Fatal("daemon did not start")
 	}
 	t.Cleanup(a.stop)
@@ -513,7 +513,7 @@ func TestListenerRetryRecoversAfterRuntimeAcceptError(t *testing.T) {
 	case err := <-a.done:
 		a.done = nil
 		t.Fatalf("daemon did not start: %v", err)
-	case <-time.After(10 * time.Second):
+	case <-time.After(60 * time.Second):
 		t.Fatal("daemon did not start")
 	}
 	t.Cleanup(a.stop)

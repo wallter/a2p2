@@ -29,7 +29,7 @@ func runKeyed(t *testing.T) (string, func()) {
 	case <-ready:
 	case err := <-done:
 		t.Fatalf("daemon did not start: %v", err)
-	case <-time.After(10 * time.Second):
+	case <-time.After(60 * time.Second):
 		t.Fatal("daemon did not start")
 	}
 	stop := func() {

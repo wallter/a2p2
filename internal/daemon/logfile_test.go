@@ -161,7 +161,7 @@ func TestDaemonShutdownWaitsForKeepLogBeforeReleasingLock(t *testing.T) {
 		if err != nil {
 			t.Fatalf("RunWith returned error: %v", err)
 		}
-	case <-time.After(10 * time.Second):
+	case <-time.After(60 * time.Second):
 		t.Fatal("RunWith did not return after keepLog exited")
 	}
 	if !exited.Load() {

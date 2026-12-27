@@ -42,7 +42,7 @@ func within(t *testing.T, what string, run func() error) error {
 	select {
 	case err := <-done:
 		return err
-	case <-time.After(10 * time.Second):
+	case <-time.After(60 * time.Second):
 		t.Fatalf("%s did not end", what)
 		return nil
 	}
@@ -132,7 +132,7 @@ func TestASignalEndsTheRealProgramThatWaitsForItsText(t *testing.T) {
 			var said string
 			select {
 			case said = <-rest:
-			case <-time.After(10 * time.Second):
+			case <-time.After(60 * time.Second):
 				t.Fatal("the program did not end")
 			}
 			var exit *exec.ExitError

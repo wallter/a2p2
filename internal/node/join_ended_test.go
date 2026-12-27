@@ -9,6 +9,31 @@ import (
 	"github.com/wallter/a2p2/internal/wire"
 )
 
+// A script that starts again gives its invite again, perhaps at the moment when
+// the daemon finishes the join.
+func TestAnInviteGivenAgainWhileTheDaemonFinishesTheJoinIsJoined(t *testing.T) {
+	t.Parallel()
+	clock := lclock()
+	a, b := newLNode(t, "a", clock), newLNode(t, "b", clock)
+	jn := newJoinNet()
+	jn.serve(a)
+	room := a.create("team")
+	j, tok := b.joiner(jn), a.invite(room, RoleMember, true)
+	b.preview(j, tok)
+	b.accept(j, tok, 0)
+	a.confirm(a.onlyRequest(room).ID)
+	s := &Surface{m: b.m, r: b.r, j: j, net: Network{State: NetworkOutbound}}
+	b.m.testHook = func(point string) error {
+		if point == "join:preview" {
+			b.resume(j, time.Minute)
+		}
+		return nil
+	}
+	if p, err := s.JoinPreview(t.Context(), tok); err != nil || p.State != wire.JoinStateSigned || p.Room != room {
+		t.Fatalf("%+v %v", p, err)
+	}
+}
+
 // The command that waits for the admin asks every minute. The daemon can finish
 // the join between two of its calls.
 func TestAWaitingJoinHearsTheEndThatTheDaemonSawFirst(t *testing.T) {

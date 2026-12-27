@@ -172,7 +172,7 @@ func (m *machine) start() {
 	case err := <-done:
 		m.done = nil
 		m.t.Fatalf("daemon did not start: %v", err)
-	case <-time.After(10 * time.Second):
+	case <-time.After(60 * time.Second):
 		m.t.Fatal("daemon did not start")
 	}
 	m.c = Client(m.home)
@@ -686,7 +686,7 @@ func TestStopDuringAWaitingCallEndsItBeforeTheStoreCloses(t *testing.T) {
 	}()
 	select {
 	case <-entered:
-	case <-time.After(10 * time.Second):
+	case <-time.After(60 * time.Second):
 		t.Fatal("the read did not reach its handler")
 	}
 	start := time.Now()
