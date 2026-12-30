@@ -39,8 +39,10 @@ module.exports = ({ ctx, document, $, inPage, preferences }) => {
     // Rooms that need the person come before busier ones; one machine is not worth a line.
     inPage("S.questions = [{room:'a'}]; S.requests = S.replies = []; S.humanMentions = {}; renderSide()");
     assert.deepEqual(visible.children.map(li => li.firstChild.dataset.room), ["a", "b"]);
-    assert.equal(visible.children[1].textContent, "betaHide");
+    assert.equal(visible.children[1].textContent, "beta");
     const hide = visible.children[1].children[1];
+    assert.match(hide.getAttribute("aria-label"), /^Hide .*beta/);
+    assert.equal(hide.querySelector("path").getAttribute("d"), inPage("paths.hideRoom"));
     assert.equal(hide.tabIndex, -1);
     let reached = false;
     hide.focus = () => { reached = true; };
