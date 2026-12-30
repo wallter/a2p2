@@ -69,6 +69,15 @@ module.exports = async function write(s, browser) {
   await until("the name is completed", async () => (await ui.message.inputValue()).startsWith("@reviewer"));
   await ui.message.fill("");
 
+  // Insert a name in front of a word without replacing the existing text.
+  await ui.message.fill("Please review");
+  await ui.message.evaluate(el => el.setSelectionRange(0, 0));
+  await ui.message.pressSequentially("@revi");
+  await page.getByRole("option", { name: /^@reviewer / }).first().waitFor({ timeout: 3000 });
+  await page.keyboard.press("Tab");
+  assert.match(await ui.message.inputValue(), /^@reviewer(?:@[a-f0-9]+)? Please review$/);
+  await ui.message.fill("");
+
   // A question arrives while something is being written.
   await ui.message.pressSequentially("Keep my draft");
   const question = host.send("reviewer", "--to", "human", "--choice", "Run tests", "What next?");

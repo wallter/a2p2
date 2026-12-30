@@ -354,8 +354,9 @@ draws text](07-trust-changes.md) are described elsewhere. The script files are i
   runs a listed few of the socket's calls, with the fields it may set, and the
   server names the person as the agent ([protocol 7](../protocol/07-local-api-and-cli.md)).
   Only `state`, `session`, `file`, `writers`, `seen`, `ack` and `sent/seen` are the page's.
-- `@` offers active agents and recent writers (`/api/writers`, up to 64). A name typed
-  by hand is addressed if one agent has it, and otherwise asked about before the send
+- `@` offers active agents and recent writers (`/api/writers`, up to 64). An `@` typed
+  before existing text can be completed without replacing the text after the caret.
+  A name typed by hand is addressed if one agent has it, and otherwise asked about before the send
   (D206). `@everyone` overrides named targets. Others in the room can read an addressed
   message, and the page says so.
 - Enter sends, Shift+Enter breaks the line, and Enter during an input method's

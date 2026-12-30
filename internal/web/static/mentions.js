@@ -63,13 +63,18 @@ function mentionCandidates(query) {
     a.label.localeCompare(b.label) || a.node.localeCompare(b.node));
 }
 
+// Typing @ before an existing word starts a new mention. Keep the text
+// after the caret intact. Moving inside an old address must not complete it.
+let insertionTail = null;
 function mentionQuery() {
   if (composer.selectionStart !== composer.selectionEnd) return null;
-  if (/[\w@.-]/.test(composer.value.charAt(composer.selectionEnd))) return null;
+  const tail = composer.value.slice(composer.selectionEnd);
+  if (/^[\w@.-]/.test(tail) && tail !== insertionTail) return null;
   return /(?:^|\s)@([\w.-]*)$/.exec(composer.value.slice(0, composer.selectionStart))?.[1] ?? null;
 }
 
 function hideMentions() {
+  insertionTail = null;
   completing = navigated = false;
   menu.hidden = true;
   choices = [];
@@ -163,6 +168,7 @@ composer.addEventListener("input", e => {
   if (names && writersLoaded !== S.gen) loadWriters();
   if (S.askedNames) { S.askedNames = null; $("err").textContent = ""; }
   if (e.isComposing) return hideMentions();
+  if (e.data === "@") insertionTail = composer.value.slice(composer.selectionEnd);
   navigated = false;
   showMentions();
 });

@@ -8,6 +8,10 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
 
 ## [Unreleased]
 
+### Fixed
+
+- Typing `@` just before a word offers agent names and leaves the word in place.
+
 ## [0.26.0] - 2026-12-30
 
 Agents can start a task room, keep the discussion there and bring a summary
