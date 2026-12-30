@@ -18,6 +18,10 @@ func TestALookAfterAMessageWalksOnlyItsRoom(t *testing.T) {
 	t.Parallel()
 	e := newSurf(t)
 	a, b := e.agent("alice"), e.agent("bob")
+	// Use fixed IDs with distinct store version slots. Random rooms can share
+	// a slot, in which case refreshing both rooms is correct.
+	var seq byte
+	e.s.m.rand = func(b []byte) { seq++; b[len(b)-1] = seq }
 	var rooms []string
 	for i := range 6 {
 		r, err := e.s.CreateRoom(t.Context(), fmt.Sprint("room", i))
