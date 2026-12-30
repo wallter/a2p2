@@ -9,7 +9,7 @@
 .frow { margin-top: .6rem; padding-top: .6rem; border-top: 1px solid var(--line); }
 .frow .row, .qcard .row, .qhead, #roomfiles .row { display: flex; align-items: center; gap: .5rem; flex-wrap: wrap; margin-top: .55rem; }
 .frow .ftext { flex: 1 1 10rem; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.qcard { background: var(--panel); border: 1px solid var(--line); border-inline-start: .25rem solid var(--warn); border-radius: .55rem; padding: 1rem; margin-top: .8rem; box-shadow: var(--shade); }
+.qcard { background: var(--panel); border: 1px solid var(--line); border-inline-start: .25rem solid var(--accent); border-radius: .55rem; padding: 1rem; margin-top: .8rem; box-shadow: var(--shade); }
 /* A choice sends a reply and cannot look like an approval. */
 .qcard.ask { border: 1px solid var(--line); }
 .qcard .sub + .sub { margin-top: .45rem; }
@@ -40,6 +40,8 @@ dialog { background: var(--panel); color: var(--fg); border: 1px solid var(--lin
 dialog::backdrop { background: var(--scrim); }
 dialog h2 { margin-bottom: .65rem; }
 dialog * + h2 { margin-top: 1rem; }
+.unread-list { overflow-y: auto; max-height: 55vh; max-height: max(6rem, 85dvh - 12rem); overscroll-behavior: contain; padding: .3rem; }
+.unread-list .thr { margin: 0; padding: .85rem 0; }
 #dialog-actions { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; }
 #dialog-actions .refresh-error { color: var(--warn); }
 #dialog-actions [aria-disabled="true"] { background: var(--panel); color: var(--muted); cursor: progress; }

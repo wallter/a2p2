@@ -363,6 +363,13 @@ draws text](07-trust-changes.md) are described elsewhere. The script files are i
 
 **Reading** (`stream.js`, `read.js`, `find.js`).
 
+- The page asks for delivery with the room state. For the latest 50 messages
+  written here as the person, the stamp beside the time shows the strongest
+  available report. Saved means stored here, Copied means a peer reported
+  holding the text, Read means a named local mailbox marked the version read,
+  and Handled means at least one explicit handled report. A read does not
+  prove that a model processed the text. Edited messages and older rows use
+  the trace button alone. Selecting any stamp opens the full trace.
 - *Automatic receipts.* The same version must be visible at the poll and again just
   before submission: at least 24 CSS pixels of the row, or all of a shorter one, inside
   the stream and the window. A hidden tab, an open drawer or a modal dialog suspends
@@ -372,8 +379,9 @@ draws text](07-trust-changes.md) are described elsewhere. The script files are i
   changes, a call fails, or after 50 rounds, and says how many are left. It sends no
   handled report. It and the periodic refresh never overlap, and each of its requests
   has 15 seconds.
-- A message outside the loaded history opens in a dialog. Closing it leaves the message
-  unread.
+- The unread count opens a scrollable list of the room’s current unread page.
+  Its button confirms only the listed versions. Closing leaves them unread.
+  A single entry already in the stream gets focus there instead.
 - Long bodies (over 18 lines or 1,500 characters) start collapsed. Find expands them and
   changes no receipt. "All rooms" asks the daemon for the 50 newest messages that hold
   the text and records nothing as shown.

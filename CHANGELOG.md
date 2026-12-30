@@ -28,6 +28,10 @@ No hurry for machines that only relay messages.
 
 ### Changed
 
+- Select the indicator beside a message time to see delivery and handling reports.
+  The room list has a smaller Hide control.
+- The unread count opens a scrollable list. The Send button follows the
+  selected theme and routine counts use a cool accent.
 - The sidebar puts rooms above agents. Sessions, conversations and the message
   box share a centred column. The narrow layout keeps room controls together.
 

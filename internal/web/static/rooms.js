@@ -80,7 +80,7 @@ function renderSide() {
       if (id === S.room) b.setAttribute("aria-current", "true");
       const about = removed ? REMOVED : count > 1 ? plural(count, "machine") : "";
       b.append(icon(roomIcon(id)), el("span", "l", iso(label[0]), label[1], about ? el("span", "sub" + (removed ? " warn" : ""), about) : null));
-      if (failedSends.has(id)) b.append(el("span", "draft-tag", "Check send"));
+      if (failedSends.has(id)) b.append(el("span", "draft-tag warn", "Check send"));
       else if (drafts.has(id)) b.append(el("span", "draft-tag", "Draft"));
       if (unread) {
         const badge = el("span", "badge", unread);
@@ -92,16 +92,17 @@ function renderSide() {
       if (id === focused && (!hidden || archive.open)) b.focus({ preventScroll: true });
       if (unread || failedSends.has(id)) continue;
       // Not a stop of the Tab key: the right arrow reaches it from the room.
-      const toggle = btn(hidden ? "Show" : "Hide", "link room-visibility", () => {
+      const toggle = btn(icon(hidden ? "showRoom" : "hideRoom"), "icon room-visibility", () => {
         if (hidden) hiddenRooms.delete(id);
         else hiddenRooms.add(id);
         saveHiddenRooms();
         renderSide();
         if (!hidden) $("archive-title").focus();
-      }, hidden ? "" : "Hide this room in this browser. Agents still get the mail.");
+      }, hidden ? "Show this room in the list." : "Hide this room in this browser. Agents still get the mail.");
       toggle.setAttribute("aria-label", (hidden ? "Show " : "Hide ") + roomLabel(id));
       toggle.dataset.room = id;
       toggle.tabIndex = -1;
+      toggle.setAttribute("aria-keyshortcuts", "ArrowRight");
       row.append(toggle);
       row.addEventListener("keydown", e => {
         if (e.key === "ArrowRight") toggle.focus();
@@ -144,10 +145,10 @@ function renderHead() {
   $("read-room").hidden = !unread;
   if (unread) {
     const available = S.unread.some(m => m.room === r.id);
-    jump.disabled = !available;
+    jump.disabled = readingRoom || !available;
     $("read-room").disabled = readingRoom || !available;
     jump.textContent = unread + " unread";
-    jump.setAttribute("aria-label", jump.textContent + ". Show first unread");
+    jump.setAttribute("aria-label", jump.textContent + ". Review unread messages");
   }
   const glyph = roomIcon(r?.id);
   if (S.sigs.roomIcon !== glyph) {

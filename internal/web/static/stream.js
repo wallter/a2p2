@@ -3,7 +3,8 @@
 
 function renderStream(force) {
   const list = all().filter(m => m.text), notes = S.notes;
-  const signatures = list.map(rowSignature);
+  const delivery = list.map(m => S.delivery[m.id]);
+  const signatures = list.map((m, i) => JSON.stringify([rowSignature(m), delivery[i]]));
   const sig = JSON.stringify([S.room, S.st.human, signatures, notes.map(rowSignature), S.more]);
   if (sig === S.sigs.s && !force) return;
   S.sigs.s = sig;
@@ -19,12 +20,14 @@ function renderStream(force) {
     const k = m.key + "@" + m.version;
     const b = S.bodies.get(k) || messageBody(m, m.text, "body", "stream");
     const actionFocused = active && b.action === active;
+    const deliveryFocused = active && b.delivery === active;
     if (b.signature !== signatures[i] || b.human !== S.st.human) {
-      b.row = messageRow(m, b);
+      b.row = messageRow(m, b, delivery[i]);
       b.signature = signatures[i];
       b.human = S.st.human;
     }
     if (actionFocused) focusedMessage = b.action;
+    if (deliveryFocused) focusedMessage = b.delivery;
     if (expandKey && expandKey === m.key) focusedMessage = b.expand || b.action;
     drawn.set(k, b);
     rows.push(b.row);
