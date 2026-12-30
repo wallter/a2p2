@@ -178,12 +178,24 @@ module.exports = async function prompts(s) {
     await paired;
     await page.unroute("**/api/remote");
     const again = ui.button("Look for computers again");
-    await until("the studio is in the list", async () => {
-      if (await again.isVisible()) await again.click();
-      else await page.clock.fastForward(30000);
-      return at("studio").isVisible();
+    // Discovery and fetching sessions are separate requests. A group can
+    // appear while discovery is still in flight. Keep the pointer off the
+    // list (otherwise rows stay put), advance the page's retry clock and
+    // let the daemon's real five-second discovery backoff elapse.
+    const remoteSession = at("studio").getByText("fix-login");
+    let nextLook = 0;
+    await until("the studio lists its waiting session", async () => {
+      if (await remoteSession.isVisible()) return true;
+      if (Date.now() >= nextLook && !await at("studio").isVisible() &&
+          await again.isVisible() && await again.isEnabled()) {
+        await again.click();
+        nextLook = Date.now() + 5100;
+      }
+      await leave();
+      await page.clock.fastForward(30000);
+      await page.waitForTimeout(150);
+      return remoteSession.isVisible();
     });
-    await shows(at("studio").getByText("fix-login")); // a question that failed is asked again after 30 s
     const fourth = asks(there, "t4", "make four");
     await (await shows(look("studio", "make four"))).click();
     await window.getByText("studio").first().waitFor();
