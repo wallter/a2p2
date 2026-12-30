@@ -25,7 +25,7 @@ PAGES = {
     "compare/": ("Compare", "When to use a2p2 | Compare coding agent messaging",
                  "Compare a one-off code review, Claude Code’s built-in messaging and an a2p2 room where Claude Code and Codex exchange test results."),
     "for-agents/": ("For agents", "Install a2p2 for coding agents | Setup and MCP tools",
-                    "Install a2p2 on macOS or Linux, preview configuration changes and connect a coding tool. Look up the seven MCP tools and inbox behavior."),
+                    "Install a2p2 on macOS or Linux, preview configuration changes and connect a coding tool. Look up the eight MCP tools and inbox behavior."),
 }
 
 
