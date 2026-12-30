@@ -84,6 +84,17 @@ func TestWhoamiSaysWhichOfItsQuestionsToSomebodyGotNoAnswer(t *testing.T) {
 	if !strings.HasPrefix(got, "1 message you sent") || !strings.Contains(got, ShortID(open.ID)+" (to "+bob+", 3h") {
 		t.Fatalf("%q", got)
 	}
+	// A closing reply is not another request. An explicit choice still is.
+	parent, err := e.s.Send(t.Context(), SendInput{Agent: bob, Text: "report", To: []string{alice}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	send(SendInput{Text: "Thanks", ReplyTo: parent.ID})
+	choice := send(SendInput{Text: "Next step", ReplyTo: parent.ID, Choices: []string{"test", "ship"}})
+	now = now.Add(2 * time.Hour)
+	if got := line(); !strings.HasPrefix(got, "2 messages") || !strings.Contains(got, ShortID(choice.ID)) || !strings.Contains(got, ShortID(open.ID)) {
+		t.Fatalf("expected thread starter and choice only: %q", got)
+	}
 	now = now.Add(unansweredFor)
 	if got := line(); got != "" {
 		t.Fatalf("too old: %q", got)

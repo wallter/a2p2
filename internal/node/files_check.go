@@ -34,6 +34,7 @@ type fileCheck struct {
 	part      store.FilePart
 	hasPart   bool
 	fits      bool
+	noSpace   *store.NoSpaceError
 	selfAuth  bool
 }
 
@@ -147,6 +148,9 @@ func (f *Files) decide(v *roomView, st members.State, msg, sha, peer string) (fi
 	}
 	br, bm := f.m.st.FileBudgets()
 	c.fits = c.listed && ru+c.ref.Size <= br && mu+c.ref.Size <= bm
+	if c.listed && !c.fits {
+		c.noSpace = &store.NoSpaceError{RoomUsed: ru, RoomBudget: br, MachineUsed: mu, MachineBudget: bm, Need: c.ref.Size}
+	}
 	return c, nil
 }
 

@@ -267,7 +267,11 @@ against; formats are in
    and each displayed room budget. At 90% or more it warns and points to
    `a2p2 help files`; a nearly full room stays visible even when quiet, also in `--json`.
    `a2p2 status --all` includes every room. The help topic covers sending,
-   fetching, limiting future transfers and automatic cleanup.
+   fetching, limiting future transfers and automatic cleanup. Send notes use the
+   same threshold. Each computer accounts separately. A new download and
+   its published copy can each need the full size. At `too_large` the reason
+   names the step and, when available, the limiting budget and bytes needed
+   and free. The page points to Details. The CLI and MCP point to file help.
    One transfer per peer per direction and 8 in all, with a total
    time limit and a minimum rate, under limits separate from pulls. Bytes
    and their directory are synced before the row that makes them live (on

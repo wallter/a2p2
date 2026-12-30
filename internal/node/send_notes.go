@@ -42,6 +42,7 @@ func (s *Surface) SendNotes(ctx context.Context, in SendInput, sent Sent) []stri
 		s.cutNote(ctx, sent),
 		s.postNote(ctx, in, sent),
 		s.personNote(in, sent.To),
+		s.fileSpaceNote(ctx, in, sent.Room),
 		s.clockNote(sent.Room),
 	}, func(n string) bool { return n == "" })
 	if sent.State != RequestSent {
@@ -51,6 +52,38 @@ func (s *Surface) SendNotes(ctx context.Context, in SendInput, sent Sent) []stri
 		notes = append(notes, n)
 	}
 	return notes
+}
+
+// NearFileBudget uses the same 90% threshold for status and send notes.
+func NearFileBudget(held, budget int64) bool {
+	return budget > 0 && held >= budget-budget/10
+}
+
+// A peer may have other copies or reservations. Only this machine's
+// remaining space is known, even after a successful send.
+func (s *Surface) fileSpaceNote(ctx context.Context, in SendInput, room string) string {
+	if len(in.Files) == 0 {
+		return ""
+	}
+	var ru, mu int64
+	if err := s.m.st.View(ctx, func(rd *store.Reader) (err error) {
+		ru, mu, err = rd.FileUsage(room)
+		return err
+	}); err != nil {
+		return ""
+	}
+	rb, mb := s.m.st.FileBudgets()
+	var low []string
+	if NearFileBudget(ru, rb) {
+		low = append(low, "this room has "+sizeWords(max(0, rb-ru))+" free")
+	}
+	if NearFileBudget(mu, mb) {
+		low = append(low, "this machine has "+sizeWords(max(0, mb-mu))+" free")
+	}
+	if len(low) == 0 {
+		return ""
+	}
+	return "Low local file space: " + strings.Join(low, ", ") + ". Other computers have separate limits. Check a2p2 help files."
 }
 
 // clockNote warns of a wrong clock where it matters to others.

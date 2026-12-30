@@ -21,7 +21,7 @@ const (
 	unansweredFor   = 3 * 24 * time.Hour
 )
 
-// unanswered is one sentence on the messages the agent sent to somebody by name
+// unanswered lists addressed thread starters and choice questions (D259)
 // that nobody answered or reported handled, or "". FYI messages ask for nothing.
 // A failure costs the sentence, never the answer it is part of.
 func (s *Surface) unanswered(ctx context.Context, label string, rooms []string) string {
@@ -43,6 +43,9 @@ func (s *Surface) unanswered(ctx context.Context, label string, rooms []string) 
 				h, err := v.get(id)
 				if err != nil || h == nil {
 					return err
+				}
+				if h.f.Parent != "" && len(h.f.Choices) == 0 {
+					continue
 				}
 				others := slices.ContainsFunc(h.f.To, func(a core.Addressee) bool { return a != self })
 				if others && !core.IsFYI(h.f.Text) {

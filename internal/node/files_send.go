@@ -87,12 +87,18 @@ func noSpaceErr(err error) error {
 	if !errors.As(err, &e) {
 		return &UserError{Code: ErrorInvalid, Msg: "the space for files is used up"}
 	}
+	return &UserError{Code: ErrorInvalid, Msg: "not enough space for files: " + fileSpaceReason("these need", e)}
+}
+
+func fileSpaceReason(need string, e *store.NoSpaceError) string {
 	where, used, budget := "this room", e.RoomUsed, e.RoomBudget
 	if e.RoomUsed+e.Need <= e.RoomBudget {
 		where, used, budget = "this machine", e.MachineUsed, e.MachineBudget
 	}
-	return &UserError{Code: ErrorInvalid, Msg: fmt.Sprintf("not enough space for files: these need %s, and %s has %s free of %s",
-		sizeWords(e.Need), where, sizeWords(max(budget-used, 0)), sizeWords(budget))}
+	free := max(budget-used, 0)
+	// A rounded size can hide a shortfall of a few bytes.
+	required, available := display.FormatBytesDetailed(e.Need), display.FormatBytesDetailed(free)
+	return fmt.Sprintf("%s %s, and %s has %s free of %s", need, required, where, available, sizeWords(budget))
 }
 
 func sizeWords(n int64) string {

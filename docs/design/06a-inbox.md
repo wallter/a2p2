@@ -353,12 +353,17 @@ There are none when all is well:
   that is true for somebody. For one to `local` with no room given, that it stays on
   this machine;
 - where this machine's person finds a message addressed to them;
+- low local space after attaching files, including staging for a pending send.
+  At 90% usage, show the space left in the room or on the machine, or both.
+  No peer storage information is exchanged.
 - mail the sender has not been shown, first from an addressee, so that crossed messages
   are seen.
 
 A repeated send, a replacement and a declined send have no notes. While files wait for
 the person, there are all but the last. `whoami` and `status --agent` add one line about
-questions of the agent to somebody by name that got no answer.
+unanswered messages to somebody by name (D259). Count thread starters and
+questions with choices, including those in replies. Omit ordinary replies and FYI
+posts. Direct replies, handling reports and withdrawals clear the reminder.
 
 **Names in the text (D211).** `@bob` or `@bob@1a2b3c4d` in the text of a `send` or
 `reply` (CLI and MCP) addresses that agent. An @ counts at the start of a line, after
@@ -410,7 +415,8 @@ It does not take `--wait`, `--json`,
   so the newer one ends the older, which returns no mail and tells the agent not to
   start it again. Waits with other filters stay.
 - While a wait is open, also by MCP `wait_seconds`, the agent counts as listening, in
-  memory only.
+  memory only. MCP reports an open wait for the name without guessing which
+  session owns it. It still warns about unread mail outside the wait's scope.
 
 **What wakes an agent (D207).** `roomView.wakes` is the one rule, for `wait`, its
 adapters, the waiting `inbox` and hooks. A message that starts with FYI never does. Mail

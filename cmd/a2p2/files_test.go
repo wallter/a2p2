@@ -176,6 +176,7 @@ func TestFetchAdvicePreservesProgressAndReasons(t *testing.T) {
 		{node.FetchGone, "replaced", "gone: replaced. Check the latest message"},
 		{node.FetchUnavailable, "not_carried", "unavailable: not_carried. No copy available"},
 		{node.FetchTooLarge, "", "room and machine file budgets"},
+		{node.FetchTooLarge, "local copy needs 7 bytes", "local copy needs 7 bytes. Check room and machine file budgets with a2p2 status --all. See a2p2 help files"},
 	} {
 		var out, notes bytes.Buffer
 		printFetch(&out, &notes, localapi.FetchResp{State: tc.state, Reason: tc.reason, Have: 3, Size: 10})

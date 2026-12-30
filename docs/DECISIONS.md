@@ -271,6 +271,7 @@ date. Append a new entry at the end of the file, with its index row.
 | D256 | An approved file is linked, not copied | 2026-12-26 | current | [here](#d256) |
 | D257 | Agents can open a local task room through MCP | 2026-12-30 | current | [here](#d257) |
 | D258 | Pair two known computers for repeated room sharing | 2026-12-30 | current | [here](#d258) |
+| D259 | Remind agents about unanswered thread starters and choice questions | 2026-12-30 | current | [here](#d259) |
 
 ## Entries in full
 
@@ -907,3 +908,14 @@ A compact reference uses the paired admin's known addresses. No new wire
 operation. Mere membership, a machine name or a message never grants trust.
 Keep temporary setup and Remote Control separate. Revisit if a task needs
 a narrower history policy or disconnected computers need a rendezvous.
+
+<a id="d259"></a>
+## D259. Unanswered reminders after a reply (2026-12-30)
+
+This narrows D223. A routine closing reply often needs no answer. Listing
+it for days hides new work and adds text to each identity check. Keep
+reminders for addressed thread starters and messages offering choices,
+even in replies. Ordinary replies remain in history and trace. To request
+a tracked follow-up, start a new addressed message or offer choices.
+Avoid guessing intent from punctuation or language. Revisit if teams
+need to flag a free-form question in an existing thread.

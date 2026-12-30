@@ -196,8 +196,8 @@ func (f *Files) fetchOne(ctx context.Context, o FetchOpts, room, msg string, c f
 	}
 	from := ""
 	if c.how == "" {
-		if !c.fits && !c.hasPart && !c.wanting {
-			res.State = FetchTooLarge
+		if c.noSpace != nil && !c.hasPart && !c.wanting {
+			res.State, res.Reason = FetchTooLarge, fetchSpaceReason("download", c.noSpace)
 			return res, nil
 		}
 		deadline := time.Now().Add(min(max(o.Wait, time.Second), core.MaxFetchWaitMS*time.Millisecond))
@@ -266,13 +266,21 @@ func (f *Files) fetchOne(ctx context.Context, o FetchOpts, room, msg string, c f
 	case errors.Is(err, store.ErrCopyRefused):
 		return refused()
 	case errors.Is(err, store.ErrNoSpace):
-		res.State = FetchTooLarge
+		res.State, res.Reason = FetchTooLarge, fetchSpaceReason("local copy", err)
 		return res, nil
 	case err != nil:
 		return res, err
 	}
 	res.State, res.Path, res.From = FetchHere, f.m.st.CopyPath(cp.Path), from
 	return res, nil
+}
+
+func fetchSpaceReason(stage string, err error) string {
+	var space *store.NoSpaceError
+	if errors.As(err, &space) {
+		return fileSpaceReason("the "+stage+" needs", space)
+	}
+	return "not enough space for the " + stage
 }
 
 func (f *Files) notHere(ctx context.Context, res FetchResult, room, msg, sha, agent string, c fileCheck) (FetchResult, error) {
@@ -319,7 +327,7 @@ func (f *Files) notHere(ctx context.Context, res FetchResult, room, msg, sha, ag
 			Author: c.mf.Author, Size: c.ref.Size, At: f.m.now()})
 		switch {
 		case errors.Is(err, store.ErrNoSpace):
-			res.State = FetchTooLarge
+			res.State, res.Reason = FetchTooLarge, fetchSpaceReason("download", err)
 		case err != nil:
 			return res, err
 		default:

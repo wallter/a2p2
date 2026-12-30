@@ -38,6 +38,13 @@ module.exports = ({ ctx, document, $, inPage, preferences, errors }) => {
       { id: "${roomA}", label: "alpha", files: { mode: "carry", ask: false, held: 0, budget: 1024 } },
       { id: "${roomB}", label: "beta", files: { mode: "off", ask: true, held: 0, budget: 1024 } }
     ] }; S.room = "${roomA}"; S.shown = "${roomA}"; renderRoomFiles();`);
+    inPage("room().files.held = 921; renderRoomFiles()");
+    assert.doesNotMatch($("roomfiles").textContent, /Low file space/);
+    inPage("room().files.held = 922; renderRoomFiles()");
+    assert.match($("roomfiles").textContent, /Low file space in this room. 102 bytes free/);
+    inPage("room().files.held = 0; renderRoomFiles()");
+    inPage("S.st.files = {held: 1000, budget: 1000}; renderDetails()");
+    assert.match($("machines-panel").textContent, /Low file space on this machine. 0 bytes free/);
     let resolveRoomFiles;
     const roomFilesDone = new Promise(resolve => { resolveRoomFiles = resolve; });
     ctx.refresh = async () => {};

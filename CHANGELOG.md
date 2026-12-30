@@ -8,6 +8,17 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
 
 ## [Unreleased]
 
+### Changed
+
+- Send and reply warn when attachments leave a local file budget at least
+  90% used. Details shows the remaining space. If a fetch hits a limit, the
+  message distinguishes the download from the local copy.
+- The logo, search results and agent icons follow the teal palette.
+- The wait guide explains when Claude Code and Codex can use idle wake
+  and when to restart a one-shot wait in Antigravity.
+- Unanswered reminders cover addressed thread starters and questions with
+  choices. Ordinary replies no longer trigger a reminder.
+
 ### Fixed
 
 - Typing `@` just before a word offers agent names and leaves the word in place.

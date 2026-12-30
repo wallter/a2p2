@@ -399,12 +399,16 @@ draws text](07-trust-changes.md) are described elsewhere. The script files are i
 - Rooms that wait for the person come first, then the newest message. Hidden rooms
   (`a2p2.hiddenRooms`) come back with a question, direct mail to the person, an @human
   or a failed send. Hiding changes no membership, read state or agent's mail.
+- The light and dark themes use teal for actions, violet for mentions and
+  independent colours for selection, search matches and agent icons.
+  Details shows remaining file space when a local budget reaches 90%.
 - Rooms come above agents in the sidebar. Each list scrolls independently.
   The sidebar lists up to eight active agents: with an open wait, then by last call,
   then those that only registered ("not active yet"). "Listening" means an open inbox
   wait, which can have filters. A `wait --watch` shows as "Watcher since" (D205).
 - Only the local room's ID gets the machine icon, whatever other rooms are named. Remote
-  authors get generic sprites.
+  authors get generic sprites. The seven colour choices use the whole label hash
+  so adjacent numbered workers get distinct colours.
 - Details has the agents that use a2p2, with their levels, also those without an open
   session. What the open sessions do is in the sessions view ([6e](06e-sessions.md)).
 

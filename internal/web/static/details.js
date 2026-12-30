@@ -7,6 +7,14 @@ const NETWORK_WORDS = {
   on: "on (accepts incoming connections)",
 };
 
+function fileSpaceLine({ held, budget }, where) {
+  const low = budget > 0 && held >= budget - Math.floor(budget / 10);
+  const line = "Files: " + sizeText(held) + " of " + sizeText(budget) + " held " + where;
+  if (!low) return el("div", "sub", line);
+  return el("div", "file-caution", "Low file space " + where + ". " +
+    sizeText(Math.max(0, budget - held)) + " free of " + sizeText(budget) + ".");
+}
+
 function renderDetails() {
   const box = $("members");
 
@@ -54,7 +62,7 @@ function renderDetails() {
     machines.append(el("div", "sub", "Reachable by peers: " + rc.state + (rc.checked ? ", checked " + ago(rc.checked) : "") +
       (rc.why ? " (" + rc.why + ")" : "")));
   }
-  if (S.st.files) machines.append(el("div", "sub", "Files: " + sizeText(S.st.files.held) + " of " + sizeText(S.st.files.budget) + " held"));
+  if (S.st.files) machines.append(fileSpaceLine(S.st.files, "on this machine"));
   for (const a of listen) {
     const loopback = /^(127\.|\[::1\]:|localhost:)/i.test(a);
     machines.append(el("div", "sub", a + (loopback ? " (this machine only)" : "")));
@@ -87,7 +95,7 @@ function renderRoomFiles() {
   if (!f) return;
   box.append(el("h2", "", "Files in ", ...roomNode(r.id)),
     el("div", "", "Set to " + (FILE_MODES[f.mode] || f.mode)),
-    el("div", "sub", sizeText(f.held) + " of " + sizeText(f.budget) + " held for this room"));
+    fileSpaceLine(f, "in this room"));
   if (far) return box.append(farHint("Change this"));
   const sel = el("select");
   sel.id = "files-mode";

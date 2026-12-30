@@ -46,7 +46,7 @@ func wakeHint(harness, id string, st node.AgentIdentity) string {
 		if muted {
 			return "Level none skips new mail. Check unread, then skipped. Avoid duplicate waits. Check inbox between steps."
 		}
-		return "Another session may own the wait. Avoid duplicate waits. Check inbox between steps."
+		return "A wait is open for this name. Avoid duplicate waits. Check inbox between steps."
 	}
 	if canWait && st.AllRoomsAtNone() {
 		return `All rooms skip new messages (level none). Review any unread items first. For skipped messages use inbox {"skipped":true}.`

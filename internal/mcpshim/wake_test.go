@@ -195,6 +195,9 @@ func TestWakeHintChecksRoomOnlyWithEvidenceOfAnotherWait(t *testing.T) {
 				if !tc.room && !tc.filters && !strings.Contains(hint, "Check inbox between steps") {
 					t.Errorf("%s: missing inbox guidance %q", h, hint)
 				}
+				if !tc.unknown && strings.Contains(hint, "Another session") {
+					t.Errorf("%s: unexpected ownership warning %q", h, hint)
+				}
 				if strings.Contains(hint, "scope unknown") != tc.unknown {
 					t.Errorf("%s: unexpected scope hint %q", h, hint)
 				}

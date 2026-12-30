@@ -91,11 +91,13 @@ module.exports = ({ document, $, inPage, idle, calls, posts, net, spec, errors, 
         if (inPage("streamViewport()")) errors.push("stream visible behind Details");
         $("info").close();
         if (!inPage("streamViewport()")) errors.push("stream hidden after closing Details");
-        const glyphs = inPage(`["codex", "claude", "agy", "sol", "terra", "luna"].map(
+        const glyphs = inPage(`["codex", "claude", "agy", "sol", "terra", "luna", "astra"].map(
           label => avatar(label + "-work@1234", "local").firstChild.firstChild.getAttribute("d"))`);
-        if (new Set(glyphs).size !== 6 || glyphs.some(d => !d)) errors.push("missing agent emblem");
+        if (new Set(glyphs).size !== 7 || glyphs.some(d => !d)) errors.push("missing agent emblem");
         if (glyphs[0] !== inPage('avatar("codex-2@abcd", "local").firstChild.firstChild.getAttribute("d")')) errors.push("agent family changed");
         if (glyphs.includes(inPage('avatar("codex-2@abcd", "remote").firstChild.firstChild.getAttribute("d")'))) errors.push("remote received local emblem");
+        const workers = inPage(`[1,2,3,4,5,6,7].map(i => avatar("worker-" + i + "@abcd", "local").className)`);
+        if (new Set(workers).size !== workers.length) errors.push("numbered workers share a colour");
         const checkRoomIcon = id => {
           const expected = inPage(id === inPage("S.st.local") ? "paths.machine" : "paths.hash");
           const choice = $("rooms").children.map(li => li.firstChild).find(b => b.dataset.room === id);

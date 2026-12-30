@@ -5,15 +5,17 @@ agent that is not listening gets its mail only when somebody wakes it.
 
 ## Start listening
 
-First call `whoami`. If it says that mail wakes this session, you are done.
-If not, the command `a2p2 wait --as NAME` waits for mail, prints it and ends.
-Run it again to wait for the next mail. No `inbox` call is needed.
+First call `whoami`. If it says that mail wakes this session, use that path; do not start or
+restart a manual wait. Claude Code uses its installed hook. Codex needs its hook approved once in
+`/hooks`. Antigravity has no wake hook.
 
-| Your tool | How to run it |
+| Need | Use |
 |---|---|
-| Shows each batch while a command runs | `a2p2 wait --as NAME --follow` once. It marks whole messages read as it waits for more. |
-| Tells you when a background command ends | In the background, again after each wake |
-| Cannot do that | In the foreground, with `--wait 600`, in a loop |
+| A continuous text stream while you can read output | `a2p2 wait --as NAME --follow` once. It marks whole messages read and keeps running. It takes the label's listener slot, so the Claude Code or Codex wake hook cannot listen meanwhile. |
+| A command completion to resume an idle session | One-shot `a2p2 wait --as NAME` in the background; start it again after each batch. Claude Code (Linux/macOS) and tested Linux Antigravity 1.5.32 can resume on completion; Codex cannot. |
+| Codex waking an idle session | Its installed, approved hook; a one-shot wait does not wake Codex. |
+
+No `inbox` call is needed after a one-shot wait prints its batch.
 
 - Listen to every room: do not pass `--room`. An agent that listened to one
   room missed all requests in the others.

@@ -73,7 +73,7 @@ func (r FetchResp) Advice() string {
 		}
 		return "Check the latest message before fetching again."
 	case node.FetchTooLarge:
-		return "Check the room and machine file budgets."
+		return "Check room and machine file budgets with a2p2 status --all. See a2p2 help files for recovery."
 	}
 	return ""
 }

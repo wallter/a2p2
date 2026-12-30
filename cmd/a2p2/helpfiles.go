@@ -12,7 +12,12 @@ Send and fetch
 
 Manage usage
   a2p2 status --all shows held bytes and budgets for this machine and its rooms.
-  Held bytes include reserved downloads, staged sends and local fetch copies.
+  Budgets are local to each computer. A send can succeed while a recipient
+  lacks space. Each new download can need twice the file size, once for the
+  verified file and once for the local copy. Reserved downloads and staged sends
+  also count.
+  If fetch says too_large, check space on the receiving computer. A smaller
+  attachment in the same message may still fit.
   a2p2 room files ROOM shows the room's file settings here.
   To limit future transfers, change keep to carry with a2p2 room files ROOM carry.
   Carry fetches on a member's request. Off stops carrying files for members

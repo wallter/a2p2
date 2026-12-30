@@ -49,6 +49,7 @@ const emblems = new Map([
   ["agy", "M12 2L23 21L12 16L1 21ZM12 8L8 15L12 13L16 15Z"],
   ["sol", "M10 1H14V5H10ZM10 19H14V23H10ZM1 10H5V14H1ZM19 10H23V14H19ZM4 4H7V7H4ZM17 4H20V7H17ZM4 17H7V20H4ZM17 17H20V20H17ZM9 7H15V9H17V15H15V17H9V15H7V9H9Z"],
   ["terra", "M12 2a10 10 0 1 0 0 20a10 10 0 1 0 0-20M4 11Q5 6 9 5L8 11ZM4 13H8L9 19Q5 18 4 13M10 11L11 5H13L14 11ZM10 13H14L13 19H11ZM16 11L15 5Q19 6 20 11ZM16 13H20Q19 18 15 19Z"],
+  ["astra", "M12 1L15 9L23 12L15 15L12 23L9 15L1 12L9 9Z M12 8L16 12L12 16L8 12Z M19 2H22V5H19Z M2 19H5V22H2Z"],
   ["luna", "M12 2A10 10 0 1 0 22 14A8 8 0 0 1 12 2ZM18 2L19 5L22 6L19 7L18 10L17 7L14 6L17 5Z"],
 ]);
 function avatar(id, kind) {
@@ -56,13 +57,15 @@ function avatar(id, kind) {
   const label = String(id).split("@")[0];
   let hash = 0;
   for (const c of label) hash = (hash * 31 + c.charCodeAt(0)) >>> 0;
-  const face = el("span", mine ? "avatar self" : "avatar tone" + ((hash >>> 3) % 7));
+  // Keep the low bits so worker-1 and worker-2 have different colours.
+  const tones = 7;
+  const face = el("span", mine ? "avatar self" : "avatar tone" + (hash % tones));
   face.setAttribute("aria-hidden", "true");
   const svg = icon("person");
   if (!mine) {
     const family = label.toLowerCase().split(/[-_.]/, 1)[0];
     const emblem = kind === "local" && emblems.get(family);
-    svg.firstChild.setAttribute("d", emblem || sprites[(hash >>> 5) % sprites.length]);
+    svg.firstChild.setAttribute("d", emblem || sprites[Math.floor(hash / tones) % sprites.length]);
   }
   face.append(svg);
   return face;

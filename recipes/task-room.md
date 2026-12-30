@@ -32,6 +32,8 @@ For one question, reply in the existing thread. Reuse a room for related work.
 
 4. Reply to the brief to keep the discussion together. A wait without
    `--room` covers all rooms. If you filter rooms, include this one.
+   A room with no unread mail can disappear from the short list. Find it
+   with `a2p2 status --all` before creating another one.
    Start a progress note with `FYI` so it can wait for the next read.
 5. The lead replies once to the original request. Include the decision,
    what passed, what remains and who owns it. Leave private details in

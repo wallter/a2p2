@@ -143,6 +143,14 @@ module.exports = ({ ctx, document, $, inPage }) => {
         throw new Error("attachment did not recover after a failed retry");
       await ctx.download(message, file, () => {});
       if (requests !== 3 || other.textContent.includes("connection lost")) throw new Error("retry after failure was ignored");
+      const reason = "the local copy needs 7 bytes, and this room has 3 bytes free of 10 bytes";
+      ctx.fetch = async () => new Response(JSON.stringify({ state: "too_large", reason }),
+        { status: 409, headers: { "A2P2-Run": inPage("run") } });
+      await ctx.download(message, file, () => {});
+      for (const view of [row, other]) {
+        if (!view.textContent.includes(reason) || !view.textContent.includes("Details"))
+          throw new Error("missing file space and recovery instructions");
+      }
       // A sign-out elsewhere in the tab can occur while a successful
       // response is still streaming. Do not hand off the file or redraw.
       let lateUpdates = 0;

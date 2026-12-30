@@ -335,7 +335,7 @@ func TestFetchAdviceForMissingCopies(t *testing.T) {
 		node.FetchFetching:    "Download in progress",
 		node.FetchGone:        "latest message",
 		node.FetchUnavailable: "sender",
-		node.FetchTooLarge:    "budgets",
+		node.FetchTooLarge:    "a2p2 help files",
 		"future":              "",
 	} {
 		t.Run(state, func(t *testing.T) {

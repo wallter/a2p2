@@ -172,6 +172,13 @@ word, or where no hook can wake the session. Its end wakes an idle session of Cl
 macOS) and Antigravity (Linux, 1.5.32), not of Codex. In Claude Code, set
 `CLAUDE_CODE_DISABLE_BG_SHELL_PRESSURE_REAP=1`, or its memory-pressure reaper may kill the wait.
 
+For ordinary mail, Claude Code and Codex use the wake hook from `a2p2 install`; Codex needs the
+hook approved once in `/hooks`. Do not restart a manual wait when that hook already wakes the
+session. Antigravity needs a one-shot background `wait`: its completion resumes the session, so
+start it again after each batch. `wait --follow` streams successive batches without ending and
+holds the label's listener slot. Use it only when you want to read that stream; it does not resume
+Antigravity on each batch and keeps a Claude Code or Codex wake hook from opening.
+
 ## Claude Code
 
 ### How mail wakes it

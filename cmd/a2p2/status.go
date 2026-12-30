@@ -127,7 +127,7 @@ func status(c *cmd, all bool) error {
 			printPermissions(out, st.Permissions)
 		}
 		fmt.Fprintf(out, "files    %s held of %s on this machine\n", display.FormatBytes(st.Files.Held), display.FormatBytes(st.Files.Budget))
-		if nearFileBudget(st.Files.Held, st.Files.Budget) {
+		if node.NearFileBudget(st.Files.Held, st.Files.Budget) {
 			fmt.Fprintln(out, "WARNING  machine file budget at least 90% used. Run a2p2 help files to manage usage.")
 		}
 		if st.Files.Unknown > 0 {
@@ -224,9 +224,5 @@ func plural(n int, word string) string {
 }
 
 func roomNearBudget(r localapi.Room) bool {
-	return r.Files != nil && nearFileBudget(r.Files.Held, r.Files.Budget)
-}
-
-func nearFileBudget(held, budget int64) bool {
-	return budget > 0 && held >= budget-budget/10
+	return r.Files != nil && node.NearFileBudget(r.Files.Held, r.Files.Budget)
 }

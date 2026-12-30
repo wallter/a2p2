@@ -9,7 +9,6 @@ const FETCH_STATES = {
   partial: "only part of the file is here. Try again later.", coming: "waiting for a copy. Try again later.",
   fetching: "download in progress. Try again later.", unavailable: "no copy available. Check with the sender.",
   gone: "file no longer listed. Check the latest message.",
-  too_large: "file exceeds a room or machine storage budget.",
   changed: "this machine's copy changed.",
 };
 
@@ -93,6 +92,11 @@ async function download(m, f, redraw) {
         let j = null;
         try { j = await r.json(); } catch (e) {  }
         const state = j && j.state;
+        if (state === "too_large") {
+          const why = j.reason || "not enough file space here";
+          fileNotes.set(key, "Not saved: " + why + ". Check the room and machine limits in Details.");
+          return;
+        }
         fileNotes.set(key, state ? "Not saved: " + (FETCH_STATES[state] || state) + (j.reason ? " (" + j.reason + ")" : "")
           : "Not saved: " + ((j && j.error) || "request failed (" + r.status + ")"));
       } else {

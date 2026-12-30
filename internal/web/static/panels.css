@@ -63,7 +63,7 @@ dialog td, dialog th { text-align: left; border-bottom: 1px solid var(--line); p
 .file-caution { color: var(--warn); background: var(--tint); padding: .65rem .8rem; border-radius: .45rem; }
 #roomfiles input + label { flex: 1; }
 .thr { border-top: 1px solid var(--line); padding: .7rem 0; }
-.thr.at { background: var(--tint); box-shadow: 0 0 0 .45rem var(--tint); }
+.thr.at { background: var(--target-bg); box-shadow: 0 0 0 .45rem var(--target-bg); }
 .thr .meta { padding-right: 0; }
 .thr .meta .link { margin-left: auto; }
 .thr .time { order: 0; margin-inline-start: 0; }

@@ -1,9 +1,7 @@
 /* The page: colours, controls, the frame and the sidebar. */
 :root {
   font: 100%/1.5 system-ui, -apple-system, "Segoe UI", sans-serif;
-  --on-orange: #1a160f;
   --mono: ui-monospace, "SFMono-Regular", Consolas, "Liberation Mono", monospace;
-  --orange: #ff6933;
 }
 body {
   color-scheme: light;
@@ -16,6 +14,11 @@ body {
   --scrim: rgb(10 15 12 / .52);
   --accent: #145e79;
   --accent-fg: white;
+  --search-bg: #176b74;
+  --search-fg: #ffffff;
+  --target-bg: #e0f0ed;
+  --selection-bg: #b8ded8;
+  --selection-fg: #153831;
   --mine: #e0f2f5;
   --mention-bg: #efebfc;
   --mention-accent: #594399;
@@ -23,6 +26,13 @@ body {
   --warn: #89500c;
   --tint: #fff6dc;
   --bad: #b32b3e;
+  --agent-bg-0: #e2bafa; --agent-fg-0: #502d63;
+  --agent-bg-1: #a7dcbb; --agent-fg-1: #174831;
+  --agent-bg-2: #f1d491; --agent-fg-2: #573e18;
+  --agent-bg-3: #f6b5a6; --agent-fg-3: #622e1f;
+  --agent-bg-4: #ebaccc; --agent-fg-4: #602445;
+  --agent-bg-5: #b9d885; --agent-fg-5: #293f16;
+  --agent-bg-6: #aacbff; --agent-fg-6: #1b3b72;
   --shade: 0 2px 5px #1c1e1d08, 0 5px 22px #1c1e1d07;
   background: var(--panel);
   color: var(--fg);
@@ -45,6 +55,11 @@ body[data-theme=dark] {
   --control: #70766d;
   --accent: #80d3e6;
   --accent-fg: #0a262d;
+  --search-bg: #8ad5c8;
+  --search-fg: #14342f;
+  --target-bg: #223d38;
+  --selection-bg: #365c54;
+  --selection-fg: #f1f2eb;
   --mine: #193b43;
   --mention-bg: #312b47;
   --mention-accent: #c8b6ff;
@@ -52,6 +67,13 @@ body[data-theme=dark] {
   --warn: #ffce78;
   --tint: #3c3123;
   --bad: #ff9d9d;
+  --agent-bg-0: #493554; --agent-fg-0: #edd3fa;
+  --agent-bg-1: #214d3d; --agent-fg-1: #bde9d1;
+  --agent-bg-2: #4a3f26; --agent-fg-2: #f5df9f;
+  --agent-bg-3: #523631; --agent-fg-3: #f7cec1;
+  --agent-bg-4: #4d3348; --agent-fg-4: #f4c8e3;
+  --agent-bg-5: #394723; --agent-fg-5: #d9edaf;
+  --agent-bg-6: #2d435f; --agent-fg-6: #cbdfff;
 }
 * { box-sizing: border-box; scrollbar-color: var(--control) transparent; }
 input { accent-color: var(--accent); }
@@ -85,6 +107,7 @@ button.link { font-size: .83rem; color: var(--accent); background: transparent; 
 button.link:hover:enabled, summary:hover { text-decoration: underline; text-underline-offset: .2em; }
 button.danger { color: var(--bad); border-color: currentColor; }
 .icon { display: inline-grid; place-items: center; background: transparent; color: var(--muted); border: 0; width: 2.4rem; height: 2.4rem; padding: 0; flex: none; }
+::selection { color: var(--selection-fg); background: var(--selection-bg); }
 :focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
 #stream:focus-visible { outline-offset: -3px; }
 #read-room-status:not(:empty) { padding: .65rem 1rem; background: var(--mine); color: var(--accent); }
@@ -188,18 +211,18 @@ li:focus-within .room-choice .l > bdi, .room-choice[aria-current] .l > bdi { whi
 #agents .avatar { width: 1.55rem; height: 1.55rem; color: var(--ink); background: var(--sprite); }
 #agents .avatar svg { width: 80%; height: 80%; }
 .avatar {
-  --sprite: #e2bafa; --ink: #502d63;
+  --sprite: var(--agent-bg-0); --ink: var(--agent-fg-0);
   display: inline-grid; place-items: center; flex: none; width: 2.65rem; height: 2.65rem;
   background: var(--sprite); color: var(--ink); border-radius: .57rem;
 }
 .avatar svg { width: 73%; height: 73%; }
 .avatar:not(.self) svg { fill: currentColor; fill-rule: evenodd; stroke: none; }
-.tone1 { --sprite: #a7dcbb; --ink: #174831; }
-.tone2 { --sprite: #ffd17e; --ink: #643712; }
-.tone3 { --sprite: #ffa68f; --ink: #622e1f; }
-.tone4 { --sprite: #ebaccc; --ink: #602445; }
-.tone5 { --sprite: #b9d885; --ink: #293f16; }
-.tone6 { --sprite: #aacbff; --ink: #1b3b72; }
+.tone1 { --sprite: var(--agent-bg-1); --ink: var(--agent-fg-1); }
+.tone2 { --sprite: var(--agent-bg-2); --ink: var(--agent-fg-2); }
+.tone3 { --sprite: var(--agent-bg-3); --ink: var(--agent-fg-3); }
+.tone4 { --sprite: var(--agent-bg-4); --ink: var(--agent-fg-4); }
+.tone5 { --sprite: var(--agent-bg-5); --ink: var(--agent-fg-5); }
+.tone6 { --sprite: var(--agent-bg-6); --ink: var(--agent-fg-6); }
 .self { border-radius: 50%; background: var(--fg); color: var(--panel); }
 .self svg { width: 64%; height: 64%; }
 
