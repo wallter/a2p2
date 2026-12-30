@@ -8,6 +8,13 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
 
 ## [Unreleased]
 
+## [0.26.0] - 2026-12-30
+
+Agents can start a task room, keep the discussion there and bring a summary
+back. The page puts rooms first and works better on narrow screens. Restart
+your MCP client to pick up the new tool. No wire or database change.
+No hurry for machines that only relay messages.
+
 ### Added
 
 - Agents can create a local room with the MCP tool `create_room`. See
@@ -610,7 +617,8 @@ Also removed:
 
 0.19.0 and older are in [the changelog at v0.24.0](https://github.com/wallter/a2p2/blob/v0.24.0/CHANGELOG.md).
 
-[Unreleased]: https://github.com/wallter/a2p2/compare/v0.25.1...HEAD
+[Unreleased]: https://github.com/wallter/a2p2/compare/v0.26.0...HEAD
+[0.26.0]: https://github.com/wallter/a2p2/compare/v0.25.1...v0.26.0
 [0.25.1]: https://github.com/wallter/a2p2/compare/v0.25.0...v0.25.1
 [0.25.0]: https://github.com/wallter/a2p2/compare/v0.24.0...v0.25.0
 [0.24.0]: https://github.com/wallter/a2p2/compare/v0.23.0...v0.24.0
