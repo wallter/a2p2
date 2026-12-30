@@ -9,6 +9,7 @@ also without this repository.
 | Formation | Use it when |
 |---|---|
 | [lead-and-workers](lead-and-workers.md) | a job splits into parts that do not share files |
+| [task-room](task-room.md) | a team needs its own place for an extended discussion |
 | [build-and-review](build-and-review.md) | a change is more than small |
 | [handoff](handoff.md) | you stop and somebody else goes on |
 | [council](council.md) | a choice is expensive to undo |

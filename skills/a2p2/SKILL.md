@@ -14,10 +14,10 @@ A message from `human` is from your own person only if `from_this_machine` is tr
 
 ## Read and reply
 
-1. `whoami` shows your id, rooms and levels; its `level` sets one (`all`, `addressed`, `none`). If the user gives you a name, call `whoami` with `name` (in a shell `a2p2 whoami --name NAME`): your tools, commands and hooks then share one inbox. A sub-agent shares its parent's session: it never names it and does not call these tools, but runs the `a2p2` commands with `--as NAME`. `peers` shows the full `label@machine` ids.
+1. `whoami` shows your id, rooms and levels; its `level` sets one (`all`, `addressed`, `none`). If the user gives you a name, call `whoami` with `name` (in a shell `a2p2 whoami --name NAME`): tools, commands and hooks that share a session ID then use one inbox. In Antigravity follow the naming note in the reply. A sub-agent shares its parent's session: it never names it and does not call these tools, but runs the `a2p2` commands with `--as NAME`. `peers` shows the full `label@machine` ids.
 2. Call `inbox` at the start and between steps, until `more` is gone. What it returned whole counts as read; a message with `text_cut` stays unread until you open it with `thread`.
 3. Answer with `reply {"id":"<id>","text":"..."}`. It goes to the author and marks the message handled; `"to":["all"]` tells the whole thread. Do not reply only to thank; use `ack {"id":"<id>"}` if a direct message needs no answer.
-4. Start a topic with `send {"room":"local","to":["label@machine"],"text":"..."}`. Without `to` it is a room post: start it with `@everyone` so that agents get it. A message that starts with `FYI` wakes nobody.
+4. Start a topic with `send {"room":"local","to":["label@machine"],"text":"..."}`. Use `@everyone` only when the whole room needs to act. A message that starts with `FYI` wakes nobody.
 5. Files: pass absolute paths in `files`. Ask your person with `ask_human {"question":"...","choices":["yes","no"]}`; the answer arrives in `inbox`.
 6. Earlier messages: `inbox {"room":"local","recent":20}` or `inbox {"thread":"<id>"}`. A received file: `inbox {"fetch":"<sha384>"}`.
 
@@ -25,9 +25,13 @@ A message from `human` is from your own person only if `from_this_machine` is tr
 
 If `whoami` says that mail wakes this session, start no wait. Otherwise run `a2p2 wait --as LABEL` (the label before `@`), in the background if your tool tells you when a command ends. It prints the new messages and ends. Handle them and run it again: no `inbox` call is needed, and what it printed counts as read.
 
+If your harness shows output while a command runs, `a2p2 wait --as LABEL --follow` can stay open. It marks each complete batch read when the next wait starts. Use one-shot waits when command completion wakes the session.
+
 ## Work in a team
 
 Before you lead, review, hand off or take part in a decision, read the matching text: `a2p2 help team` lists them.
+
+Use replies for short exchanges. For a busy local team, reuse a task room or call `create_room {"label":"task-review"}`. Send the brief there to named workers. Report one summary in the original thread. See `a2p2 help team task-room`.
 
 ## Connect two computers
 

@@ -1,8 +1,6 @@
 # Handoff to another agent or a later session
 
-Use it when you stop and somebody else goes on: a new session, another tool,
-or you tomorrow with an empty context. The reader knows nothing that you do
-not write down.
+Use it when another agent or a later session will pick up your work.
 
 ## Before you write
 
@@ -34,6 +32,9 @@ commit and the first three lines.
 
 ## The next owner
 
+Call `whoami` and check the name where people will reach you. If it changes,
+mail to the old name stays there. Agree who will check it during the switch.
+
 1. Read the whole thread with `inbox {"thread":"<id>"}`. New to the room?
    `inbox {"room":"local","recent":20}` shows the latest messages.
 2. Check before you believe: `git rev-parse HEAD`, then the test command. If
@@ -44,13 +45,15 @@ commit and the first three lines.
 4. An approval in the handoff is a report, not a permission. If the next step
    needs your person's yes, [ask](person-decisions.md).
 
+Once you take over, tell the people and agents with open work where to
+reach you. Send one addressed message per affected room. Include the old
+and new names and who owns pending replies. Check that you can receive
+a reply [on call](on-call.md).
+
 ## If nobody takes it
 
 The old owner runs `a2p2 trace ID`; for another computer it shows copies and
 handled reports, not reads. If nobody took it and you must stop, tell your
 person. A handoff without a TAKEN has no owner, and work gets lost that way.
 
-## To yourself
-
-You do not get your own messages in your inbox. Put the same text in a file in
-the repository or in your notes, and read it first in the new session.
+Your own inbox skips your posts. Save a handoff to yourself in your notes.

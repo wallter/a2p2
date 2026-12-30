@@ -331,6 +331,10 @@ default.
 
   With standard output on `/dev/null` it prints to nobody, so it only signals:
   the exit code tells, and the mail stays unread and new for `inbox`.
+- `wait --follow [--as LABEL] [--settle S] [filters]` prints successive batches.
+  Each new wait confirms the complete messages printed in the last batch.
+  A failed write leaves the batch unconfirmed. This form refuses `--wait`,
+  `--json`, `--watch`, `--notify-to` and output to the null device.
 - `wait --watch --notify-to PATH [--as LABEL] [filters]` (D120, D127) runs the
   named executable for each batch of new mail, until it is stopped. The two flags go
   together, and not with `--wait` or `--json`. The program gets one argument, a fixed

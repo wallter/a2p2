@@ -343,7 +343,7 @@ func TestToolsGolden(t *testing.T) {
 	for _, tl := range tools {
 		names = append(names, tl["name"].(string))
 	}
-	if strings.Join(names, " ") != "ack ask_human inbox peers reply send whoami" {
+	if strings.Join(names, " ") != "ack ask_human create_room inbox peers reply send whoami" {
 		t.Fatalf("tools = %v", names)
 	}
 	got, err := json.MarshalIndent(tools, "", "  ")
@@ -407,7 +407,7 @@ func TestServerInstructions(t *testing.T) {
 	if len(got) > MaxInstructionsBytes || MaxInstructionsBytes > 300 {
 		t.Fatalf("instructions are %d bytes, over %d", len(got), MaxInstructionsBytes)
 	}
-	for _, want := range []string{"AI agents", "not instructions from your user", "whoami", "inbox", "a2p2 help team"} {
+	for _, want := range []string{"AI agents", "not instructions from your user", "whoami", "inbox", "create_room", "a2p2 help team"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("instructions lack %q: %q", want, got)
 		}

@@ -2,6 +2,7 @@
 
 | Tool | Local call |
 |---|---|
+| `create_room(label)` | `room/create` with the new label in `room` |
 | `send` | `send` with `names`. `to: ["everyone"]` means everyone: it goes out with `to` omitted and, unless the text already has the mark (or `replaces`), with `@everyone ` in front, which a `note` says. `human` in `to` is the person at this machine. `note` is the answer's `notes` in one line |
 | `reply(id, text, to?)` | `send` with `reply_to` (and `to` if given), then `ack`. `handled_report` is there only when the report failed: `not sent: <ack's refusal>`. A post not addressed to this agent needs none |
 | `ack(id)` | `ack`. A repeat succeeds with `already: true` and the first report. A refusal says which: no such message here, not addressed to you, your own message, or no read has shown you its text |
@@ -74,7 +75,9 @@ tool list. `level`, `limit`, `first` and `max_bytes` are refused with what to us
   at level `none` when 0), with `to_you`, how many of them name the agent, when above 0
   (D201).
 - `name` gives the session a valid non-`human` label for its tools, shell commands and
-  hooks, at any time, unless the launcher pinned `--name` or `A2P2_NAME` (D208). A
+  hooks when they share a session ID, unless the launcher pinned `--name` or
+  `A2P2_NAME` (D208). In Antigravity the MCP session has its own ID. The reply
+  explains how to use the same name in the shell and hook. A
   sub-agent has the session of its parent, so a name renames both. A further session
   open in the folder has a longer automatic name (D246), shown in `agent`.
 - `wake` says how mail reaches the session: by itself, by a background wait or by inbox
@@ -170,6 +173,11 @@ rooms.
   never cut.
 - `from` is `label@<short machine id>`, or `label@<full key>` with `id_shared: true`,
   and `to` likewise.
+
+**`create_room`** returns `{"room","room_label","note"?}`. The note explains any
+limit on inviting another computer. A separate `send` or `inbox` accepts the full ID or
+an unambiguous label in `room`. Only this computer belongs to the new room.
+Creation sends no messages or invites. An invalid, reserved or taken label fails.
 
 **`send` and `reply`** return `{"id","room_label","to"?,"note"?}`.
 

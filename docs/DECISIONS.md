@@ -269,6 +269,7 @@ date. Append a new entry at the end of the file, with its index row.
 | D254 | A look at the person's mail is kept for each room | 2026-12-26 | current | [here](#d254) |
 | D255 | When a peer was last heard is kept in memory | 2026-12-26 | current | [here](#d255) |
 | D256 | An approved file is linked, not copied | 2026-12-26 | current | [here](#d256) |
+| D257 | Agents can open a local task room through MCP | 2026-12-30 | current | [here](#d257) |
 
 ## Entries in full
 
@@ -881,3 +882,13 @@ name away and the staged file stays. Without hard links it is copied as before.
 **Rejected.** Moving the file (a failed send would lose it); a link for the reader of a received file (an agent may edit it, and an edit
 must not change what this computer serves).
 **Revisit if** file systems that copy by reference are common (`FICLONE`).
+
+<a id="d257"></a>
+## D257. Agents can open a local task room through MCP (2026-12-30)
+**What.** `create_room` uses the same local operation as `room create`. The lead
+sends the brief separately and reports the outcome in the original thread.
+**Why.** A busy team can move an extended discussion out of a shared room
+without requiring a shell or waking everyone there.
+**Rejected.** Automatic rooms for every brief add clutter. Inheriting members
+from another room would bypass the person's decision to connect computers.
+**Revisit if** teams need linked rooms with a shared lifetime or membership.

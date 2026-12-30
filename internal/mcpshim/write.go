@@ -10,6 +10,22 @@ import (
 	"github.com/wallter/a2p2/internal/node"
 )
 
+type createRoomIn struct {
+	Label string `json:"label"`
+}
+
+func (sh *shim) createRoom(ctx context.Context, in createRoomIn) (string, error) {
+	var room localapi.Room
+	if err := sh.c.Call(ctx, "room/create", localapi.RoomReq{Room: in.Label}, &room); err != nil {
+		return "", err
+	}
+	out := map[string]string{"room": room.ID, "room_label": line(room.Label, 0)}
+	if room.Note != "" {
+		out["note"] = line(room.Note, 0)
+	}
+	return jsonOut(out)
+}
+
 type sendIn struct {
 	Text     string   `json:"text"`
 	Room     string   `json:"room,omitempty" jsonschema:"label/ID, default local"`

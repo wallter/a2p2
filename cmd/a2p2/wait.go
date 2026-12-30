@@ -1,5 +1,5 @@
-// a2p2 wait: waits for an agent's mail, prints it and ends. With an adapter it
-// goes on and gives a program a fixed signal instead.
+// a2p2 wait prints one batch of mail, or successive batches with --follow.
+// An adapter gets a fixed signal instead.
 
 package main
 
@@ -27,6 +27,8 @@ import (
 
 const waitMax = 7 * 24 * time.Hour
 
+var errFollowReplaced = errors.New("a newer wait took over")
+
 func waitCmd(c *cmd, args []string) (err error) {
 	defer func() {
 		if err != nil {
@@ -35,6 +37,7 @@ func waitCmd(c *cmd, args []string) (err error) {
 	}()
 	wait := c.fs.Int("wait", 0, "end after this many seconds without mail, with exit 3 (at most 604800; without it wait until mail comes)")
 	settle := c.fs.Int("settle", int(mailwait.DefaultSettle/time.Second), "after the first mail wait until this many seconds pass with no more (0 to 300)")
+	follow := c.fs.Bool("follow", false, "print each batch as it arrives, until stopped")
 	watch := c.fs.Bool("watch", false, "with --notify-to: go on after each signal, until stopped")
 	var adapter string
 	c.fs.Func("notify-to", "with --watch: run the program at `PATH` with a fixed prompt instead of printing mail (it exits 0 accepted, 1 try again, 2 uncertain)", func(path string) error {
@@ -65,6 +68,10 @@ func waitCmd(c *cmd, args []string) (err error) {
 		return flagError("--watch and --notify-to PATH go together: a program that wakes an agent. An agent runs a2p2 wait again after each end")
 	case *watch && (waitFor > 0 || *c.json):
 		return flagError("--watch takes no --wait and no --json: it prints nothing and runs until it is stopped")
+	case *follow && (*watch || *c.json || waitFor > 0):
+		return flagError("--follow prints mail until stopped; it takes no --watch, --notify-to, --json or --wait")
+	case *follow && goesNowhere(c.stdout()):
+		return flagError("--follow needs output that a reader can see; sending it to /dev/null only signals mail")
 	}
 	if shell, _ := agentShell(); *c.as == "" && (shell == "" || c.asSet() || *c.person) {
 		return usagef("a2p2 wait needs --as LABEL outside an agent's shell: the mailbox it waits for")
@@ -94,7 +101,10 @@ func waitCmd(c *cmd, args []string) (err error) {
 	if *watch {
 		return c.orRestart(&w, c.watchMail(&w, adapter))
 	}
-	return c.orRestart(&w, c.waitOnce(&w, waitFor))
+	if *follow {
+		return c.orRestart(&w, c.followMail(&w))
+	}
+	return c.orRestart(&w, c.waitOnce(&w, waitFor, false))
 }
 
 // goesNowhere reports whether what is written to w is thrown away. A wait then
@@ -113,7 +123,7 @@ func goesNowhere(w io.Writer) bool {
 }
 
 // waitOnce waits for mail, prints it, and tells the daemon that it did.
-func (c *cmd) waitOnce(w *mailwait.Wait, waitFor time.Duration) error {
+func (c *cmd) waitOnce(w *mailwait.Wait, waitFor time.Duration, follow bool) error {
 	me, as := w.Req.Agent, actingAgent(w.Req.Agent)
 	who := cmp.Or(display.EscapeDisplay(as), "you")
 	res, raw, err := w.Next(c.ctx)
@@ -142,6 +152,9 @@ func (c *cmd) waitOnce(w *mailwait.Wait, waitFor time.Duration) error {
 	}
 	if line != "" {
 		_, werr := fmt.Fprintln(c.stdout(), line)
+		if follow && res.Replaced && werr == nil {
+			return errFollowReplaced
+		}
 		return errors.Join(werr, err)
 	}
 	if w.Req.Signal {
@@ -158,11 +171,44 @@ func (c *cmd) waitOnce(w *mailwait.Wait, waitFor time.Duration) error {
 	if res.More > 0 {
 		next += " and prints the next: " + moreUnread(res.InboxResp)
 	}
-	fmt.Fprintf(buf, "(run a2p2 wait again: %s)\n", next)
-	if _, err := c.stdout().Write(buf.Bytes()); err != nil {
+	if follow {
+		fmt.Fprintf(buf, "(waiting for the next batch: %s)\n", next)
+	} else {
+		fmt.Fprintf(buf, "(run a2p2 wait again: %s)\n", next)
+	}
+	if _, err := io.Copy(c.stdout(), bytes.NewReader(buf.Bytes())); err != nil {
 		return err
 	}
-	return w.Report(localapi.ReportedReq{Entries: res.SeenEntries()})
+	report := localapi.ReportedReq{Entries: res.SeenEntries()}
+	err = w.Report(report)
+	if follow && err != nil && mailwait.Away(err) {
+		// Retry the receipt across a restart without printing the batch again.
+		ctx, cancel := context.WithTimeout(c.ctx, w.Pace.Filled().Gone)
+		defer cancel()
+		for err != nil && mailwait.Away(err) {
+			w.Pause(ctx)
+			if ctx.Err() != nil {
+				break
+			}
+			err = w.Report(report)
+		}
+	}
+	return err
+}
+
+// followMail prints and reports each completed batch before waiting for the next.
+// That ordering makes a failed or interrupted write leave the batch unread.
+func (c *cmd) followMail(w *mailwait.Wait) error {
+	for {
+		// Next clears Confirm after one successful poll. Each new batch
+		// starts a fresh wait that confirms the previous complete output.
+		w.Req.Confirm = true
+		if err := c.waitOnce(w, 0, true); errors.Is(err, errFollowReplaced) {
+			return nil
+		} else if err != nil {
+			return err
+		}
+	}
 }
 
 // connectWait registers the agent, starting the daemon if it is not running,

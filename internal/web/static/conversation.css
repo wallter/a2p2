@@ -1,5 +1,5 @@
 /* The conversation: its bar, the messages and the message box. */
-.bar { flex-wrap: wrap; border-bottom: 1px solid var(--line); padding: .7rem clamp(1rem, 2.5vw, 2.4rem); gap: .3rem; }
+.bar { flex-wrap: wrap; border-bottom: 1px solid var(--line); padding: .7rem var(--gutter); gap: .3rem; }
 .room-title { display: flex; align-items: center; gap: .55rem; margin-right: auto; min-width: 0; }
 #room-icon { display: flex; }
 .room-title svg { color: var(--orange); width: 1.65rem; height: 1.65rem; stroke-width: 2; }
@@ -29,9 +29,7 @@
 #skip-history { align-self: center; }
 .skip:not(:focus) { clip-path: inset(50%); pointer-events: none; }
 #stream { flex: 1; overflow-y: auto; overscroll-behavior: contain; }
-#conversation { --measure: 60rem; }
-#aside[hidden] ~ #conversation { --measure: 76rem; }
-#msgs, #compose, #empty, #older { width: min(100% - clamp(2rem, 5vw, 5rem), var(--measure)); margin-inline: auto; }
+#msgs, #compose, #empty, #older { width: min(100% - 2 * var(--gutter), var(--measure)); margin-inline: auto; }
 #msgs { padding-block: .5rem; }
 #older { display: block; margin-top: 1rem; }
 #empty { padding-block: 8vh; text-align: center; }
@@ -124,7 +122,6 @@
 #err:not(:empty) { margin-top: .45rem; }
 
 @media (hover: hover) and (min-width: 74.001rem) {
-  .msg:not(:hover):not(:focus-within) .actions button:not(:first-child) { opacity: 0; }
   .actions { flex-direction: row-reverse; }
   .msg:hover .actions, .msg:focus-within .actions { background: var(--panel); border: 1px solid var(--line); border-radius: .5rem; box-shadow: var(--shade); }
 }
@@ -137,7 +134,10 @@
   .meta .mark { font-size: .73rem; }
   .msg { flex-wrap: wrap; row-gap: .15rem; }
   .actions { position: static; flex-basis: 100%; padding-left: 2.53rem; }
-  .actions button.link { width: 2.4rem; height: 2.2rem; }
+  .actions button.link { width: 2.6rem; height: 2.65rem; }
+  .actions button.link:first-child, .actions button.link:nth-child(2) {
+    font-size: .8rem; width: auto; gap: .32rem; padding-inline: .45rem; flex-direction: row-reverse;
+  }
 }
 @media (max-width: 64rem) { .bar { min-height: 3.6rem; padding: .5rem .8rem; } }
 @media (max-width: 48rem) {
@@ -145,30 +145,27 @@
   #toggle-updates, #show-sessions, #back-to-room { padding: .35rem .5rem; font-size: .8rem; }
   /* The name takes what is left; a count of unread mail goes to a second row, so
      that no lone button does. */
-  .room-title { gap: .25rem; min-width: 5rem; flex: 1 1 0; }
+  .room-title { gap: .25rem; min-width: 4.5rem; flex: 1 1 0; }
   #unread, #read-room { order: 1; }
-  .bar .icon { width: 2.2rem; }
+  .bar .icon, #details { width: 2.1rem; }
   /* Only its arrow, at the edge: in the middle it covers the buttons of a message. */
   .jump { justify-content: flex-end; }
   #latest { font-size: 0; gap: 0; padding: .55rem; margin-right: .35rem; }
   .room-title svg { width: 1.25rem; }
   #roomhead, #sessions-title { font-size: 1.15rem; }
-  .bar, #search { gap: .12rem; padding-inline: .35rem; }
+  .bar, #search { gap: .25rem; padding-inline: .5rem; }
+  .bar { row-gap: .5rem; }
   #search input { font-size: 1rem; }
   .msg { gap: .12rem .5rem; padding-block: .65rem; }
   .msg > .avatar { width: 1.6rem; height: 1.6rem; }
   .meta { gap: .2rem .45rem; }
-  .actions { padding-left: 2.25rem; }
-  .actions button.link { width: 2.6rem; height: 2.65rem; }
-  .actions button.link:first-child, .actions button.link:nth-child(2) {
-    font-size: .8rem; width: auto; gap: .32rem; padding-inline: .45rem; flex-direction: row-reverse;
-  }
+  .actions { padding-left: 2.1rem; }
   #compose { padding-bottom: max(.5rem, env(safe-area-inset-bottom)); }
   #compose .row { padding: .55rem; }
   #send-help { display: none; }
   .send-row { gap: .35rem; }
   .send-row button { padding: .5rem .65rem; max-width: 100%; }
-  #to { width: auto; min-width: 0; max-width: 100%; flex: 1 1 4rem; }
+  #to { min-width: 0; max-width: 16rem; flex: 1 1 4rem; }
 }
 @media (prefers-reduced-motion: no-preference) {
   #compose .row { transition: border-color 120ms, box-shadow 120ms; }

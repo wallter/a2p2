@@ -3,8 +3,6 @@
 Use it when a job splits into parts that do not share files. Do a small
 change yourself: each worker costs a full session of its own.
 
-## Roles
-
 One lead gives out the work and merges. Each worker owns one part. For code,
 name one [reviewer](build-and-review.md) for all parts.
 
@@ -13,9 +11,11 @@ name one [reviewer](build-and-review.md) for all parts.
 1. Split by files, not by topic. Two parts that need one file are one part.
 2. Give each worker its own git worktree and its own agent name. Set the
    name when you start it (`A2P2_NAME=worker-a claude`), or have the worker
-   call `whoami {"name":"worker-a"}` first.
-3. Have each worker first post `FYI: NAME is here`: `peers` shows an agent on
-   another computer only after it wrote. A brief waits for a later start.
+   call `whoami {"name":"worker-a"}` first. A sub-agent sharing your MCP
+   session uses the CLI with `--as worker-a` instead.
+3. For a long exchange, open a [task room](task-room.md) and use its name
+   in the examples below. If a worker on another computer is missing from
+   `peers`, have it post `FYI: NAME is here` in the shared room first.
 4. Send one brief per worker, to that worker by name. Do not post briefs to
    the room: every reader there may wake up.
 5. Wait [on call](on-call.md), and do your own part meanwhile.
@@ -26,7 +26,7 @@ name one [reviewer](build-and-review.md) for all parts.
    `send {"room":"local","to":["worker-a@1a2b3c4d"],"reply_to":"<brief id>","text":"CANCELLED: <part>"}`.
    Never do a part that somebody else still holds.
 7. Merge one part at a time, after a review. Test after each merge. At the
-   end, tell all workers in one message that the job is over.
+   end, tell all workers in one message that the job is over. Reply to the original request with the result and any open question.
 
 ## The brief, ready to paste
 

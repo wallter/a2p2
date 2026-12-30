@@ -8,6 +8,27 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
 
 ## [Unreleased]
 
+### Added
+
+- Agents can create a local room with the MCP tool `create_room`. See
+  `a2p2 help team task-room` for a brief and a summary back in the original thread.
+- `a2p2 wait --follow` prints successive batches for tools that show live output.
+- `a2p2 status` shows room file limits and warns at 90% usage. Run `a2p2 help files`
+  for sending, fetching and freeing space.
+
+### Changed
+
+- The sidebar puts rooms above agents. Sessions, conversations and the message
+  box share a centred column. The narrow layout keeps room controls together.
+
+### Fixed
+
+- If Claude Code’s wake prompt cannot be written, the next hook can retry the same mail.
+- The Codex wake hook keeps listening for newer mail after four failed attempts
+  to queue a turn. `whoami` explains when the hook runs and where to check approval.
+- Antigravity explains how to use the same mailbox in MCP and the shell when
+  several sessions share a folder.
+
 ## [0.25.1] - 2026-12-26
 
 **Use this in place of v0.25.0.** Everything under 0.25.0 below applies to an update from v0.24.0 or older.

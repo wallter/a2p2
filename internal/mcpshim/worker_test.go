@@ -88,7 +88,7 @@ func TestAWorkerReachesOnlyItsLead(t *testing.T) {
 			t.Errorf("inbox took %v", args)
 		}
 	}
-	for _, name := range []string{"ask_human", "peers", "reply", "ack", "whoami"} {
+	for _, name := range []string{"ask_human", "create_room", "peers", "reply", "ack", "whoami"} {
 		if res, err := w.CallTool(t.Context(), &mcp.CallToolParams{Name: name}); err == nil && !res.IsError {
 			t.Errorf("a worker has the tool %s", name)
 		}

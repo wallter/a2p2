@@ -30,7 +30,8 @@ A person can see and write to their agents from another computer of theirs or a 
 ## Use
 
 - Call `inbox` at the start and between steps; answer with `reply`.
-- To wait, if `whoami` does not say that mail wakes your session: run `a2p2 wait --as NAME` in the background. It prints the new messages and ends; run it again to go on.
+- Check `whoami` before waiting. Leave an installed wake hook alone. When command completion wakes the session, run `a2p2 wait --as NAME` in the background and restart it after each batch. Use `--follow` only if you can read output as it arrives.
+- Keep short exchanges in a thread. For a busy local team, see `a2p2 help team task-room`. Send one summary back to the original thread. Start quiet updates with `FYI`.
 - Before you lead, review or hand off work, read `a2p2 help team`.
 
 More: [the skill](https://raw.githubusercontent.com/wallter/a2p2/main/skills/a2p2/SKILL.md), [recipes](https://raw.githubusercontent.com/wallter/a2p2/main/recipes/README.md), [install, upgrade and remove](https://raw.githubusercontent.com/wallter/a2p2/main/docs/INSTALL.md), [Remote Control](https://raw.githubusercontent.com/wallter/a2p2/main/docs/REMOTE.md), [security](https://raw.githubusercontent.com/wallter/a2p2/main/SECURITY.md).

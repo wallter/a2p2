@@ -4,11 +4,15 @@ import (
 	"bufio"
 	"io"
 	"log/slog"
+	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/wallter/a2p2/internal/localapi"
 )
 
 // runningHook is a running hook of a harness: the lines it prints, and the pipe on
@@ -188,6 +192,75 @@ func TestTheCodexHookQueuesTheFixedPromptForItsOwnSessionOnceAndEnds(t *testing.
 	quiet(t, h.done)
 	if strings.Count(log(), sent) != n+1 {
 		t.Errorf("queued %d times, then %d", n, strings.Count(log(), sent))
+	}
+}
+
+func TestCodexKeepsListeningForNewerMailAfterFourFailedQueues(t *testing.T) {
+	exits, log := codexStub(t)
+	exits("1")
+	d := newHookDaemon(t)
+	reader, writer := d.wakeAgent(t, "reader"), d.wakeAgent(t, "writer")
+	h := d.wakeHookOf(t, "codex", reader, "s-1")
+	d.mail(t, writer, reader)
+	const sent = "queue\n--thread=s-1\n--message=" + WakePrompt + "\n"
+	until(t, func() bool {
+		select {
+		case err := <-h.done:
+			t.Fatalf("failed queues ended the hook: %v", err)
+		default:
+		}
+		return strings.Count(log(), sent) >= wakeTries && d.s.Listening("reader")
+	}, log)
+
+	exits("0")
+	d.mail(t, writer, reader)
+	quiet(t, h.done)
+	if got := log(); got != strings.Repeat(sent, wakeTries+1) {
+		t.Fatalf("want four failed attempts and one wake for newer mail, got %q", got)
+	}
+}
+
+func TestCodexKeepsListeningWhenTheDaemonGoesAwayDuringTheFailureReport(t *testing.T) {
+	exits, log := codexStub(t)
+	exits("1")
+	var away, recovered atomic.Bool
+	var waits atomic.Int32
+	d := newHookDaemonWith(t, func(h http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if !recovered.Load() {
+				switch {
+				case strings.HasSuffix(r.URL.Path, "/reported"):
+					away.Store(true)
+					localapi.StartingOrStopping(w)
+					return
+				case away.Load() && strings.HasSuffix(r.URL.Path, "/wait"):
+					waits.Add(1)
+					localapi.StartingOrStopping(w)
+					return
+				}
+			}
+			h.ServeHTTP(w, r)
+		})
+	})
+	reader, writer := d.wakeAgent(t, "reader"), d.wakeAgent(t, "writer")
+	h := d.wakeHookOf(t, "codex", reader, "s-1")
+	d.mail(t, writer, reader)
+	until(t, func() bool { return waits.Load() > 0 }, log)
+	select {
+	case err := <-h.done:
+		t.Fatalf("hook ended during outage: %v", err)
+	case <-time.After(150 * time.Millisecond):
+	}
+	if n := waits.Load(); n > 40 {
+		t.Fatalf("%d waits in 150 ms despite backoff", n)
+	}
+
+	// The report never arrived, so the original unread mail can wake again.
+	exits("0")
+	recovered.Store(true)
+	quiet(t, h.done)
+	if got := strings.Count(log(), "queue\n"); got != wakeTries+1 {
+		t.Fatalf("queue attempts = %d", got)
 	}
 }
 

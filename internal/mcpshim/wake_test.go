@@ -274,6 +274,22 @@ func TestWakeHintRequiresKnownLevelsBeforeOmittingWait(t *testing.T) {
 	}
 }
 
+func TestCodexWhoamiDistinguishesInstalledHookFromLiveListener(t *testing.T) {
+	t.Parallel()
+	sh := newShim(startDaemon(t), "codex", "reader", "/work/reader")
+	sh.hookWakes = func() (bool, string) { return true, "" }
+	cs := serveTest(t, sh.server("v0"))
+	got := ok(t, cs, "whoami", nil)
+	for _, want := range []string{"after a turn", "/hooks", "Check inbox between steps", "Start no"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("missing %q in %s", want, got)
+		}
+	}
+	if strings.Contains(got, `"listening":true`) {
+		t.Fatalf("installation alone is not a running listener: %s", got)
+	}
+}
+
 func TestWhoamiAsksForNoWaitWhereTheHookWakesTheSession(t *testing.T) {
 	t.Parallel()
 	sh := newShim(startDaemon(t), "claude", "reader", "/work/reader")

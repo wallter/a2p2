@@ -123,8 +123,8 @@ body[data-may=see] .writes { display: none !important; }
 
 /* The sessions view stands in the place of the conversation. */
 body[data-view=sessions] :is(.in-room, #conversation), body:not([data-view=sessions]) .in-sessions { display: none !important; }
-#sessions { padding: 1rem clamp(1rem, 2.5vw, 2.4rem) 2rem; }
-#sessions > * { max-width: 60rem; }
+#sessions { padding: 1rem var(--gutter) 2rem; }
+#sessions > * { max-width: var(--measure); margin-inline: auto; }
 #sessions-state { font-weight: 650; min-height: 1.5em; }
 .computer { margin-top: 1rem; padding: .8rem 1rem; border: 1px solid var(--line); border-radius: .65rem; }
 .computer header { display: flex; align-items: center; gap: .6rem; }
@@ -145,7 +145,7 @@ body[data-view=sessions] :is(.in-room, #conversation), body:not([data-view=sessi
 .doing { font-size: .9rem; margin-block: .15rem; }
 #other-computers { margin-top: 1rem; }
 #other-list li { padding-block: .5rem; }
-#computers-again { margin-top: 1rem; font-size: .82rem; }
+#computers-again { display: block; margin-top: 1rem; font-size: .82rem; }
 @media (max-width: 48rem) {
   /* One line, but for a trouble. */
   #where:has(#where-retry[hidden]) { flex-wrap: nowrap; white-space: nowrap; }

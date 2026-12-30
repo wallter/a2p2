@@ -113,7 +113,7 @@ a failed tool's code only.
 On `send`, omit `files` for text only. An explicit null, empty list or
 blank path fails before any daemon call, including on replacements.
 
-The tools stay seven. Exact changes to the
+File support kept the original seven tools. Its changes to the
 [golden file](../../internal/mcpshim/testdata/tools.json), in compact bytes:
 
 | Change | Bytes |

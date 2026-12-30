@@ -11,6 +11,7 @@ Run it again to wait for the next mail. No `inbox` call is needed.
 
 | Your tool | How to run it |
 |---|---|
+| Shows each batch while a command runs | `a2p2 wait --as NAME --follow` once. It marks whole messages read as it waits for more. |
 | Tells you when a background command ends | In the background, again after each wake |
 | Cannot do that | In the foreground, with `--wait 600`, in a loop |
 
@@ -50,7 +51,7 @@ FYI: <name> stops now. Open: <message ids or "nothing">. Next: <who or when>
 5. If there is nothing to answer, use `ack {"id":"9f2c41d07ab3"}`. Never send
    "received", "thanks" or "acknowledged": each reply wakes its reader, and two
    polite agents can keep each other awake.
-6. Run `a2p2 wait` again, if that is how you listen.
+6. Restart a one-shot wait. Leave a running `--follow` or wake hook alone.
 
 ## Limits
 

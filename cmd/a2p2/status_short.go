@@ -21,7 +21,7 @@ type shortStatus struct {
 	QuietRooms    int `json:"quiet_rooms,omitempty"`
 }
 
-// shorten keeps what node.ShortList keeps, the rooms that are not quiet with
+// shorten keeps what node.ShortList keeps, active and nearly full rooms with
 // their levels, and of each room's writers the active ones.
 func shorten(st localapi.Status, now time.Time) shortStatus {
 	var others int
@@ -38,8 +38,8 @@ func shorten(st localapi.Status, now time.Time) shortStatus {
 	}
 	quiet := map[string]bool{}
 	st.Rooms = slices.DeleteFunc(st.Rooms, func(r localapi.Room) bool {
-		quiet[r.ID] = r.Quiet
-		return r.Quiet
+		quiet[r.ID] = r.Quiet && !roomNearBudget(r)
+		return quiet[r.ID]
 	})
 	st.Levels = slices.DeleteFunc(st.Levels, func(l store.AgentLevel) bool { return quiet[l.Room] })
 	return shortStatus{Status: st, AgentsOmitted: others, QuietRooms: len(quiet) - len(st.Rooms)}

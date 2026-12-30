@@ -127,6 +127,9 @@ func status(c *cmd, all bool) error {
 			printPermissions(out, st.Permissions)
 		}
 		fmt.Fprintf(out, "files    %s held of %s on this machine\n", display.FormatBytes(st.Files.Held), display.FormatBytes(st.Files.Budget))
+		if nearFileBudget(st.Files.Held, st.Files.Budget) {
+			fmt.Fprintln(out, "WARNING  machine file budget at least 90% used. Run a2p2 help files to manage usage.")
+		}
 		if st.Files.Unknown > 0 {
 			fmt.Fprintf(out, "         %d unknown files (%s) under blobs/ in the state directory, left alone: a2p2 did not write them\n", st.Files.Unknown, display.FormatBytes(st.Files.UnknownBytes))
 		}
@@ -152,7 +155,8 @@ func status(c *cmd, all bool) error {
 		}
 		quiet := 0
 		for _, r := range st.Rooms {
-			if r.Quiet && !all {
+			nearBudget := roomNearBudget(r)
+			if r.Quiet && !all && !nearBudget {
 				quiet++
 				continue
 			}
@@ -163,8 +167,14 @@ func status(c *cmd, all bool) error {
 			files := ""
 			if r.Files != nil {
 				files = fmt.Sprintf("  files: %s, %s held", r.Files.Mode, display.FormatBytes(r.Files.Held))
+				if r.Files.Budget > 0 {
+					files += " of " + display.FormatBytes(r.Files.Budget)
+				}
 			}
 			fmt.Fprintf(out, "  %-20s machines: %d%s\n", name, len(r.Members), files)
+			if nearBudget {
+				fmt.Fprintln(out, "    WARNING  room file budget at least 90% used. Run a2p2 help files to manage usage.")
+			}
 			if r.MayBeRemoved {
 				fmt.Fprintln(out, "    "+node.MaybeRemovedText)
 			} else if at, err := time.Parse(time.RFC3339, r.AloneSince); err == nil {
@@ -211,4 +221,12 @@ func plural(n int, word string) string {
 		return word
 	}
 	return word + "s"
+}
+
+func roomNearBudget(r localapi.Room) bool {
+	return r.Files != nil && nearFileBudget(r.Files.Held, r.Files.Budget)
+}
+
+func nearFileBudget(held, budget int64) bool {
+	return budget > 0 && held >= budget-budget/10
 }

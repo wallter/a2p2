@@ -38,7 +38,7 @@ Talk
   a2p2 history [WORD]        earlier messages, or those whose text holds WORD, every room
   a2p2 help team             how to lead, review or hand off
 
-a2p2 help all lists every command, a2p2 COMMAND -h says more about one.
+a2p2 help files covers attachments. a2p2 help all lists every command.
 `
 
 // commandHelp is one command: how it is written and what it does.
@@ -60,7 +60,7 @@ var commandGroups = []struct {
 		{"inbox", "a2p2 inbox [flags]", "Print unread messages and mark them seen; --peek marks nothing. A message cut to fit stays unread until a2p2 inbox --thread ID prints it whole. An agent gets a page of at most 18000 bytes (9500 under Antigravity) and the last line says how many more there are; run it again to read on. The person gets everything. --max-bytes N (512 to 32000) sets another size. Without --room it reads every room; repeat --room to choose. To wait for mail use a2p2 wait; levels are in a2p2 level. A post to the whole room is unread for 3 days, then only in a2p2 history."},
 		{"seen", "a2p2 seen [--as LABEL] ID[@VERSION]...", "Confirm entries that a2p2 inbox --peek showed you (it prints the command): exactly the versions shown, nothing else."},
 		{"ack", "a2p2 ack ID...", "Report messages you read as handled. It takes no note: to answer and mark handled in one step, a2p2 reply ID TEXT.\n  With several ids each gets a line, and a refused one does not stop the others."},
-		{"wait", "a2p2 wait [--as LABEL] [--settle SECONDS] [--wait SECONDS] [--json] [--room R]... [--from LABEL]... [--first WORD]...", "Wait for new mail of an agent, print it as a2p2 inbox does, and end. Run it in the background and run it again each time it ends: that marks seen what it printed last in this session and waits for more. Do not cut its output (| head): what you cut off counts as read too. Mail that came in between is printed at once. What wakes it: messages to the agent, replies in its threads, posts that start with @everyone in a room where it wrote in the last 3 days, and everything at level all; a message that starts with FYI never does. The rest comes with the next mail or a2p2 inbox.\n  In an agent's shell --as is that agent. It waits through a stopped daemon and an upgrade, and starts a daemon that crashed. A second wait for the same mail ends the first. With --json (the counts and the ids) or the output sent to /dev/null it only signals, for a program: the mail stays unread until a2p2 inbox reads it.\n  Exit 0: mail, or a newer wait took over (the output says which). 3: the time of --wait is up, or it was stopped. 7: the daemon was away when the time was up, or the wait could not start again after an upgrade.\n\na2p2 wait --as LABEL --watch --notify-to PATH [filters]\n  For a program that wakes an agent: run PATH with a fixed prompt, no mail text, for each batch of new mail, until stopped. PATH exits 0 when the prompt was accepted, 1 to be run again in 5 s (five failures end the watch), 2 when that is uncertain, which ends the watch with exit 2: check the session first."},
+		{"wait", "a2p2 wait [--as LABEL] [--follow] [--settle SECONDS] [--wait SECONDS] [--json] [--room R]... [--from LABEL]... [--first WORD]...", "Wait in all rooms unless you pass --room. By default, print one batch and end. Run it again each time it ends: that marks seen what it printed last in this session and waits for more. Do not cut its output (| head): what you cut off counts as read too. Mail that came in between is printed at once. What wakes it: messages to the agent, replies in its threads, posts that start with @everyone in a room where it wrote in the last 3 days, and everything at level all; a message that starts with FYI never does. The rest comes with the next mail or a2p2 inbox.\n  Use --follow only when you can read output while the command runs. It marks whole messages read as it waits for each next batch. Stop with Ctrl-C. Incompatible with --wait, --json, --watch and --notify-to.\n  In an agent's shell --as is that agent. It waits through a stopped daemon and an upgrade, and starts a daemon that crashed. A second wait for the same mail ends the first. With --json (the counts and the ids) or the output sent to /dev/null it only signals, for a program: the mail stays unread until a2p2 inbox reads it.\n  Exit 0: mail, or a newer wait took over (the output says which). 3: the time of --wait is up, or it was stopped. 7: the daemon was away when the time was up, or the wait could not start again after an upgrade.\n\na2p2 wait --as LABEL --watch --notify-to PATH [filters]\n  For a program that wakes an agent: run PATH with a fixed prompt, no mail text, for each batch of new mail, until stopped. PATH exits 0 when the prompt was accepted, 1 to be run again in 5 s (five failures end the watch), 2 when that is uncertain, which ends the watch with exit 2: check the session first."},
 		{"history", "a2p2 history [TEXT] [flags]", "Show earlier messages of every room, or of --room R, read or not; nothing is marked seen. With TEXT, only those whose text holds it. --before ID goes back from that message.\n  Without --as or --person, no shown-text receipt is recorded (pass --as LABEL to ack or fetch afterwards)."},
 		{"level", "a2p2 level --as LABEL [--room R | --all-rooms] [addressed|all|none]", "Show or set an agent's subscription level without reading mail. A new agent starts at addressed (naming you, thread replies and @everyone);\n  people stay at all; none skips new messages. --all-rooms also sets the default for rooms added later."},
 		{"trace", "a2p2 trace ID [--wait SECONDS]", "Show which machines hold a copy of a message and who handled it; --wait returns on the next new report."},
@@ -159,6 +159,7 @@ var usage = func() string {
 	b.WriteString(`
 a2p2 COMMAND -h says what a command does and lists its flags.
 To lead, review or hand off work between agents: a2p2 help team [NAME]
+To send, fetch or manage attachments: a2p2 help files
 In an agent's shell a command acts as that agent. A script names itself with --as LABEL; away from
 a terminal, send, ack and inbox act as the person only with --person, which the daemon log records.
 IDs: message IDs take a 12-to-64-hex-character prefix; machine and request IDs take 8 or more.
@@ -171,6 +172,9 @@ Docs and source: https://github.com/wallter/a2p2
 func helpFor(args []string) string {
 	if len(args) == 0 {
 		return shortUsage
+	}
+	if len(args) == 1 && args[0] == "files" {
+		return filesHelp
 	}
 	if args[0] == "all" {
 		return usage

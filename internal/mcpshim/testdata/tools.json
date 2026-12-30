@@ -55,6 +55,25 @@
     "annotations": {
       "destructiveHint": false
     },
+    "description": "Create a local task room.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "label": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "label"
+      ],
+      "type": "object"
+    },
+    "name": "create_room"
+  },
+  {
+    "annotations": {
+      "destructiveHint": false
+    },
     "description": "Read unread mail; what it returns whole is marked read. To answer, use reply. Wait on unread/fetch. wait_seconds max 30.",
     "inputSchema": {
       "additionalProperties": false,

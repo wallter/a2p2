@@ -90,7 +90,7 @@ func TestTheBuiltShimNegotiatesEachSupportedMCPRevision(t *testing.T) {
 		}
 		got := cs.InitializeResult().ProtocolVersion
 		tools, err := cs.ListTools(ctx, nil)
-		if err != nil || len(tools.Tools) != 7 {
+		if err != nil || len(tools.Tools) != 8 {
 			t.Errorf("%s: tools/list: %v", v, err)
 		}
 		if got != want[v] {
@@ -145,7 +145,7 @@ func TestBuiltCLIAndStdioExchangeMailAcrossHarnesses(t *testing.T) {
 			for _, tool := range tools.Tools {
 				names = append(names, tool.Name)
 			}
-			if strings.Join(names, " ") != "ack ask_human inbox peers reply send whoami" {
+			if strings.Join(names, " ") != "ack ask_human create_room inbox peers reply send whoami" {
 				t.Fatalf("tools: %v", names)
 			}
 			const text = "review <a&b>\nsecond line 🍊"

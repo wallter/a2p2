@@ -75,6 +75,7 @@ function renderSide() {
     for (const [id, label, unread, count, removed, hidden] of choices) {
       const b = btn("", "room-choice", () => openRoom(id));
       b.dataset.room = id;
+      b.title = roomLabel(id);
       if (id === restored && !hidden) restoredBtn = b;
       if (id === S.room) b.setAttribute("aria-current", "true");
       const about = removed ? REMOVED : count > 1 ? plural(count, "machine") : "";

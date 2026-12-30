@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
+	"github.com/wallter/a2p2/internal/core"
 	"github.com/wallter/a2p2/internal/localapi"
 	"github.com/wallter/a2p2/internal/node"
 )
@@ -196,5 +197,35 @@ func TestThreadReadAfterAMessageReturnsOnlyWhatFollows(t *testing.T) {
 
 	if es := parseEntries(t, ok(t, b, "inbox", nil)); len(es) != 3 {
 		t.Fatalf("unread after thread reads: %+v", es)
+	}
+}
+
+func TestCreateRoomStartsEmptyAndAcceptsAnAddressedBriefByID(t *testing.T) {
+	t.Parallel()
+	c := startDaemon(t)
+	lead, reviewer := connect(t, c, "lead"), connect(t, c, "reviewer")
+	to := agentID(t, reviewer)
+	args := map[string]any{"label": "review"}
+	room := parse(t, ok(t, lead, "create_room", args))
+	if !core.ValidRoom(room.Room) || room.RoomLabel != "review" {
+		t.Fatalf("created room = %+v", room)
+	}
+	if r := refusal(t, lead, "create_room", args); r.Code != node.ErrorAlreadyDone {
+		t.Fatalf("duplicate label = %+v", r)
+	}
+	for _, label := range []string{"", "local", "two words"} {
+		if r := refusal(t, lead, "create_room", map[string]any{"label": label}); r.Code != node.ErrorInvalid {
+			t.Errorf("label %q = %+v", label, r)
+		}
+	}
+	for _, id := range []string{"local", room.Room} {
+		if s := ok(t, lead, "inbox", map[string]any{"room": id, "recent": 5}); !isEmpty(t, s) {
+			t.Fatalf("creation posted in %s: %s", id, s)
+		}
+	}
+	brief := ok(t, lead, "send", map[string]any{"room": room.Room, "to": []string{to}, "text": "Review the patch"})
+	mail := parseEntries(t, ok(t, reviewer, "inbox", map[string]any{"room": room.Room}))
+	if len(mail) != 1 || mail[0].ID != idOf(t, brief) || mail[0].RoomLabel != room.RoomLabel {
+		t.Fatalf("reviewer's inbox = %+v", mail)
 	}
 }

@@ -96,7 +96,7 @@ button.danger { color: var(--bad); border-color: currentColor; }
 /* The frame: the sidebar, the conversation and Updates scroll independently. */
 #app, main, #conversation, #side, #aside, #stream { min-width: 0; min-height: 0; }
 #app { display: grid; grid-template-columns: clamp(15rem, 19vw, 18rem) minmax(0, 1fr); flex: 1; }
-main { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: auto minmax(0, 1fr); }
+main { --measure: 60rem; --gutter: clamp(1rem, 2.5vw, 2.4rem); display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: auto minmax(0, 1fr); }
 #conversation { grid-area: 2 / 1; display: flex; flex-direction: column; }
 #sessions { grid-area: 2 / 1; overflow-y: auto; min-width: 0; }
 #aside {
@@ -116,9 +116,9 @@ main { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-
 #theme { margin-left: auto; }
 .directory { display: flex; flex-direction: column; flex: 1; min-height: 0; padding-top: .95rem; }
 #roster, .directory > nav { padding-inline: .85rem; }
-#roster { flex: none; max-height: 45%; overflow-y: auto; margin-bottom: 1.2rem; }
-.directory > nav { flex: 1; min-height: 0; display: flex; flex-direction: column; }
-.scroll { flex: 1; min-height: 0; overflow-y: auto; }
+#roster { flex: none; max-height: 45%; overflow-y: auto; margin-top: 1rem; }
+.directory > nav { min-height: 0; display: flex; flex-direction: column; }
+.scroll { min-height: 0; overflow-y: auto; }
 #room-filter { margin: 0 .3rem .5rem; }
 .directory h2 { margin: 0 .65rem .8rem; font: 600 .73rem/1.45 var(--mono); display: flex; align-items: center; gap: .65rem; color: var(--muted); text-transform: uppercase; letter-spacing: .12em; }
 .directory h2::after { content: ""; height: 1px; background: var(--line); flex: 1; }
@@ -146,7 +146,10 @@ main { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-
 .badge { margin-left: auto; background: var(--accent); color: var(--accent-fg); font-variant-numeric: tabular-nums; flex: none; min-width: 1.4rem; padding: .08rem .4rem; border-radius: 2rem; font-size: .76rem; text-align: center; }
 #agents .worker { width: 100%; display: grid; grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center; column-gap: .6rem; text-align: left; border: 0; font-weight: 450; background: transparent; font-size: .91rem; color: var(--fg); padding: .55rem .55rem; }
-#agents bdi, #machine-name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.room-choice .l > bdi { display: block; }
+.room-choice:is(:focus-visible, [aria-current]) .l > bdi { white-space: normal; }
+@media (hover: none) { #side .room-choice .l > bdi { white-space: normal; } }
+.room-choice .l > bdi, #agents bdi, #machine-name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .age { color: var(--muted); font: .72rem var(--mono); white-space: nowrap; margin-left: auto; }
 /* Positioned, or its text for screen readers makes the page itself scroll. */
 .listening { position: relative; display: inline-flex; align-items: center; gap: .3rem; font-size: .78rem; color: var(--ok); }
@@ -213,6 +216,10 @@ main { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-
   .updates-head { min-height: 3.5rem; padding-block: .3rem; }
   #conversation, #sessions { flex: 1 0 min(20rem, 100%); }
   .avatar { width: 2rem; height: 2rem; }
+}
+@media (max-height: 32rem) {
+  .directory { overflow-y: auto; }
+  .directory > nav, #roster { flex: none; max-height: none; }
 }
 @media (max-width: 48rem) and (max-height: 24rem) {
   #aside { scroll-padding-top: 0; }

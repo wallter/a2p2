@@ -14,7 +14,7 @@ import (
 )
 
 // formations in the order `a2p2 help team` lists them.
-var formations = []string{"lead-and-workers", "build-and-review", "handoff", "council", "relay", "on-call", "person-decisions"}
+var formations = []string{"lead-and-workers", "task-room", "build-and-review", "handoff", "council", "relay", "on-call", "person-decisions"}
 
 var mdLink = regexp.MustCompile(`\[([^\]]+)\]\(([^)]+)\)`)
 

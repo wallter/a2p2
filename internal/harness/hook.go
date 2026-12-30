@@ -123,7 +123,7 @@ func hookWith(ctx context.Context, c *localapi.Client, name, event, label string
 	case err != nil || u.Told:
 		return nil
 	case u.Agent == "" && len(u.Several) > 0:
-		notice = severalNotice(u.Several)
+		notice = severalNotice(u.Several, name)
 	case u.Agent != "" && u.Count > 0:
 		notice = noticeOf(u, name)
 	}
@@ -164,14 +164,17 @@ func noticeOf(u localapi.Unread, name string) string {
 }
 
 // severalNotice names no mailbox as the session's: several agents use its folder.
-func severalNotice(as []localapi.AgentCount) string {
+func severalNotice(as []localapi.AgentCount, harness string) string {
 	parts := make([]string, len(as))
 	for i, a := range as {
 		label, _, _ := strings.Cut(a.Agent, "@")
 		parts[i] = fmt.Sprintf("%s (%d)", cleanLabel(label), a.Count)
 	}
-	return "[a2p2] Several agents use this folder. Unread for " + listed("", parts) +
-		". If you are one of them: a2p2 whoami --name NAME"
+	notice := "[a2p2] Several agents use this folder. Unread for " + listed("", parts)
+	if harness == "agy" {
+		return notice + ". Confirm your label with the MCP whoami tool. If your shell exposes ANTIGRAVITY_CONVERSATION_ID, run a2p2 whoami --name LABEL to name the shell and hook. Otherwise, use a2p2 inbox --as LABEL for your own mail."
+	}
+	return notice + ". If you are one of them: a2p2 whoami --name NAME"
 }
 
 // maxNamed is how many names a notice holds.

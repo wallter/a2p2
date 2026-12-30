@@ -9,11 +9,15 @@
 
 ### MCP tools
 
-There are seven tools. [PROTOCOL 6](../protocol/06b-behaviour.md) has their arguments
+[PROTOCOL 6](../protocol/06b-behaviour.md) has their arguments
 and results. `peers` is read-only; `whoami` is not, since it can set a name or a level. `send` is marked destructive, since
 `replaces` rewrites or withdraws a message. `ack` is idempotent. Copy and handled
 reports stay in `a2p2 trace` and the page.
 
+- **Task rooms.** `create_room` uses the same local API as `a2p2 room create`.
+  A task room starts on this computer with its own ID and no link to another
+  room. Its name grants no privacy. The lead sends a brief to named agents
+  there and replies in the original thread with the result (D257).
 - **Waits.** The inbox tool waits at most 30 seconds, except under Claude Code, which
   takes the daemon's 120 (less when `MCP_TOOL_TIMEOUT` is under 130 seconds). Codex ends
   a call after 60 seconds by default, and no other harness's timeout is known. A longer
@@ -386,7 +390,8 @@ draws text](07-trust-changes.md) are described elsewhere. The script files are i
 - Rooms that wait for the person come first, then the newest message. Hidden rooms
   (`a2p2.hiddenRooms`) come back with a question, direct mail to the person, an @human
   or a failed send. Hiding changes no membership, read state or agent's mail.
-- The sidebar lists up to eight active agents: with an open wait, then by last call,
+- Rooms come above agents in the sidebar. Each list scrolls independently.
+  The sidebar lists up to eight active agents: with an open wait, then by last call,
   then those that only registered ("not active yet"). "Listening" means an open inbox
   wait, which can have filters. A `wait --watch` shows as "Watcher since" (D205).
 - Only the local room's ID gets the machine icon, whatever other rooms are named. Remote
@@ -394,7 +399,8 @@ draws text](07-trust-changes.md) are described elsewhere. The script files are i
 - Details has the agents that use a2p2, with their levels, also those without an open
   session. What the open sessions do is in the sessions view ([6e](06e-sessions.md)).
 
-**Focus and layout.** Keyboard users can skip to the first question and the message box.
+**Focus and layout.** Sessions, messages and the composer share a centred column
+up to 60rem wide. Keyboard users can skip to the first question and the message box.
 Each message toolbar is one Tab stop, with arrows, Home and End inside. Focus survives a
 redraw by message ID, version and digest. The Updates panel opens when work arrives and
 closes when nothing is left, until the person chooses (`a2p2.updatesCollapsed`). On a

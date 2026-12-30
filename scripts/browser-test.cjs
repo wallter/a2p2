@@ -1,5 +1,5 @@
 // The web page in a real Chrome (make browser-test): what the Go and Node tests of
-// the page cannot show. Layout at 1440 and 390 px, real typing, focus, clicks, the
+// the page cannot show. Layout from 390 to 1920 px, real typing, focus, clicks, the
 // session address, a file and the pairing of two daemons. All daemons are temporary.
 //
 //   node scripts/browser-test.cjs [STAGE...]     A2P2_BROWSER_SHOTS=DIR keeps screenshots

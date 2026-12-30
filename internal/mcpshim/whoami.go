@@ -160,6 +160,11 @@ func (sh *shim) whoami(ctx context.Context, in whoamiIn) (string, error) {
 	if filteredLevels {
 		note += " At addressed you get mail naming you, thread replies and @everyone."
 	}
+	if sh.harness == "agy" && in.Name != "" {
+		label, _, _ := strings.Cut(id, "@")
+		note += " This names the Antigravity MCP session. If your shell exposes ANTIGRAVITY_CONVERSATION_ID, run a2p2 whoami --name " + label +
+			" to give the shell and hook the same name. Otherwise, use --as " + label + " with shell commands."
+	}
 	out := map[string]any{
 		"agent": id, "machine": machineID(st.Node, st.IDShared), "machine_name": line(st.Name, 64), "rooms": rooms,
 		"note": note,
@@ -190,6 +195,9 @@ func (sh *shim) whoami(ctx context.Context, in whoamiIn) (string, error) {
 		switch on, note := sh.hookWakes(); {
 		case on && !st.AllRoomsAtNone() && sh.hookFinds(ctx, id):
 			how = hookWakeHint
+			if sh.harness == "codex" {
+				how = "Codex listens after a turn if the wake hook is approved in /hooks. Check inbox between steps. Start no `a2p2 wait`."
+			}
 		case note != "":
 			how = strings.TrimSpace(note + " " + strings.TrimPrefix(how, "Mail does not wake this session. "))
 		}

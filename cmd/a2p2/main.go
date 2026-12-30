@@ -61,7 +61,7 @@ func run(ctx context.Context, name string, args []string) (err error) {
 		if len(args) > 0 && args[0] == "team" {
 			return helpTeam(c.stdout(), args[1:])
 		}
-		if what := strings.Join(args, " "); what != "" && what != "all" && helpHeads[what] == "" {
+		if what := strings.Join(args, " "); what != "" && what != "all" && what != "files" && helpHeads[what] == "" {
 			return unknownCommand(what)
 		}
 		_, err := fmt.Fprint(c.stdout(), helpFor(args))

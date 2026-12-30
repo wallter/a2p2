@@ -74,7 +74,9 @@ func (r HookRun) hookWake(ctx context.Context, cl *localapi.Client, agent, sessi
 			return nil
 		}
 		if name == "claude" { // the exit is the wake: nothing can answer it
-			fmt.Fprintln(r.Stderr, WakePrompt)
+			if _, err := fmt.Fprintln(r.Stderr, WakePrompt); err != nil {
+				return err // leave the wake for the next hook
+			}
 			if !replaced {
 				_ = w.Report(localapi.ReportedReq{Entries: res.Signal, Signal: true})
 			}
@@ -97,10 +99,18 @@ func (r HookRun) hookWake(ctx context.Context, cl *localapi.Client, agent, sessi
 				continue
 			}
 			failed = 0
-			_ = w.Report(localapi.ReportedReq{Entries: res.Signal, Signal: true, Failed: name + ": " + display.EscapeDisplay(err.Error())})
+			reason := name + ": " + display.EscapeDisplay(err.Error())
+			if err := w.Report(localapi.ReportedReq{Entries: res.Signal, Signal: true, Failed: reason}); err != nil {
+				if !mailwait.Away(err) {
+					return err
+				}
+				// The daemon may offer the same mail again after an outage.
+				w.Pause(ctx)
+			}
+			continue // no turn started to replace this hook
 		}
 		if name == "codex" {
-			return err // the end of the next turn starts another
+			return nil // the end of the next turn starts another
 		}
 	}
 }

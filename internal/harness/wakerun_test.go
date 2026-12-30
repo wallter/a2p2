@@ -3,6 +3,7 @@ package harness
 import (
 	"bytes"
 	"context"
+	"io"
 	"net/http"
 	"strings"
 	"sync/atomic"
@@ -226,4 +227,21 @@ func TestTheWakeHookStartsATurnWhenAnUpgradeRefusesItsWait(t *testing.T) {
 		t.Fatal("the hook still waits")
 	}
 	hookEnds(t, d.startWake(t.Context(), reader), false, "the next hook, still refused, must not loop")
+}
+
+func TestClaudeWakeWithClosedOutputLeavesMailForNextHook(t *testing.T) {
+	t.Parallel()
+	d := newHookDaemon(t)
+	reader, writer := d.wakeAgent(t, "reader"), d.wakeAgent(t, "writer")
+	d.mail(t, writer, reader)
+	in, out := io.Pipe()
+	in.Close()
+	defer out.Close()
+	r := HookRun{Harness: "claude", Home: d.home, Stderr: out, Pace: wakePace, Start: startedElsewhere}
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+	if err := r.hookWake(ctx, d.cl, reader, "", nil); err != io.ErrClosedPipe {
+		t.Fatalf("closed output: %v", err)
+	}
+	hookEnds(t, d.startWake(ctx, reader), true, "retry after closed output")
 }

@@ -132,7 +132,10 @@ or only session keeps the plain name, so its address, level and unread mail stay
 - `whoami` shows the name, and the server's instructions give it where it is not the one
   of the folder.
 - Antigravity, OpenCode, Hermes and Pi do not tell their MCP servers the session: there
-  the sessions of a folder share its name.
+  the sessions of a folder share its name. Antigravity's named MCP reply and
+  its shared-folder hook explain how to name the shell and hook separately
+  when the shell has `ANTIGRAVITY_CONVERSATION_ID`. Otherwise use `--as LABEL` on
+  each command.
 
 **Which agent a folder belongs to (D200).** Where the session has no name, the folder
 decides, by one rule for shells and hooks: the agent of the same harness registered in
@@ -392,6 +395,14 @@ answers once with a page of it. The CLI prints it and ends with exit 0, and the 
 starts it again. What came in between is printed at once. It waits without limit unless
 `--wait` gives one, in calls of at most 120 seconds.
 
+`wait --follow` is the opt-in continuous text form. It writes one page, reports that page
+only after the whole write succeeds, then waits for the next page in the same process.
+Each page is reported before the next wait, so it is not printed again. A write failure
+leaves that page unreported. If the daemon goes away after output, the command
+retries the receipt for a restart interval without printing again. Ctrl-C stops it.
+It does not take `--wait`, `--json`,
+`--watch` or `--notify-to`. Without `--follow`, the one-page behavior is unchanged.
+
 - After the first message that wakes, it answers when no more came for `settle_ms` (the
   CLI sends 2 s), at the latest after five times that, so that a burst is one turn of
   the model.
@@ -456,7 +467,8 @@ that the list will not come.
 setting when that is why, or the way that works: a background
 wait for Claude Code and Antigravity, `inbox` between steps for the others.
 `listening: true` means that a wait is open for the label. It can have filters or be
-another session's.
+another session's. For Codex the hint distinguishes installation from approval
+in `/hooks` and tells the agent to check its inbox between steps.
 
 ### The wake hook (D195, D214)
 
@@ -474,9 +486,11 @@ notes](../HARNESSES.md#when-mail-wakes-a-session).
   and an ordinary wait ends it. Both refusals are `not_allowed`, on which it ends.
 - **When a wake counts.** It reports mail as signalled only once the harness took the
   wake: `codex queue` ended with 0, or the plugin answered `true`. In Claude Code the
-  exit 2 is the wake, and nothing can answer it. After four tries in a row, with pauses
+  exit 2 is the wake. A failed prompt write leaves the mail for the next hook.
+  After four failed queue or plugin attempts, with pauses
   of 2, 8 and 32 s, it reports `failed`: the daemon logs a line and only newer mail
-  wakes.
+  wakes. A failed queue starts no turn, so the Codex hook keeps listening
+  after reporting the failure. If the report fails, it pauses before retrying.
 - **While the daemon is away** it retries as long as the session lives, since it cannot
   tell the session anything without starting a turn. If a daemon of another local API
   number comes, it starts one turn and ends, because only a turn starts a hook of the

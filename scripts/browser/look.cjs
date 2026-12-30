@@ -1,6 +1,6 @@
 // What a first look shows: every section filled, at this width, light and dark.
 const assert = require("node:assert/strict");
-const { fits, reachable, shot, focused, until, openSessions } = require("./lib.cjs");
+const { WIDTHS, fits, reachable, shot, focused, until, openSessions } = require("./lib.cjs");
 
 const LONG = "Release notes\n\n" + "A paragraph of the plan.\n\n".repeat(20) +
   "```text\n" + "prefix ".repeat(40) + "target phrase\n```";
@@ -28,6 +28,14 @@ module.exports = async function look(s) {
   await ui.panel.getByText("Review notes are attached.").waitFor();
   await fits(page, "Updates open");
   await shot(s, "1-updates");
+  if (size === "wide") {
+    for (const width of [768, 1024]) {
+      await page.setViewportSize({ width, height: 900 });
+      await fits(page, "Updates at " + width);
+      await shot({ page, size: width }, "1-updates");
+    }
+    await page.setViewportSize(WIDTHS.wide);
+  }
 
   await ui.button("Collapse updates").click();
   await focused(ui.updates, "the Updates button");
@@ -38,6 +46,16 @@ module.exports = async function look(s) {
   })) await reachable(control, what);
   await fits(page, "conversation");
   await shot(s, "2-conversation");
+
+  if (size === "wide") {
+    for (const width of [768, 1024, 1920]) {
+      await page.setViewportSize({ width, height: 900 });
+      await fits(page, "conversation at " + width);
+      await reachable(ui.message, "message box at " + width);
+      await shot({ page, size: width }, "2-conversation");
+    }
+    await page.setViewportSize(WIDTHS.wide);
+  }
 
   // Find shows the match, also far to the right inside a code block.
   await ui.button("Find messages").click();
@@ -69,10 +87,12 @@ module.exports = async function look(s) {
     await focused(ui.button("Back to conversation"), "the drawer");
     await fits(page, "rooms");
     await shot(s, "5-rooms");
+    await roomsFirst(page);
     await ui.button("Back to conversation").click();
     await focused(ui.button("Rooms and agents"), "the menu button");
   } else {
     await fits(page, "sidebar");
+    await roomsFirst(page);
   }
 
   // The person's own theme outlives the system's.
@@ -81,6 +101,12 @@ module.exports = async function look(s) {
   await page.reload();
   await page.locator("body[data-theme=dark]").waitFor();
 };
+
+async function roomsFirst(page) {
+  const rooms = await page.locator(".directory > nav").boundingBox();
+  const agents = await page.locator("#roster").boundingBox();
+  assert.ok(rooms.height > 0 && rooms.y + rooms.height <= agents.y, "rooms above agents");
+}
 
 // The sessions: first on a phone, one click away elsewhere. Who waits comes first;
 // a change moves nothing under the pointer.
@@ -96,6 +122,14 @@ async function sessions({ page, host, ui, size, ...s }, sessionIs) {
   await reachable(working.getByRole("button", { name: /^Write to worker/ }), "Write");
   await reachable(ui.button("Back to room"), "the way to the room");
   await shot({ page, size }, "40-sessions");
+  if (size === "wide") {
+    await page.setViewportSize({ width: 1920, height: 1080 });
+    const box = await page.locator("#sessions").boundingBox();
+    const list = await page.locator("#computers").boundingBox();
+    assert.ok(Math.abs(list.x * 2 + list.width - box.x * 2 - box.width) <= 2, "sessions centred");
+    await shot({ page, size: 1920 }, "40-sessions");
+    await page.setViewportSize(WIDTHS.wide);
+  }
   await first.getByRole("button", { name: /^Folder/ }).click();
   await first.getByText("/home/someone/projects/").waitFor();
   await fits(page, "a whole folder");

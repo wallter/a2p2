@@ -3,9 +3,8 @@
 Use it for a choice that is expensive to undo, such as a design, a name or a
 format. Do not use it for facts that a command can show.
 
-Agents that read each other first tend to agree, also on what is wrong. So
-the first views must be independent, and one agent decides at the end. A
-council does not vote.
+Get independent replies first. One agent decides. A council does not vote.
+Move a longer discussion to a [task room](task-room.md) and report back.
 
 ## Steps
 

@@ -249,6 +249,9 @@ func TestAWaitThatNobodyReadsOnlySignals(t *testing.T) {
 		return waitCmd(c, append([]string{"--as", "bob", "--settle", "0"}, args...))
 	}
 	d.mailBob(t, "alice", "one")
+	if err := wait("--follow"); exitCode(err) != 2 {
+		t.Fatalf("follow with no reader: %v", err)
+	}
 	if err := wait(); err != nil {
 		t.Fatal(err)
 	}
@@ -414,6 +417,7 @@ func TestWaitRefusesWhatItCannotDo(t *testing.T) {
 	t.Parallel()
 	d := newDaemonForCLI(t)
 	for _, args := range [][]string{
+		{"--follow", "--wait", "1"}, {"--follow", "--json"}, {"--follow", "--watch", "--notify-to", "/bin/true"},
 		{"--wait", "0"}, {"--wait", "-1"}, {"--wait", "604801"}, {"--settle", "301"}, {"--settle", "-1"}, {"--watch"}, {"--notify-to", "sh"}, {"text"},
 	} {
 		if out, _, err := d.run(t, false, "", "wait", append([]string{"--as", "bob"}, args...)...); exitCode(err) != 2 || out != "" {

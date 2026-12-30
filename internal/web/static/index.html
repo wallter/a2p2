@@ -35,11 +35,6 @@
       <button id="close-nav" class="icon narrow" aria-label="Back to conversation"></button>
     </header>
     <div class="directory">
-      <section id="roster" aria-labelledby="roster-title">
-        <h2 id="roster-title">Active agents <span id="agent-count"></span></h2>
-        <ul id="agents" class="list"></ul>
-        <button id="all-agents" class="link" hidden>View all agents</button>
-      </section>
       <nav aria-labelledby="rooms-title">
         <h2 id="rooms-title">Rooms <span id="room-count"></span></h2>
         <input type="search" id="room-filter" placeholder="Find a room" aria-label="Find a room" hidden>
@@ -52,6 +47,11 @@
           </details>
         </div>
       </nav>
+      <section id="roster" aria-labelledby="roster-title">
+        <h2 id="roster-title">Active agents <span id="agent-count"></span></h2>
+        <ul id="agents" class="list"></ul>
+        <button id="all-agents" class="link" hidden>View all agents</button>
+      </section>
     </div>
     <button id="sign-out" type="button" class="link" hidden>Sign out</button>
     <button id="machine" aria-haspopup="dialog">

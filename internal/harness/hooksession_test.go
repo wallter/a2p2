@@ -54,7 +54,13 @@ func TestTheHookOfASessionThatWasNamedElsewhereSpeaksForThatName(t *testing.T) {
 	t.Setenv("CLAUDE_PROJECT_DIR", "")
 	c, send, _ := hookEnv(t)
 	for _, h := range []string{"claude", "agy"} {
-		req := localapi.RegisterReq{Harness: h, Label: "lead-" + h, Cwd: "/other", Session: localapi.Session{ID: h + ":s1"}, NameSession: true}
+		session := SessionOf(h, "", func(key string) string {
+			if key == sessionVars[h].id {
+				return "s1"
+			}
+			return ""
+		})
+		req := localapi.RegisterReq{Harness: h, Label: "lead-" + h, Cwd: "/other", Shell: true, Session: session, NameSession: true}
 		if err := c.Call(t.Context(), "register", req, nil); err != nil {
 			t.Fatal(err)
 		}
@@ -135,11 +141,13 @@ func TestTheHookOfAFolderThatTwoSessionsShareWithoutNamesNamesNoMailboxAsYours(t
 		}
 		return out.String()
 	}
-	const notice = "[a2p2] Several agents use this folder. Unread for two-%[1]s (1). If you are one of them: a2p2 whoami --name NAME"
+	const notice = "[a2p2] Several agents use this folder. Unread for two-%[1]s (1)"
+	const defaultHint = ". If you are one of them: a2p2 whoami --name NAME"
+	const agyHint = ". Confirm your label with the MCP whoami tool. If your shell exposes ANTIGRAVITY_CONVERSATION_ID, run a2p2 whoami --name LABEL to name the shell and hook. Otherwise, use a2p2 inbox --as LABEL for your own mail."
 	shapes := map[string]string{
-		"claude": `{"hookSpecificOutput":{"additionalContext":"` + notice + `","hookEventName":"UserPromptSubmit"}}`,
-		"codex":  `{"hookSpecificOutput":{"additionalContext":"` + notice + `","hookEventName":"UserPromptSubmit"}}`,
-		"agy":    `{"injectSteps":[{"systemMessage":{"systemMessage":"` + notice + `"}}]}`,
+		"claude": `{"hookSpecificOutput":{"additionalContext":"` + notice + defaultHint + `","hookEventName":"UserPromptSubmit"}}`,
+		"codex":  `{"hookSpecificOutput":{"additionalContext":"` + notice + defaultHint + `","hookEventName":"UserPromptSubmit"}}`,
+		"agy":    `{"injectSteps":[{"systemMessage":{"systemMessage":"` + notice + agyHint + `"}}]}`,
 	}
 	for name, shape := range shapes {
 		var two string
@@ -189,7 +197,7 @@ func TestTheNoticeOfSeveralAgentsHoldsOnlyFiveCleanLabelsAndCounts(t *testing.T)
 	}
 	want := "[a2p2] Several agents use this folder. Unread for a0b (1), a1b (2), a2b (3), a3b (4), a4b (5) +2 more. " +
 		"If you are one of them: a2p2 whoami --name NAME"
-	if got := severalNotice(as); got != want {
+	if got := severalNotice(as, "claude"); got != want {
 		t.Fatalf("got  %q\nwant %q", got, want)
 	}
 }

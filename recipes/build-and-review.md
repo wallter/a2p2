@@ -5,11 +5,11 @@ agent checks, and one named agent merges. The builder is never the reviewer.
 
 Another model family helps, but two models can share a mistake: run the code.
 
-## Before the first review, agree on three names
+Name the builder, blocking reviewer and integrator in the first message.
+Others give advice. The builder may decline it with a reason.
 
-Who builds, who may block, and who merges. Write them in the first message.
-Remarks from anybody else are advice: the builder may decline them with one
-line of reason.
+For several rounds of changes, use one [task room](task-room.md) for the
+builder and reviewer. Give the integrator the final verdict and commit.
 
 ## Builder: ask for the review
 

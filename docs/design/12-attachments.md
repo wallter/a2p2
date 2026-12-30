@@ -263,7 +263,12 @@ against; formats are in
    per file, 1 GiB of held, partial, staged and copied bytes per room and 4
    GiB per machine. A reference over a limit is refused before anything is
    scheduled; the budget is reserved at the declared size before the first
-   byte. One transfer per peer per direction and 8 in all, with a total
+   byte. Text output from `a2p2 status` shows held bytes against the machine
+   and each displayed room budget. At 90% or more it warns and points to
+   `a2p2 help files`; a nearly full room stays visible even when quiet, also in `--json`.
+   `a2p2 status --all` includes every room. The help topic covers sending,
+   fetching, limiting future transfers and automatic cleanup.
+   One transfer per peer per direction and 8 in all, with a total
    time limit and a minimum rate, under limits separate from pulls. Bytes
    and their directory are synced before the row that makes them live (on
    Windows a directory cannot be synced from Go, so a2p2 relies on NTFS's

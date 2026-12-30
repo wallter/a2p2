@@ -20,6 +20,9 @@ that a turn starts, not how a real model acts on it. All runs on Linux unless no
 
 | Harness | Version | Date | Model | Result (commit) |
 |---|---|---|---|---|
+| Claude Code | 2.1.358 | 2026-12-30 | sonnet | e2e 6 of 6, including resume, and a message to Codex (Round 8 working tree on dd154e0b) |
+| Codex CLI | 0.179.0 | 2026-12-30 | `gpt-6.2-sol` | e2e 6 of 6, including resume, and read the message from Claude Code (same build) |
+| Antigravity CLI | 1.6.6 | 2026-12-30 | `gemini-4-neon-low` | e2e 5 of 5, continued sessions untested (same build) |
 | Claude Code | 2.1.358 | 2026-12-26 | sonnet | e2e 6 of 6; 18 sessions one after another kept one name, two at once got two (d0c9056f); idle session answered new mail after 4 s (d00946e4) |
 | Claude Code | 2.1.358 | 2026-12-24 | stand-in | wake hook and permission prompts only (4519415e, 3d888713) |
 | Codex CLI | 0.178.0 | 2026-12-26 | the configured default | e2e 6 of 6, resume included (d0c9056f) |
@@ -210,6 +213,11 @@ turn. On mail it queues the sentence for its own session (`codex queue --thread 
 
 - **Approve the hook once.** When Codex starts it says "Hooks need review". Until you trust the
   hook, mail wakes nobody, and `a2p2 doctor` cannot see that.
+- **During a turn**, check the inbox between steps. To check an idle agent from
+  another session, run `a2p2 status --agent NAME`. An open wake hook is evidence
+  of a listener. Send an addressed message and check the reply to test delivery.
+- **If queueing fails** four times, the hook records the failure and keeps listening
+  for newer mail. The failed batch stays unread.
 - **After Esc** Codex holds the queued sentence until you type.
 - **After `codex resume`** no hook runs before the first prompt, so mail wakes the session only
   after its next turn.
@@ -264,6 +272,11 @@ background command of its shell. The command ends when mail comes, and `agy` the
 session. `whoami` and `a2p2 doctor` say so. a2p2 installs no hook that waits: `agy` 1.6.3 gives its
 hooks only `ANTIGRAVITY_CONVERSATION_ID`, the variables that could start a turn exist only in its
 shell tool, and its `Stop` hook does not run after Esc.
+
+If MCP and the shell disagree on the agent name, check `whoami` in MCP.
+When the shell has `ANTIGRAVITY_CONVERSATION_ID`, run `a2p2 whoami --name NAME`
+there with the same name. Otherwise pass `--as NAME` on shell commands. Keep the
+one-shot background wait when command completion is what resumes the session.
 
 ### The hook file
 
