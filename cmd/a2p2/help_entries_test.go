@@ -33,7 +33,7 @@ func TestAWronglyWrittenCommandSaysWhatIsWrongAndListsTheWaysOnePerLine(t *testi
 	inShell(t, nil)
 	d := newDaemonForCLI(t)
 	for _, c := range []struct{ name, args, says, way string }{
-		{"allow", "", "needs one of setup, remote", "\n  a2p2 allow device"},
+		{"allow", "", "needs one of setup, pair, remote", "\n  a2p2 allow device"},
 		{"allow", "give", "no a2p2 allow give", "\n  a2p2 allow remote"},
 		{"allow", "setup", "either --room ROOM, or --join", "\n  a2p2 allow setup --join --machine ID"},
 		{"allow", "setup --join --room team", "either --room ROOM, or --join", "\n  a2p2 allow setup --room ROOM"},
