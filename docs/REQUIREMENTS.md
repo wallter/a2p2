@@ -65,7 +65,9 @@ there is no server.
   permission (D98) names the room or the admin machine, the address and,
   for longer than an hour, the machines by their full ids. It covers adding
   ordinary members and turning networking on, never removing a machine,
-  naming an admin or sharing earlier messages.
+  naming an admin or sharing earlier messages. Separately, a person may
+  pair a known key until stopped (D258). After confirmation at both ends,
+  agents may share selected rooms with retained history as ordinary members.
 - **P4 Honest guarantees.** Every guarantee has a test named for it. Limits
   are stated in plain words where users will see them.
 - **P5 Cost is multiplied.** Bytes on the wire, connections, disk, and tokens
@@ -137,7 +139,9 @@ there is no server.
   read what was said before it joined; if they do not choose, it may not. A
   machine added without earlier history still carries the signed stubs of
   earlier messages, without their text, so it can pass the room's history on
-  to others intact.
+  to others intact. For repeated shares, both people can choose retained
+  history once by pairing the computers. Each share still takes an agent
+  action on each computer.
 - **T4 Admins stay out of the way.** Any member can show another member a
   genuine member list. Only changing it needs an admin. Messages never wait
   for an admin, and nothing an agent does day to day depends on knowing who
@@ -501,7 +505,7 @@ Decided on 2026-11-23:
 | May a newly added machine read earlier history? | Either; chosen when the machine is added | T3, U3 |
 | Should a room survive losing its admin? | Yes: several admins, and the room keeps working | T9, T10, section 6 |
 | May every member machine see who handled a message? | Yes, though it is not a hard requirement | D5 |
-| One confirmation by a person for adding or removing a machine or turning networking on? | Yes; for adding one and turning networking on, also in advance for a limited time (D98) | P3 |
+| One confirmation by a person for adding or removing a machine or turning networking on? | Yes; for adding one and turning networking on, also in advance for a limited time (D98). Repeated shares with history can be paired until stopped (D258, 2026-12-30) | P3 |
 | Replies | Threads on any message, able to branch | D10 |
 
 Defaults that stand until the owner says otherwise: an invite makes a

@@ -45,6 +45,11 @@ func checkAllowTerms(t allowTerms, self string) error {
 		seen[m] = true
 	}
 	switch {
+	case t.Kind == store.AllowPair:
+		if len(t.Machines) != 1 || t.Places != 0 || t.Lasts != 0 {
+			return userErr("a pairing names one computer by its full id and lasts until stopped")
+		}
+		return nil
 	case t.Lasts <= 0:
 		return userErr("a permission lasts some time, for example 1h")
 	case t.Lasts > AllowMax:
@@ -72,6 +77,11 @@ func allowanceOver(a store.Allowance, now time.Time) string {
 	switch {
 	case !a.Open():
 		return a.Why
+	case a.Kind == store.AllowPair:
+		if len(a.Machines) != 1 || !core.ValidNode(a.Machines[0]) {
+			return whyKind
+		}
+		return ""
 	case now.Before(a.Seen.Add(-AllowClockSlack)):
 		return store.EndedClock
 	case !now.Before(a.Expires):
@@ -97,6 +107,8 @@ const (
 	whyNetTerms     = "it covers other networking terms"
 	whyInviteOpen   = "an invite for each free place is open; it can be used, or expires 10 minutes after it was made"
 	whyInviteTerms  = "it covers only an ordinary member, without earlier messages"
+	whyPairTerms    = "pairing covers only an ordinary member with earlier messages"
+	whyPairOpen     = "five invites to this computer are open already"
 	whyNotInvite    = "the invite was not made under it"
 	whyAction       = "it lets in a new ordinary member and nothing else"
 	whyMachine      = "a computer it does not name used the invite: "
@@ -109,11 +121,14 @@ const (
 	whyNotDescribed = "the request is not the one the invite raised"
 )
 
-const ReasonGaveMore = "the admin machine gave this computer more than the permission covers, which is an ordinary member without earlier messages"
+const ReasonGaveMore = "the role or history granted by the admin machine differs from the permission"
 
 func mayUse(f store.AllowanceFacts, kind string) error {
 	if why := allowanceOver(f.Allowance, f.Now); why != "" {
 		return uncovered(why)
+	}
+	if f.Allowance.Kind == store.AllowPair && (kind == store.AllowRoom || kind == store.AllowJoin) {
+		return nil
 	}
 	if f.Allowance.Kind != kind {
 		return uncovered(whyKind)
@@ -127,7 +142,7 @@ func mayNetwork(f store.AllowanceFacts) error {
 		return err
 	}
 	switch {
-	case a.Net == "":
+	case a.Kind == store.AllowPair || a.Net == "":
 		return uncovered(whyNetNone)
 	case a.NetRequest != "":
 		return uncovered(whyNetUsed)
@@ -145,12 +160,16 @@ func mayInvite(f store.AllowanceFacts, soleAdmin bool) error {
 		return err
 	}
 	switch {
-	case inv.Room != a.Room:
+	case !coveredRoom(a, inv.Room):
 		return uncovered(whyOtherRoom)
-	case !ordinary(inv.Role, inv.History):
-		return uncovered(whyInviteTerms)
+	case !coveredMember(a, inv.Role, inv.History):
+		return inviteTermsError(a)
 	case !soleAdmin:
 		return uncovered(whySoleAdmin)
+	case a.Kind == store.AllowPair:
+		if f.OpenInvites >= 5 {
+			return uncovered(whyPairOpen)
+		}
 	case f.OpenInvites >= a.Places-a.Used:
 		return uncovered(whyInviteOpen)
 	}
@@ -183,12 +202,12 @@ func mayApprove(f store.AllowanceFacts, room roomFacts) error {
 		return uncovered(whyNotInvite)
 	case inv.Request != q.ID || inv.BoundKey != q.Node || inv.Room != q.Room:
 		return uncovered(whyNotDescribed)
-	case q.Room != a.Room:
+	case !coveredRoom(a, q.Room):
 		return uncovered(whyOtherRoom)
 	case q.Kind != string(core.EntryAdd) || q.Action != ActionAdmit:
 		return uncovered(whyAction)
-	case !ordinary(q.Role, q.History) || !ordinary(inv.Role, inv.History):
-		return uncovered(whyInviteTerms)
+	case !coveredMember(a, q.Role, q.History) || !coveredMember(a, inv.Role, inv.History):
+		return inviteTermsError(a)
 	case len(a.Machines) > 0 && !slices.Contains(a.Machines, q.Node):
 		return uncovered(whyMachine + q.Node)
 	case room.Known || f.Recorded:
@@ -218,10 +237,27 @@ func netServes(now, want Network) bool {
 	return (want.State != NetworkOn || now.State == NetworkOn) && (want.Listen == "" || now.Listen == want.Listen)
 }
 
-func ordinary(role string, history bool) bool { return role == RoleMember && !history }
+func coveredRoom(a store.Allowance, room string) bool {
+	if a.Kind == store.AllowPair {
+		// Surface.allowRoom checks the resolved ID against this machine's local room.
+		return room != "" && room != LocalLabel
+	}
+	return room == a.Room
+}
+
+func coveredMember(a store.Allowance, role string, history bool) bool {
+	return role == RoleMember && history == (a.Kind == store.AllowPair)
+}
+
+func inviteTermsError(a store.Allowance) error {
+	if a.Kind == store.AllowPair {
+		return uncovered(whyPairTerms)
+	}
+	return uncovered(whyInviteTerms)
+}
 
 func joinedAs(jn store.Join, role string, history bool) string {
-	if jn.Allowance == "" || ordinary(role, history) {
+	if jn.Allowance == "" || role == RoleMember && history == strings.HasPrefix(jn.Allowance, store.PairIDPrefix) {
 		return ""
 	}
 	return ReasonGaveMore
@@ -234,8 +270,8 @@ func mayJoin(f store.AllowanceFacts, p Preview) error {
 	switch {
 	case p.Member:
 		return uncovered(whyRejoin)
-	case !ordinary(p.Role, p.History):
-		return uncovered(whyInviteTerms)
+	case !coveredMember(f.Allowance, p.Role, p.History):
+		return inviteTermsError(f.Allowance)
 	}
 	return nil
 }

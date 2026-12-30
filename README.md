@@ -105,6 +105,20 @@ accept no connections, or are never on together,
 [use a hub](docs/INSTALL.md#hub-deployment). To let your agents do the setup
 while you are away, [allow it once](docs/INSTALL.md#let-your-agent-connect-two-computers).
 
+### Pair for repeated room sharing
+
+Once the computers share a room, run `a2p2 allow pair COMPUTER` on each,
+naming the other computer from `a2p2 status`. Check the displayed id against
+`a2p2 status --fingerprint` there. This lets any local program share selected
+new or existing rooms **including retained history** until you stop it.
+No more approvals are needed for those shares.
+
+On the listening computer an agent runs `a2p2 room share task-review laptop`
+for a room the laptop has never joined, then sends the printed command to
+the agent on the laptop. That agent runs it within ten minutes. The member
+gets no admin or Remote Control rights. See `a2p2 allow list` and
+`a2p2 allow stop ID`. Existing memberships stay in place.
+
 ## Remote Control
 
 See and write to your agents from another computer of yours, or from your phone,

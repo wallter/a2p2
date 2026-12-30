@@ -72,6 +72,8 @@ var commandGroups = []struct {
 		{"confirm", "a2p2 confirm [ID] [--decline]", "List pending requests (joins, files, changes), or approve or decline one; a single one is asked about at once. At a terminal only."},
 		{"room list", "a2p2 room list [ROOM]", "Rooms and their members; with ROOM, also its agents, pending changes, limits and record conflicts."},
 		{"room create", "a2p2 room create LABEL", "Make a room with this machine as its admin. Invites are a2p2 invite."},
+		{"room share", "a2p2 room share ROOM COMPUTER [--as LABEL]", "Share a room this computer administers with a paired computer. Its agent can accept as a member with retained history. The printed command lasts 10 minutes."},
+		{"room accept", "a2p2 room accept REFERENCE [--as LABEL]", "Accept a shared room from a paired computer. If it is still joining, retry the same reference or check a2p2 status."},
 		{"room admin", "a2p2 room admin ROOM MACHINE", "Ask to make a member an admin; a2p2 confirm signs it. MACHINE is its name or the start of its id."},
 		{"room remove", "a2p2 room remove ROOM MACHINE", "Remove a member. MACHINE is its name or the start of its id. At a terminal it asks for your yes at once; elsewhere a2p2 confirm signs it."},
 		{"room leave", "a2p2 room leave ROOM", "Stop carrying a room and delete its data here. At a terminal only."},
@@ -82,6 +84,7 @@ var commandGroups = []struct {
 		{"allow setup", "a2p2 allow setup --room ROOM [--machine ID]... [--for TIME]\na2p2 allow setup --join --machine ID [--for TIME]",
 			"Let agents on this computer connect two computers while you are away (1 hour;\n" +
 				"  over that, at most 7 days, needs each computer's full id). At a terminal only."},
+		{"allow pair", "a2p2 allow pair COMPUTER", "Allow agents to share rooms with a known computer by its name or ID prefix. The person runs it once at each computer, at a terminal. a2p2 allow list shows the pairing and a2p2 allow stop ends it."},
 		{"allow list", "a2p2 allow list", "The permissions given here and what was done under each. Marks them as read when you run it at a terminal."},
 		{"allow stop", "a2p2 allow stop [ID]", "End one permission, or every one. At a terminal only."},
 		{"allow remote", "a2p2 allow remote [--machine ID] [--may see,write,approve] [--for TIME]",

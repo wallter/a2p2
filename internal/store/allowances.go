@@ -5,12 +5,19 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"strings"
 	"time"
+
+	"github.com/wallter/a2p2/internal/core"
 )
 
 const (
 	AllowRoom = "room"
 	AllowJoin = "join"
+	AllowPair = "pair"
+
+	// A resumed join has only the allowance ID to identify its approved terms.
+	PairIDPrefix = "p_pair_"
 )
 
 const (
@@ -149,17 +156,25 @@ func (s *Store) AddAllowance(ctx context.Context, a Allowance) error {
 				return err
 			}
 		}
-		if base, err := latestNetwork(tx); err != nil {
+		if strings.HasPrefix(a.ID, PairIDPrefix) != (a.Kind == AllowPair) {
+			return errors.New("permission ID does not match its kind")
+		}
+		if a.Kind == AllowPair {
+			if len(a.Machines) != 1 || !core.ValidNode(a.Machines[0]) || a.Room != "" || a.Net != "" ||
+				a.Listen != "" || a.NetBase != "" || a.Places != 0 || !a.Expires.Equal(time.Unix(0, 0)) {
+				return errors.New("a pairing names exactly one computer and grants no networking permission")
+			}
+		} else if base, err := latestNetwork(tx); err != nil {
 			return err
 		} else if base != a.NetBase {
 			return ErrNetChanged
 		}
 		machines := jsonText(append([]string{}, a.Machines...))
-		where, key := `kind = 'room' AND room = ?`, a.Room
-		if a.Kind == AllowJoin {
-			where, key = `kind = 'join' AND machines = ?`, machines
+		where, key := `kind = ? AND room = ?`, a.Room
+		if a.Kind == AllowJoin || a.Kind == AllowPair {
+			where, key = `kind = ? AND machines = ?`, machines
 		}
-		if err := endAllowances(tx, a.Created, EndedReplaced, where, key); err != nil {
+		if err := endAllowances(tx, a.Created, EndedReplaced, where, a.Kind, key); err != nil {
 			return err
 		}
 		_, err := tx.Exec(`INSERT INTO allowances (id, kind, room, machines, places, net, listen, net_base, created, expires, seen)
@@ -184,6 +199,9 @@ func latestNetwork(tx *sql.Tx) (string, error) {
 // endAllowances ends those for which where holds. After an end by the person
 // only a use that the person has not read is still news, and stop prints it.
 func endAllowances(tx *sql.Tx, now time.Time, why, where string, args ...any) error {
+	if why == EndedNetOff {
+		where = "kind != 'pair' AND (" + where + ")"
+	}
 	_, err := tx.Exec(`UPDATE allowances SET ended = ?, why = ?, rev = rev + 1,
 		dismissed = CASE WHEN ? OR ? AND (rev = 1 OR dismissed = rev) THEN rev + 1 ELSE dismissed END WHERE ended = 0 AND `+where,
 		append([]any{ms(now), why, why == EndedStopped, byPerson(why)}, args...)...)
@@ -225,13 +243,16 @@ func (s *Store) DismissAllowance(ctx context.Context, id string, rev int64) erro
 }
 
 func (s *Store) SettleAllowances(ctx context.Context, clock func() time.Time, why func(Allowance, time.Time) string) (ended []Allowance, err error) {
-	if open, err := s.HasOpenAllowance(ctx); err != nil || !open {
+	// Persistent pairings need neither an expiry check nor a clock watermark.
+	const setup = `WHERE ended = 0 AND kind != 'pair'`
+	var open bool
+	if err := s.db.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM allowances `+setup+`)`).Scan(&open); err != nil || !open {
 		return nil, err
 	}
 	err = s.tx(ctx, func(tx *sql.Tx) error {
 		ended = ended[:0]
 		now := clock()
-		open, err := allowances(tx, `WHERE ended = 0 ORDER BY rowid`)
+		open, err := allowances(tx, setup+` ORDER BY rowid`)
 		if err != nil {
 			return err
 		}

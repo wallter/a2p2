@@ -25,6 +25,10 @@ func TestAllowTermsAPersonMayGive(t *testing.T) {
 		t    allowTerms
 		want string
 	}{
+		{"paired with one computer", allowTerms{store.AllowPair, named, 0, 0}, ""},
+		{"unbound pair", allowTerms{store.AllowPair, nil, 0, 0}, "one computer"},
+		{"multiple paired computers", allowTerms{store.AllowPair, []string{ruleOther, ruleThird}, 0, 0}, "one computer"},
+		{"a short-lived pair", allowTerms{store.AllowPair, named, 0, time.Hour}, "until stopped"},
 		{"one unnamed machine for an hour", allowTerms{store.AllowRoom, nil, 1, time.Hour}, ""},
 		{"unnamed for longer than an hour", allowTerms{store.AllowRoom, nil, 1, time.Hour + time.Second}, "needs the full id"},
 		{"named for seven days", allowTerms{store.AllowRoom, named, 1, AllowMax}, ""},
@@ -256,5 +260,63 @@ func TestAllowNetworkTakenBackOnlyWhenUnused(t *testing.T) {
 		if got := mayTakeBack(x, ruleNow); got != tc.want {
 			t.Errorf("%s: %v", tc.name, got)
 		}
+	}
+}
+
+func TestPairRequiresThePinnedPeerAndOrdinaryMembershipWithHistory(t *testing.T) {
+	t.Parallel()
+	a := store.Allowance{ID: store.PairIDPrefix + "id", Kind: store.AllowPair, Machines: []string{ruleOther}, Created: ruleNow, Expires: time.Unix(0, 0), Used: 9}
+	f := store.AllowanceFacts{Allowance: a, Now: ruleNow.Add(365 * 24 * time.Hour), OpenInvites: 4,
+		Invite:  store.Invite{Allowance: a.ID, Request: "q", Room: "r", Role: RoleMember, History: true, BoundKey: ruleOther},
+		Request: store.Request{ID: "q", Kind: string(core.EntryAdd), Action: ActionAdmit, Room: "r", Node: ruleOther, Role: RoleMember, History: true}}
+	r := roomFacts{SoleAdmin: true, CaughtUp: true}
+	p := Preview{Admin: ruleOther, Role: RoleMember, History: true}
+	for _, err := range []error{mayInvite(f, true), mayOpen(a, ruleOther, f.Now), mayApprove(f, r), mayJoin(f, p), mayUse(f, store.AllowJoin)} {
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	if mayNetwork(f) == nil || mayInvite(f, false) == nil || mayOpen(a, ruleThird, f.Now) == nil || mayDial(f, ruleThird) == nil {
+		t.Fatal("pairing widened networking, administration or peer scope")
+	}
+	for _, tc := range []struct {
+		role    string
+		history bool
+	}{{RoleMember, false}, {RoleAdmin, true}, {RoleAdmin, false}} {
+		bad := f
+		bad.Invite.Role, bad.Invite.History = tc.role, tc.history
+		if mayInvite(bad, true) == nil || mayApprove(bad, r) == nil {
+			t.Errorf("bad invite: %+v", tc)
+		}
+		bad = f
+		bad.Request.Role, bad.Request.History = tc.role, tc.history
+		if mayApprove(bad, r) == nil {
+			t.Errorf("bad request: %+v", tc)
+		}
+		if mayJoin(f, Preview{Admin: ruleOther, Role: tc.role, History: tc.history}) == nil || joinedAs(store.Join{Allowance: a.ID}, tc.role, tc.history) == "" {
+			t.Errorf("bad join: %+v", tc)
+		}
+	}
+	if joinedAs(store.Join{Allowance: a.ID}, RoleMember, true) != "" || joinedAs(store.Join{Allowance: "p_setup"}, RoleMember, true) == "" {
+		t.Fatal("mixed up pair and setup join terms")
+	}
+	wrong := f
+	wrong.Invite.BoundKey, wrong.Request.Node = ruleThird, ruleThird
+	if mayApprove(wrong, r) == nil {
+		t.Fatal("admitted a different peer")
+	}
+	wrong = f
+	wrong.Request.Room, wrong.Invite.Room = LocalLabel, LocalLabel
+	if mayInvite(wrong, true) == nil || mayApprove(wrong, r) == nil {
+		t.Fatal("admitted a peer to the local room")
+	}
+	f.OpenInvites = 5
+	if mayInvite(f, true) == nil {
+		t.Fatal("sixth pending invitation allowed")
+	}
+	f.OpenInvites = 0
+	f.Allowance.Ended, f.Allowance.Why = ruleNow, store.EndedStopped
+	if mayInvite(f, true) == nil || mayOpen(f.Allowance, ruleOther, f.Now) == nil || mayApprove(f, r) == nil || mayJoin(f, p) == nil || mayUse(f, store.AllowJoin) == nil {
+		t.Fatal("stopped pair granted permission")
 	}
 }

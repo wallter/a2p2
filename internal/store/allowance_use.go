@@ -145,10 +145,10 @@ func networkToTakeBack(tx *sql.Tx, now time.Time, rule func(NetworkTaken, time.T
 		x := NetworkTaken{Allowance: a, Decision: decision}
 		var until int64
 		if err := tx.QueryRow(`SELECT coalesce((SELECT max(i.expires_at) FROM room_invites i JOIN requests q ON q.id = i.request
-				WHERE i.allowance != '' AND q.state = ?2), 0),
-			EXISTS (SELECT 1 FROM joins WHERE allowance != '' AND state = ?3) OR
-			EXISTS (SELECT 1 FROM allowances b WHERE b.id != ?1 AND b.ended = 0) OR
-			EXISTS (SELECT 1 FROM allowances b, json_each(b.let_in) x WHERE b.id != ?1
+				WHERE i.allowance IN (SELECT id FROM allowances WHERE kind != 'pair') AND q.state = ?2), 0),
+			EXISTS (SELECT 1 FROM joins WHERE allowance IN (SELECT id FROM allowances WHERE kind != 'pair') AND state = ?3) OR
+			EXISTS (SELECT 1 FROM allowances b WHERE b.id != ?1 AND b.kind != 'pair' AND b.ended = 0) OR
+			EXISTS (SELECT 1 FROM allowances b, json_each(b.let_in) x WHERE b.id != ?1 AND b.kind != 'pair'
 				AND json_extract(x.value, '$.ms') >= ?4)`,
 			a.ID, RequestPending, JoinAccepted, ms(a.Created)).Scan(&until, &x.Needed); err != nil {
 			return "", err
@@ -242,9 +242,16 @@ func confirmedByPerson(tx *sql.Tx, id string, now time.Time) error {
 }
 
 func takePlace(tx *sql.Tx, a Allowance, x AllowedUse, now time.Time) error {
+	uses := append(a.LetIn, x)
+	if a.Kind == AllowPair && len(uses) > 10 {
+		uses = uses[len(uses)-10:]
+	}
 	if _, err := tx.Exec(`UPDATE allowances SET used = used + 1, let_in = ?, rev = rev + 1, seen = max(seen, ?) WHERE id = ?`,
-		jsonText(append(a.LetIn, x)), ms(now), a.ID); err != nil {
+		jsonText(uses), ms(now), a.ID); err != nil {
 		return err
+	}
+	if a.Kind == AllowPair {
+		return nil
 	}
 	return endAllowances(tx, now, EndedUsed, `id = ? AND used >= places`, a.ID)
 }

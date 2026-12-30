@@ -72,6 +72,23 @@ func (s *Surface) allowanceView(ctx context.Context, a store.Allowance) (Allowan
 }
 
 func allowanceText(a store.Allowance, label string) (title string, lines []string) {
+	if a.Kind == store.AllowPair {
+		title = "Room sharing with " + short(a.Machines[0])
+		if !a.Open() {
+			title += " ended " + display.DateTime(a.Ended) + " (" + a.Why + ")"
+		} else {
+			title += " until stopped"
+		}
+		lines = append(lines, "Paired "+display.DateTime(a.Created)+" with "+a.Machines[0], "New and existing rooms with retained history, members only.")
+		lines = append(lines, fmt.Sprintf("%d invites, %d uses (last %d shown)", a.Invites, a.Used, len(a.LetIn)))
+		for _, u := range a.LetIn {
+			lines = append(lines, fmt.Sprintf("Room %s at %s, %s", u.Room, display.DateTime(u.At()), allowedBy(a.Created, u.By)))
+		}
+		if a.Refusals > 0 {
+			lines = append(lines, fmt.Sprintf("%d refused, last reason: %s", a.Refusals, display.EscapeDisplay(a.Refusal)))
+		}
+		return title, lines
+	}
 	what := "permission to accept one invite"
 	if a.Kind == store.AllowRoom {
 		what = fmt.Sprintf("permission to let %d %s into room %s", a.Places, computers(a.Places), display.Isolate(display.EscapeDisplay(label)))

@@ -220,3 +220,110 @@ func TestAllowanceJoinTakesItsPlaceWhenItCompletes(t *testing.T) {
 		}
 	}
 }
+
+func TestPairReplacesOnlyTheSamePeerAndKeepsTenRecentUsesUntilStopped(t *testing.T) {
+	t.Parallel()
+	s, ctx := logStore(t)
+	peer := nodeOf(testKey("peer"))
+	pair := Allowance{ID: PairIDPrefix + "first", Kind: AllowPair, Machines: []string{peer}, Created: t0, Expires: time.Unix(0, 0)}
+	other := pair
+	other.ID, other.Machines = PairIDPrefix+"other", []string{nodeOf(testKey("other"))}
+	setup := Allowance{ID: "temporary", Kind: AllowJoin, Machines: pair.Machines, Places: 1, Created: t0, Expires: t0.Add(time.Hour)}
+	for _, a := range []Allowance{setup, pair, other} {
+		if err := s.AddAllowance(ctx, a); err != nil {
+			t.Fatal(err)
+		}
+	}
+	first := pair.ID
+	pair.ID = PairIDPrefix + "replacement"
+	if err := s.AddAllowance(ctx, pair); err != nil {
+		t.Fatal(err)
+	}
+	get := func(id string) Allowance {
+		t.Helper()
+		a, err := s.GetAllowance(ctx, id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return a
+	}
+	if get(first).Why != EndedReplaced || !get(setup.ID).Open() || !get(other.ID).Open() {
+		t.Fatal("pair replacement crossed peer or permission boundaries")
+	}
+	later := t0.Add(24 * time.Hour)
+	if ended, err := s.SettleAllowances(ctx, at(later), func(Allowance, time.Time) string { return EndedTime }); err != nil || len(ended) != 1 || ended[0].ID != setup.ID {
+		t.Fatalf("settled %+v, %v", ended, err)
+	}
+	if !get(pair.ID).Seen.Equal(t0) {
+		t.Fatal("periodic settlement rewrote a pairing")
+	}
+	for i := 0; i < 12; i++ {
+		j := Join{Invite: fmt.Sprint("i", i), Room: fmt.Sprint("r", i), Admin: peer, Role: "member", History: true, Created: later}
+		if _, added, err := s.AddAllowedJoin(ctx, j, under(pair.ID, yes)); err != nil || !added {
+			t.Fatalf("add join %d: %v", i, err)
+		}
+		if err := s.EndJoin(ctx, j.Invite, JoinSigned, "", later); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got := get(pair.ID); !got.Open() || got.Used != 12 || len(got.LetIn) != 10 || got.LetIn[0].Room != "r2" || got.LetIn[9].Room != "r11" {
+		t.Fatalf("after 12 uses: %+v", got)
+	}
+	if stopped, err := s.StopAllowances(ctx, pair.ID, later); err != nil || len(stopped) != 1 || stopped[0].Why != EndedStopped || !get(other.ID).Open() {
+		t.Fatalf("stop pair: %+v, %v", stopped, err)
+	}
+}
+
+func TestPairRejectsAmbiguousIDsAndInvalidTerms(t *testing.T) {
+	t.Parallel()
+	s, ctx := logStore(t)
+	for _, edit := range []func(*Allowance){
+		func(a *Allowance) { a.Kind = AllowJoin },
+		func(a *Allowance) { a.ID = "p_setup" },
+		func(a *Allowance) { a.Machines = nil },
+		func(a *Allowance) { a.Machines = []string{"short"} },
+		func(a *Allowance) { a.Net = "on" },
+		func(a *Allowance) { a.Room = logRoom },
+		func(a *Allowance) { a.Places = 1 },
+		func(a *Allowance) { a.Expires = t0.Add(time.Hour) },
+	} {
+		a := Allowance{ID: PairIDPrefix + "peer", Kind: AllowPair, Machines: []string{nodeOf(testKey("peer"))}, Created: t0, Expires: time.Unix(0, 0)}
+		edit(&a)
+		if err := s.AddAllowance(ctx, a); err == nil {
+			t.Fatalf("stored invalid terms: %+v", a)
+		}
+	}
+}
+
+func TestPairDoesNotKeepUnusedSetupNetworkingOn(t *testing.T) {
+	t.Parallel()
+	s, ctx := logStore(t)
+	a := testAllowance("setup")
+	if err := s.AddAllowance(ctx, a); err != nil {
+		t.Fatal(err)
+	}
+	on := Request{ID: "on", Kind: RequestNetwork, Action: "on", Created: t0, DecidedAt: t0}
+	if err := s.RecordAllowedDecision(ctx, on, under(a.ID, yes)); err != nil {
+		t.Fatal(err)
+	}
+	pair := Allowance{ID: PairIDPrefix + "peer", Kind: AllowPair, Machines: []string{nodeOf(testKey("peer"))}, Created: t0, Expires: time.Unix(0, 0)}
+	if err := s.AddAllowance(ctx, pair); err != nil {
+		t.Fatal(err)
+	}
+	later := t0.Add(time.Hour)
+	if _, err := s.StopAllowances(ctx, a.ID, later); err != nil {
+		t.Fatal(err)
+	}
+	off := Request{ID: "off", Kind: RequestNetwork, Action: "off", Created: later, DecidedAt: later}
+	id, err := s.TakeBackNetwork(ctx, off, at(later), func(x NetworkTaken, _ time.Time) bool { return !x.Needed })
+	if err != nil || id != a.ID {
+		t.Fatalf("take back: %s %v", id, err)
+	}
+	off.ID = "manual"
+	if err := s.RecordDecision(ctx, off); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := s.GetAllowance(ctx, pair.ID); err != nil || !got.Open() {
+		t.Fatalf("net off ended pair: %+v %v", got, err)
+	}
+}

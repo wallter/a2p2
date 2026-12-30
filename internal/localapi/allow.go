@@ -83,6 +83,7 @@ func (r AllowReq) ask() node.AllowAsk {
 }
 
 func allowRoutes(calls CallTable, s *node.Surface) {
+	pairRoutes(calls, s)
 	handle(calls, "allow/offer", func(ctx context.Context, r AllowReq) (AllowOfferResp, error) {
 
 		if r.Seconds < 0 || r.Seconds > int64(node.AllowMax/time.Second) {

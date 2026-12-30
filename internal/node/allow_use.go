@@ -6,6 +6,7 @@ import (
 	"errors"
 	"log/slog"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/wallter/a2p2/internal/core"
@@ -59,7 +60,9 @@ func (r *Rooms) refused(ctx context.Context, id string, err error, again bool) e
 }
 
 func (s *Surface) AllowedNet(ctx context.Context, by string, want Network) (Network, error) {
-	state := func(a store.Allowance) bool { return a.Net == "" || want.State == "" || a.Net == want.State }
+	state := func(a store.Allowance) bool {
+		return a.Kind != store.AllowPair && (a.Net == "" || want.State == "" || a.Net == want.State)
+	}
 	a, err := s.openAllowance(ctx, func(a store.Allowance) bool {
 		return state(a) && (want.Listen == "" || a.Listen == want.Listen)
 	}, state)
@@ -104,6 +107,10 @@ func (s *Surface) AllowedInvite(ctx context.Context, by, room string) (Invitatio
 	if err != nil {
 		return Invitation{}, err
 	}
+	return s.inviteUnder(ctx, by, id, a)
+}
+
+func (s *Surface) inviteUnder(ctx context.Context, by, id string, a store.Allowance) (Invitation, error) {
 	_, addrs, err := s.inviteTarget(ctx, id)
 	if err != nil {
 		return Invitation{}, err
@@ -111,11 +118,11 @@ func (s *Surface) AllowedInvite(ctx context.Context, by, room string) (Invitatio
 	r := s.r
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	inv, token, err := r.draftInvite(id, RoleMember, false, addrs)
+	inv, token, err := r.draftInvite(id, RoleMember, a.Kind == store.AllowPair, addrs)
 	if err != nil {
 		return Invitation{}, err
 	}
-	if inv.Expires = inv.Created.Add(AllowInviteTTL); inv.Expires.After(a.Expires) {
+	if inv.Expires = inv.Created.Add(AllowInviteTTL); a.Kind != store.AllowPair && inv.Expires.After(a.Expires) {
 		inv.Expires = a.Expires
 	}
 	sole := r.soleAdmin(r.rooms[id])
@@ -124,7 +131,7 @@ func (s *Surface) AllowedInvite(ctx context.Context, by, room string) (Invitatio
 		return Invitation{}, r.refused(ctx, a.ID, err, false)
 	}
 	slog.Warn("invite made "+allowedBy(a.Created, u.By), "permission", a.ID, "room", id)
-	return Invitation{Token: token, Expires: inv.Expires, Room: id, Role: inv.Role}, nil
+	return Invitation{Token: token, Expires: inv.Expires, Room: id, Role: inv.Role, History: inv.History}, nil
 }
 
 func (r *Rooms) openRefused(ctx context.Context, id string, err error) string {
@@ -210,12 +217,16 @@ func joinEnded(rec store.Join, admin string) (JoinOutcome, bool) {
 	}
 	o := JoinOutcome{State: endedStates[rec.State], Room: rec.Room, Reason: rec.Reason}
 	if o.State == wire.JoinStateSigned {
-		o.Role = RoleMember
+		o.Role, o.History = RoleMember, rec.History
 	}
 	return o, true
 }
 
 func (s *Surface) AllowedJoin(ctx context.Context, by, token string, wait time.Duration) (JoinOutcome, error) {
+	return s.joinUnder(ctx, by, token, wait, store.Allowance{})
+}
+
+func (s *Surface) joinUnder(ctx context.Context, by, token string, wait time.Duration, pair store.Allowance) (JoinOutcome, error) {
 	if s.j == nil {
 		return JoinOutcome{}, userErr("joining is not available")
 	}
@@ -228,21 +239,30 @@ func (s *Surface) AllowedJoin(ctx context.Context, by, token string, wait time.D
 	if err != nil && !errors.Is(err, store.ErrNotFound) {
 		return JoinOutcome{}, err
 	}
+	if rec.Allowance != "" && (pair.ID != "") != strings.HasPrefix(rec.Allowance, store.PairIDPrefix) {
+		return JoinOutcome{}, ErrNoPermission
+	}
 	if o, ok := joinEnded(rec, admin); ok {
 		return o, nil
 	}
 	began := rec.Allowance != "" && rec.State == store.JoinAccepted
 	var u store.Under
 	if began {
+		if pair.ID != "" && rec.Allowance != pair.ID {
+			return JoinOutcome{}, ErrNoPermission
+		}
 		if rec.Admin != admin {
 			return JoinOutcome{}, s.r.refused(ctx, rec.Allowance, uncovered(whyAdmin+admin), false)
 		}
 		u = s.r.under(store.Allowance{ID: rec.Allowance}, by, nil)
 	} else {
-		join := func(a store.Allowance) bool { return a.Kind == store.AllowJoin }
-		a, err := s.openAllowance(ctx, func(a store.Allowance) bool { return join(a) && slices.Contains(a.Machines, admin) }, join)
-		if err != nil {
-			return JoinOutcome{}, err
+		a := pair
+		if a.ID == "" {
+			join := func(a store.Allowance) bool { return a.Kind == store.AllowJoin }
+			a, err = s.openAllowance(ctx, func(a store.Allowance) bool { return join(a) && slices.Contains(a.Machines, admin) }, join)
+			if err != nil {
+				return JoinOutcome{}, err
+			}
 		}
 		u = s.r.under(a, by, func(f store.AllowanceFacts) error { return mayDial(f, admin) })
 		if err := s.m.st.CheckAllowance(ctx, u); err != nil {

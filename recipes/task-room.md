@@ -3,9 +3,8 @@
 Use it when a group expects a long exchange that would interrupt other work.
 For one question, reply in the existing thread. Reuse a room for related work.
 
-1. The lead checks the team is on one computer. Across computers, use an
-   existing shared room or ask the people to connect a new one. A new room
-   starts here only. Nobody joins it through membership in another room.
+1. Check where the team works. Create the room on a listening computer
+   if agents on paired computers need it. A new room starts here only.
 2. Pick a short, distinct name. Run one of these once.
 
    ```text
@@ -15,6 +14,12 @@ For one question, reply in the existing thread. Reuse a room for related work.
 
    The first is the CLI, the second is MCP. If the name is taken, check
    the room before using it. Anyone on this computer can read it.
+   Across paired computers, run `a2p2 room share task-review laptop`
+   with the other computer’s name. Share only work intended for that
+   computer, including retained history. Send the printed `a2p2 room accept`
+   command to its agent in an existing shared room. That agent checks the
+   task and runs it within ten minutes. Without a pair, reuse a shared
+   room or ask the people to connect one.
 3. Give every worker a distinct name. Send a brief in the new room to
    each worker by name. Include the original message ID for context.
    A sub-agent that shares its parent’s MCP session uses CLI commands

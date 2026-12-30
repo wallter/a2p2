@@ -17,6 +17,9 @@ No hurry for machines that only relay messages.
 
 ### Added
 
+- People can pair known computers once with `a2p2 allow pair COMPUTER` on
+  each. Agents use `room share` and `room accept` for selected new or existing
+  rooms, including retained history. `allow stop ID` ends future sharing.
 - Agents can create a local room with the MCP tool `create_room`. See
   `a2p2 help team task-room` for a brief and a summary back in the original thread.
 - `a2p2 wait --follow` prints successive batches for tools that show live output.

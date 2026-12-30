@@ -54,6 +54,31 @@ release it before saving. The address
 book serializes each snapshot with its write, so a delayed removal
 cannot erase an address learned after the member rejoined.
 
+**Room sharing between known computers (D258).** At each terminal a person
+runs `allow pair COMPUTER` and checks the full key in the offer. Only a
+unique match in a shared room is eligible. The confirmation is checked
+against a fresh offer. A pair is a local allowance of kind `pair` naming
+one key, with no room, place limit, networking grant or expiry. A new pairing
+for the same key replaces it. Its id starts with `p_pair_`, so even a join
+that resumes after a restart checks the terms of a paired join. A downgrade
+to a version that knows only setup will end the permission at its zero expiry.
+
+An agent explicitly selects a shareable room and a peer. The sharing computer
+must be the only admin and must already listen. Local rooms and current or
+former members are excluded. Up to five invitations per pair may be open for
+ten minutes each. Only the named TLS key may bind one. The reference carries
+the admin's short id and the random invitation value. The accepting agent
+uses the corresponding local pairing and known addresses to construct the
+ordinary token. Both computers still need a shared room. No automatic action
+follows from receiving a reference in a message.
+
+The same transaction checks as for setup apply, with one difference in
+membership terms. Only a member with retained history is allowed. Neither
+an admin role nor Remote Control is granted. `allow list` shows the latest ten
+uses and `allow stop ID` stops further use. The decision to accept is made
+when the join is recorded. A join already accepted can finish. Stopping does
+not remove members, revoke copies or end other permissions.
+
 **Setup permissions: a confirmation given in advance (D98).** A person may
 allow, at a terminal on each computer, that agents connect them while
 nobody is there. A permission is a row of the local table `allowances`: for

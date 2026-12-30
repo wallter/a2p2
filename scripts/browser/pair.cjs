@@ -40,7 +40,27 @@ module.exports = async function pair(s) {
     await until("the room counts two machines", async () => (await page.getByText("2 machines").count()) > 0);
     await fits(page, "a shared room");
     await shot(s, "17-shared");
+    if (size === "wide") await shareTasks(host, joiner);
   } finally {
     joiner.close();
   }
 };
+
+// Initial room membership gave neither computer a pairing. Approve once on
+// each terminal, then let the agents connect two rooms over the same link.
+async function shareTasks(host, joiner) {
+  await host.terminal("allow", "pair", "beta");
+  await joiner.terminal("allow", "pair", "alpha");
+  for (const room of ["planning", "review"]) {
+    host.cli("room", "create", room);
+    const before = "Before sharing " + room;
+    host.send("lead", "--room", room, before);
+    const { reference } = host.json("room", "share", room, "beta", "--as", "lead");
+    assert.ok(reference);
+    host.send("lead", "--room", "design-review", "--to", "reviewer", "a2p2 room accept " + reference);
+    await until("the other agent gets the share", () => joiner.inbox("reviewer").some(m => m.text?.includes(reference)));
+    const result = joiner.json("room", "accept", reference, "--as", "reviewer");
+    assert.equal(result.state, "signed");
+    await until("the joined computer reads retained history", () => joiner.cli("history", "--room", room).includes(before));
+  }
+}

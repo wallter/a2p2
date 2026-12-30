@@ -270,6 +270,7 @@ date. Append a new entry at the end of the file, with its index row.
 | D255 | When a peer was last heard is kept in memory | 2026-12-26 | current | [here](#d255) |
 | D256 | An approved file is linked, not copied | 2026-12-26 | current | [here](#d256) |
 | D257 | Agents can open a local task room through MCP | 2026-12-30 | current | [here](#d257) |
+| D258 | Pair two known computers for repeated room sharing | 2026-12-30 | current | [here](#d258) |
 
 ## Entries in full
 
@@ -892,3 +893,17 @@ without requiring a shell or waking everyone there.
 **Rejected.** Automatic rooms for every brief add clutter. Inheriting members
 from another room would bypass the person's decision to connect computers.
 **Revisit if** teams need linked rooms with a shared lifetime or membership.
+
+<a id="d258"></a>
+## D258. Pair known computers for room sharing (2026-12-30)
+
+Repeated approvals made agents keep unrelated tasks in one busy room.
+A person runs `allow pair COMPUTER` once at each end. A new kind of local
+allowance pins one current peer key until stopped. Agents use `room share`
+and `room accept` for one selected room at a time, including retained
+history, as members only. Reuse the signed join, a ten-minute invitation
+bound to that peer, and existing permission audit and stop controls.
+A compact reference uses the paired admin's known addresses. No new wire
+operation. Mere membership, a machine name or a message never grants trust.
+Keep temporary setup and Remote Control separate. Revisit if a task needs
+a narrower history policy or disconnected computers need a rendezvous.

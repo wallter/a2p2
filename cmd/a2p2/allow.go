@@ -17,6 +17,8 @@ import (
 func allowCmd(c *cmd, args []string) error {
 	verb, args := verbOf(args)
 	switch verb {
+	case "pair":
+		return allowPair(c, args)
 	case "setup":
 		return allowSetup(c, args)
 	case "remote", "device":
@@ -38,7 +40,7 @@ func allowCmd(c *cmd, args []string) error {
 		if err := c.parseWords(args, 0); err != nil {
 			return err
 		}
-		return misused("allow", "a2p2 allow needs one of setup, remote, device, list or stop")
+		return misused("allow", "a2p2 allow needs one of setup, pair, remote, device, list or stop")
 	}
 	return misused("allow", "there is no a2p2 allow %s", verb)
 }

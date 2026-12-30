@@ -19,6 +19,9 @@ func invite(c *cmd, args []string) error {
 func room(c *cmd, args []string) error { return roomWith(c, args, false) }
 
 func roomWith(c *cmd, args []string, invite bool) error {
+	if verb, _ := verbOf(args); !invite && (verb == "share" || verb == "accept") {
+		c.fs.StringVar(c.as, "as", "", "act as this agent label")
+	}
 	var history, member, admin *bool
 	if invite {
 		history = c.fs.Bool("history", false, "invite: the joiner may read earlier history")
@@ -111,6 +114,10 @@ func roomWith(c *cmd, args []string, invite bool) error {
 				}
 			}
 		})
+	case rest[0] == "share" && len(rest) == 3:
+		return shareRoom(c, rest[1], rest[2])
+	case rest[0] == "accept" && len(rest) == 2:
+		return acceptRoom(c, rest[1])
 	case rest[0] == "create" && len(rest) == 2:
 		var r localapi.Room
 		return c.call("room/create", localapi.RoomReq{Room: rest[1]}, &r, func(out io.Writer) {
