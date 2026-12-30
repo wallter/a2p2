@@ -22,7 +22,7 @@
       <rect x="16" y="18" width="104" height="85" rx="12" fill="url(#scan)"/>
       <path d="M27 37Q27 28 36 28H50" stroke="#59605a" stroke-width="4"/>
       <path d="M72 123h47" stroke-width="6"/>
-      <rect x="14" y="118" width="11" height="10" rx="2" fill="#ff733c" stroke-width="2"/>
+      <rect x="14" y="118" width="11" height="10" rx="2" fill="#57b6bd" stroke-width="2"/>
       <path d="M35 121h17m-17 4h10" stroke-width="1.6"/>
     </g>
     <path d="M73 4Q143 29 148 11T196 8Q210 12 185 29" stroke-width="4"/>
@@ -32,28 +32,28 @@
     <g transform="matrix(.88 -.315 .88 .315 95 63)" stroke-width="1.8">
       <rect width="130" height="52" fill="url(#keys)"/>
       <rect x="27" y="40" width="63" height="11" rx="2" fill="#fffef3"/>
-      <rect x="105" y="14" width="24" height="11" rx="2" fill="#ff733c"/>
+      <rect x="105" y="14" width="24" height="11" rx="2" fill="#57b6bd"/>
     </g>
   </g>
-  <g id="spark"><path d="M0-12Q0 0 10 0Q0 0 0 12Q0 0-10 0Q0 0 0-12Z" fill="#ff733c" stroke="#ff733c"/></g>
+  <g id="spark"><path d="M0-12Q0 0 10 0Q0 0 0 12Q0 0-10 0Q0 0 0-12Z" fill="#57b6bd" stroke="#57b6bd"/></g>
 </defs>
 <path d="M30 350L412 213 697 312 334 454Z" fill="url(#dots)" stroke="none" opacity=".53"/>
-<!-- Orange patch cable and two strain reliefs. -->
+<!-- Teal patch cable and two strain reliefs. -->
 <g stroke-width="12">
   <path id="link" d="M611 256C738 298 679 363 562 354S510 457 432 464C351 476 310 420 231 454S-3 426 73 369"/>
-  <use href="#link" stroke="#ff733c" stroke-width="6"/>
+  <use href="#link" stroke="#57b6bd" stroke-width="6"/>
 </g>
 <use href="#computer" transform="translate(570 277) scale(-.91 .91)"/>
 <path d="M-25 0h50M0-25v50M-18-18l36 36m-36 0 36-36" transform="matrix(.91 .33 0 .91 484 179)" stroke="#a5eac1" stroke-width="9" stroke-linecap="butt"/>
 <use href="#computer" transform="translate(138 363)"/>
 <path d="M-28-16L-12 0-28 16M0 16h24" transform="matrix(1 -.36 0 1 232 255)" stroke="#a4cfff" stroke-width="8" stroke-linecap="square"/>
-<path d="M215 94Q306 -17 449 78" stroke="#ff6933" stroke-dasharray="3 10" stroke-width="4"/>
+<path d="M215 94Q306 -17 449 78" stroke="#31859a" stroke-dasharray="3 10" stroke-width="4"/>
 <g transform="translate(332 56) rotate(-10)">
   <rect x="-40" y="-23" width="87" height="61" rx="7" fill="#20221f"/>
-  <rect x="-44" y="-29" width="87" height="61" rx="7" fill="#ff733c"/>
+  <rect x="-44" y="-29" width="87" height="61" rx="7" fill="#57b6bd"/>
   <path d="M-41 28L-9-1H8L40 28" stroke-width="2.5"/>
-  <path d="M-42-25L-6 4Q0 9 6 4L41-25" fill="#ff976b"/>
+  <path d="M-42-25L-6 4Q0 9 6 4L41-25" fill="#9ae8dc"/>
 </g>
 <use href="#spark" x="98" y="94"/><use href="#spark" x="658" y="69"/><use href="#spark" x="340" y="204"/>
-<g stroke="#ff6933" stroke-width="4"><path d="M26 152l-12-8m27-7-4-15m631 1 14-8m-2 26h16"/></g>
+<g stroke="#31859a" stroke-width="4"><path d="M26 152l-12-8m27-7-4-15m631 1 14-8m-2 26h16"/></g>
 </svg>

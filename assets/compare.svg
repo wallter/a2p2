@@ -7,18 +7,18 @@
     <ellipse cy="164" rx="104" ry="16" fill="#d0d0c3"/>
     <path d="M-104 164C-85 184 85 184 104 164Q84 219 0 219T-104 164Z" fill="#fffdef"/>
     <path d="M-94 181Q-20 202 93 181Q74 218 0 219T-94 181Z" fill="url(#lines)" stroke="none"/>
-    <circle r="10" fill="#ff733c"/>
+    <circle r="10" fill="#57b6bd"/>
   </g>
-  <path id="spark" d="M0-13Q0 0 12 0Q0 0 0 13Q0 0-12 0Q0 0 0-13Z" fill="#ff733c" stroke="#ff733c"/>
+  <path id="spark" d="M0-13Q0 0 12 0Q0 0 0 13Q0 0-12 0Q0 0 0-13Z" fill="#57b6bd" stroke="#57b6bd"/>
 </defs>
 <ellipse cx="310" cy="288" rx="290" ry="55" fill="url(#dots)" stroke="none"/>
 <path d="M217 302V285H403V302Q312 332 217 302Z" fill="#bcbeb1"/>
 <path d="M217 285L261 257H359L403 285Q312 314 217 285Z" fill="#fffdef"/>
-<path d="M276 272L298 48Q310 4 322 48L344 272Q313 289 276 272Z" fill="#ff733c"/>
-<path d="M316 44L335 273" stroke="#ffac7d" stroke-width="6"/>
+<path d="M276 272L298 48Q310 4 322 48L344 272Q313 289 276 272Z" fill="#57b6bd"/>
+<path d="M316 44L335 273" stroke="#a8e7de" stroke-width="6"/>
 <path d="M310 125V250" stroke-width="7"/>
 <rect x="107" y="64" width="406" height="22" rx="11" fill="#fffdef"/>
-<circle cx="310" cy="75" r="30" fill="#ff733c"/><circle cx="310" cy="75" r="13" fill="#fffdef"/>
+<circle cx="310" cy="75" r="30" fill="#57b6bd"/><circle cx="310" cy="75" r="13" fill="#fffdef"/>
 <use href="#pan" x="120" y="75"/><use href="#pan" x="500" y="75"/>
 <g transform="translate(120 193) rotate(-9)">
   <rect x="-53" y="-37" width="118" height="86" rx="11" fill="#20221f"/>
@@ -32,5 +32,5 @@
   <path d="M-58-39L-6 3Q0 8 6 3L58-39" fill="#c4efcf"/>
 </g>
 <use href="#spark" x="46" y="104"/><use href="#spark" x="416" y="29"/><use href="#spark" x="395" y="195"/>
-<path d="M64 60L43 49M81 43L72 22M547 67L567 57M541 42L551 25" stroke="#ff733c" stroke-width="5"/>
+<path d="M64 60L43 49M81 43L72 22M547 67L567 57M541 42L551 25" stroke="#57b6bd" stroke-width="5"/>
 </svg>
