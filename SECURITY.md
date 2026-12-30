@@ -218,8 +218,9 @@ OS user is not kept out. These are guard rails against mistakes and steered agen
   take for you. In a shell that a known harness marks as its agent's it acts as that
   agent. Elsewhere what sends or marks mail acts as you only at a terminal. `a2p2 ui`,
   whose address lets the page act as you, is refused in an agent's shell and away from a
-  terminal. `--person` overrides these refusals and lets a script run `a2p2 join` without a
-  question, though not in an agent's shell. `status` and `doctor` show how
+  terminal. Outside agent shells, `--person` lets scripts use those commands without
+  a terminal and run `a2p2 join` without a question. A recognised agent shell refuses
+  `--person` even at a terminal. `status` and `doctor` show how
   often it was used since the daemon started ([the
   rules](docs/design/07-trust-changes.md)). This is not a boundary: a program can pass
   `--person`, drive a terminal, unset the variables, call the socket or act as another

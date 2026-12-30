@@ -80,8 +80,8 @@ a reload, until the send succeeds. The daemon hashes it, apart from those of the
 and the other computer does one key once. The Link never repeats a call by itself.
 
 **The terminal.** Everything is under `a2p2 remote`, for the person only: refused in an
-agent's shell and without a terminal, unless `--person`, which `a2p2 status` counts and which neither shows nor
-answers permission prompts. There is no MCP tool. `a2p2 remote` alone asks each ready computer
+agent's shell even with `--person`. Outside agent shells this flag permits unattended use,
+which `a2p2 status` counts. Unattended commands can neither show nor answer permission prompts. There is no MCP tool. `a2p2 remote` alone asks each ready computer
 for its prompts, mail and sessions, four computers at a time, and prints what waits with the
 command to answer (D244). Those commands hold the start of the computer's id, never its name,
 and a message's id only if it is hexadecimal: both would otherwise be words of the other

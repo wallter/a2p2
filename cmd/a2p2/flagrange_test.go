@@ -49,11 +49,13 @@ func TestAgentShellNoticeNamesTheLabelActuallyUsedAndOnlyWithoutAs(t *testing.T)
 		{"send", "--as", "tester", "--room", "team", "hello"},
 		{"inbox", "--as", "tester", "--peek", "--room", "team"},
 		{"history", "--as", "tester", "--room", "team"},
-		{"send", "--person", "--room", "team", "by the person"},
 	} {
 		if _, serr, err := d.run(t, false, "", args[0], args[1:]...); err != nil || strings.Contains(serr, "acting as") {
 			t.Fatalf("%v: %q %v", args, serr, err)
 		}
+	}
+	if _, serr, err := d.run(t, false, "", "send", "--person", "--room", "team", "by the person"); err == nil || strings.Contains(serr, "acting as") {
+		t.Fatalf("rejected --person: %q %v", serr, err)
 	}
 	_, serr, err := d.run(t, false, "", "inbox", "--peek", "--room", "team")
 	if err != nil || !strings.Contains(serr, "acting as claude-agent-proj@") || strings.Contains(serr, "tester") {

@@ -407,7 +407,7 @@ default.
   `remote sessions COMPUTER`, `remote history COMPUTER [TEXT]` (`--room`, `-n`, `--before`) and
   `remote send COMPUTER TEXT` (`--to`, `--room`, `--reply-to`, `--client-ref`) do there what the
   commands of the same names do here, and `--json` prints that computer's result. They act as
-  the person: refused in an agent's shell or without a terminal unless `--person`
+  the person. Agent shells refuse them. Elsewhere they need a terminal or `--person`
   ([design](../design/13b-remote-use.md)).
 - `remote answer COMPUTER ID` shows one permission prompt whole and asks: `yes` allows it once, `no` denies it, anything
   else leaves it open. The computer is looked up once and named above the question. `--person` is not enough, neither
@@ -543,7 +543,9 @@ or `keep`; `send` or `ask`, D102) and the
 approval step of `join` require a terminal on stdin. Without one, `join`
 prints the preview and stops. Without `--as`, `send`, `ack` and an
 `inbox` that marks entries seen act as the person only at a terminal or
-with `--person`; away from a terminal or in an agent's shell `register`
+with `--person`. Recognised agent shells refuse `--person` even at a terminal
+(`not_allowed` for a person flag rejected by the shell check).
+Outside those shells, away from a terminal, `register`
 then carries `unattended` (the command), which the daemon logs and
 counts: `status` then carries `unattended` `{"count","last","command"}`,
 the uses since the daemon started (absent when none). In an
@@ -555,8 +557,8 @@ none. A shell with the variables of two harnesses is refused without `--as` or
 `A2P2_NAME`. `a2p2 whoami [--all] [--name NAME]` prints this agent as `status --agent` does; with
 `--name` it names the session first, and it refuses where the session is not known
 or `A2P2_NAME` says another name. An empty `--as` is refused. `status --json`
-leaves out `ui`; `ui --print` gives it, at a terminal outside an agent's
-shell or with `--person` (then logged as `unattended` `ui`).
+leaves out `ui`. Outside agent shells, `ui --print` gives it at a terminal
+or with `--person` (then logged as `unattended` `ui`).
 
 A stdout error returned while printing a daemon reply to `send`, `trace`,
 `history` or `status` exits 1 in text and JSON modes. An action

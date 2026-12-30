@@ -48,11 +48,17 @@ func remoteCmd(c *cmd, args []string) error {
 		if err := c.parseWords(args, 0); err != nil {
 			return err
 		}
+		if err := c.checkPersonFlag(); err != nil {
+			return err
+		}
 		return remoteLog(c)
 	case "door":
 		origin := c.scopeFlag("origin", "with on: the address that the phone opens, https://NAME")
 		owner := c.scopeFlag("owner", "with on: your Tailscale login; nobody else gets as far as the code")
 		if err := c.parseWords(args, 1); err != nil {
+			return err
+		}
+		if err := c.checkPersonFlag(); err != nil {
 			return err
 		}
 		return doorCmd(c, c.fs.Arg(0), *origin, *owner)

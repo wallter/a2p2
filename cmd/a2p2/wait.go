@@ -73,6 +73,9 @@ func waitCmd(c *cmd, args []string) (err error) {
 	case *follow && goesNowhere(c.stdout()):
 		return flagError("--follow needs output that a reader can see; sending it to /dev/null only signals mail")
 	}
+	if err := c.checkPersonFlag(); err != nil {
+		return err
+	}
 	if shell, _ := agentShell(); *c.as == "" && (shell == "" || c.asSet() || *c.person) {
 		return usagef("a2p2 wait needs --as LABEL outside an agent's shell: the mailbox it waits for")
 	}

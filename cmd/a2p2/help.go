@@ -51,7 +51,7 @@ var commandGroups = []struct {
 	{"Setting up", []commandHelp{
 		{"install", installSynopsis("install"), "Connect a harness to a2p2: its MCP server and hooks."},
 		{"uninstall", installSynopsis("uninstall"), "Remove what install added to a harness's settings. Without the record of an install, what runs a2p2 is removed.\n  --all takes every harness, stops the daemon and names the two paths left for you to delete."},
-		{"ui", "a2p2 ui [--print]", "Open the local web page; --print only prints its address. The address works once, within 30 seconds: do not log or share it.\n  Over SSH nothing is opened, and it says how to reach the page from your own computer. At a terminal only, never in an agent's shell, unless --person is given."},
+		{"ui", "a2p2 ui [--print]", "Open the local web page; --print only prints its address. The address works once, within 30 seconds: do not log or share it.\n  Over SSH nothing is opened, and it says how to reach the page from your own computer. Outside agent shells only. Without a terminal a script needs --person."},
 		{"doctor", "a2p2 doctor [--wait SECONDS]", "Check the daemon and each harness connection, say what waits for you and what to fix. It shows a short line for each of the newest waiting things; --json has all of their text. --wait only waits for a question, request or room problem and lists all."},
 	}},
 	{"Talking", []commandHelp{
@@ -99,7 +99,7 @@ var commandGroups = []struct {
 				"  At a terminal only. a2p2 allow stop ends it."},
 		{"remote", "a2p2 remote", "What waits for you at your other computers that allowed this one (a2p2 allow remote, there): permission prompts,\n" +
 			"  questions and sessions that wait, each with the command to answer. It marks nothing as read. It acts as you, so it needs your own terminal\n" +
-			"  or --person; permission prompts need the right approve there, and the terminal. COMPUTER is a name or the start of an id."},
+			"  or --person outside agent shells. Permission prompts need the right approve there, and the terminal. COMPUTER is a name or the start of an id."},
 		{"remote sessions", "a2p2 remote sessions COMPUTER", "The agent sessions open there, as a2p2 sessions shows those here."},
 		{"remote history", "a2p2 remote history COMPUTER [TEXT]", "Earlier messages there, or those that hold TEXT. Nothing is marked as read."},
 		{"remote send", "a2p2 remote send COMPUTER [--to AGENT] [--room R] [--reply-to ID] TEXT", "Write as you there. Repeat a send that may have failed with the --client-ref it named: it is written once."},
@@ -163,8 +163,8 @@ var usage = func() string {
 a2p2 COMMAND -h says what a command does and lists its flags.
 To lead, review or hand off work between agents: a2p2 help team [NAME]
 To send, fetch or manage attachments: a2p2 help files
-In an agent's shell a command acts as that agent. A script names itself with --as LABEL; away from
-a terminal, send, ack and inbox act as the person only with --person, which the daemon log records.
+An agent shell acts as the agent and refuses --person. Scripts can use --as LABEL.
+Outside agent shells, unattended send, ack and inbox as the person need --person, which is logged.
 IDs: message IDs take a 12-to-64-hex-character prefix; machine and request IDs take 8 or more.
 Most commands accept --json. State lives in $A2P2_HOME (default ~/.a2p2).
 Docs and source: https://github.com/wallter/a2p2

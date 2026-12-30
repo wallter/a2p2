@@ -271,23 +271,22 @@ func TestAgentShellGetsTheAgentsIdentityNotThePersons(t *testing.T) {
 	}
 }
 
-func TestPersonFlagInAnAgentShellIsLoggedEvenAtATerminal(t *testing.T) {
-	var log lockedBuffer
-	old := slog.Default()
-	slog.SetDefault(slog.New(slog.NewTextHandler(&log, nil)))
-	t.Cleanup(func() { slog.SetDefault(old) })
+func TestPersonFlagIsRefusedInAnAgentShell(t *testing.T) {
 	d := newDaemonForCLI(t)
 	ask := d.askThePerson(t, "Ship it?")
-	inShell(t, map[string]string{"CLAUDECODE": "1"})
-	if _, _, err := d.run(t, true, "", "send", "--person", "--room", "team", "--reply-to", ask, "yes"); err != nil {
-		t.Fatal(err)
+	for _, sh := range agentShells {
+		for _, atTerminal := range []bool{false, true} {
+			inShell(t, map[string]string{sh.env: "1"})
+			_, _, err := d.run(t, atTerminal, "", "send", "--person", "--room", "team", "--reply-to", ask, "yes")
+			if errorCode(err) != node.ErrorNotAllowed || !strings.Contains(err.Error(), "--person is refused") || !strings.Contains(err.Error(), sh.env+" is set") {
+				t.Fatalf("%s terminal=%v: %v", sh.env, atTerminal, err)
+			}
+		}
 	}
-	if got := log.String(); !strings.Contains(got, "acting as the person with --person") || !strings.Contains(got, "command=send") {
-		t.Fatalf("not recorded: %q", got)
-	}
-	out, _, _ := d.run(t, false, "", "history", "--room", "team")
-	if !strings.Contains(out, "  "+d.s.HumanID()+" ") {
-		t.Fatalf("history: %q", out)
+	inShell(t, nil)
+	out, _, err := d.run(t, true, "", "inbox", "--peek", "--room", "team")
+	if err != nil || !strings.Contains(out, "Ship it?") || !d.asked(t, ask) {
+		t.Fatalf("the refused sends changed the person's inbox: %q %v", out, err)
 	}
 }
 
@@ -327,6 +326,10 @@ func TestUIGivesThePagesAddressOnlyWhereThePersonIs(t *testing.T) {
 		t.Fatalf("logged at a terminal: %q", log.String())
 	}
 	inShell(t, map[string]string{"CLAUDECODE": "1"})
+	if out, _, err := d.run(t, false, "", "ui", "--print", "--person"); errorCode(err) != node.ErrorNotAllowed || out != "" {
+		t.Fatalf("in agent shell: %q %v", out, err)
+	}
+	inShell(t, nil)
 	if out, _, err := d.run(t, false, "", "ui", "--print", "--person"); err != nil || out != url+"\n" {
 		t.Fatalf("--person: %q %v", out, err)
 	}

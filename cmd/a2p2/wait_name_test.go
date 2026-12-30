@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/wallter/a2p2/internal/mailwait"
+	"github.com/wallter/a2p2/internal/node"
 )
 
 func TestWaitTakesItsNameFromAnAgentsShellAsInboxDoes(t *testing.T) {
@@ -31,10 +32,11 @@ func TestWaitTakesItsNameFromAnAgentsShellAsInboxDoes(t *testing.T) {
 			t.Fatalf("%q: %q %q %v", want, out.String(), errOut.String(), err)
 		}
 	}
-	for _, args := range [][]string{{"--as", ""}, {"--person"}} {
-		if _, _, err := d.run(t, false, "", "wait", append(args, "--wait", "1")...); !errors.Is(err, errUsage) {
-			t.Errorf("%v: %v", args, err)
-		}
+	if _, _, err := d.run(t, false, "", "wait", "--as", "", "--wait", "1"); !errors.Is(err, errUsage) {
+		t.Errorf("empty --as: %v", err)
+	}
+	if _, _, err := d.run(t, false, "", "wait", "--person", "--wait", "1"); errorCode(err) != node.ErrorNotAllowed {
+		t.Errorf("--person: %v", err)
 	}
 }
 

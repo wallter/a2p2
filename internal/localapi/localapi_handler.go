@@ -31,7 +31,7 @@ func Calls(s *node.Surface, info Info) CallTable {
 		if err == nil && r.Unattended != "" && a.Label == node.HumanLabel {
 			command := core.CleanLabel(r.Unattended)
 			info.Uses.add(command, time.Now())
-			slog.Warn("acting as the person with --person, away from a terminal or in an agent's shell", "command", command, "agent", a.ID)
+			slog.Warn("acting as the person with --person, unattended", "command", command, "agent", a.ID)
 		}
 		return a, err
 	})

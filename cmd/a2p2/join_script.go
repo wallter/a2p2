@@ -19,8 +19,8 @@ func (c *cmd) joinScript(token string) (bool, error) {
 	if !*c.person {
 		return false, nil
 	}
-	if _, env := agentShell(); env != "" {
-		return false, refusal(node.ErrorNotAllowed, "a2p2 join --person is for the script that sets up a server, and this shell belongs to an agent (%s is set)", env)
+	if err := c.checkPersonFlag(); err != nil {
+		return false, err
 	}
 	if c.isTerminal() {
 		return false, nil

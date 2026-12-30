@@ -194,9 +194,9 @@ when stdin is a pseudo-terminal. Elsewhere `send`, `ack` and an `inbox` that mar
 entries seen act as the person only with stdin or stderr a terminal; `inbox
 --peek`, `--thread`, `history` and `fetch` need no terminal. `a2p2 ui`,
 whose address carries a one-time code that opens the page as the person, is refused in an agent's shell
-and away from a terminal, with `--print` too. `--person` overrides the refusals of the commands that take
-it (`confirm`, `net` and `allow` do not, and `join` not in an agent's shell); used away
-from a terminal or in an agent's shell, the daemon logs it as a warning
+and away from a terminal, with `--print` too. In any recognised agent shell the CLI
+refuses `--person` (D260). Outside those shells it lets scripts use commands that
+accept it without a terminal. When used this way the daemon logs a warning
 and counts it in memory, and `status` and `doctor` show the count, the
 last time and the command. These
 are guard rails against mistakes and injected instructions: a program

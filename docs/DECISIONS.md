@@ -272,6 +272,7 @@ date. Append a new entry at the end of the file, with its index row.
 | D257 | Agents can open a local task room through MCP | 2026-12-30 | current | [here](#d257) |
 | D258 | Pair two known computers for repeated room sharing | 2026-12-30 | current | [here](#d258) |
 | D259 | Remind agents about unanswered thread starters and choice questions | 2026-12-30 | current | [here](#d259) |
+| D260 | Refuse `--person` in a recognised agent shell | 2026-12-30 | current | [here](#d260) |
 
 ## Entries in full
 
@@ -919,3 +920,15 @@ even in replies. Ordinary replies remain in history and trace. To request
 a tracked follow-up, start a new addressed message or offer choices.
 Avoid guessing intent from punctuation or language. Revisit if teams
 need to flag a free-form question in an existing thread.
+
+<a id="d260"></a>
+## D260. Keep the agent identity in an agent shell (2026-12-30)
+
+Amends D66. When the CLI recognises an agent shell, it refuses
+`--person` even at a terminal. A flag copied from a message could
+otherwise make an agent send as the person or open the person's page.
+Counting those uses after the fact gives the person too little notice.
+Keep the flag for unattended scripts outside such shells. This guards
+against mistakes. A process running as the same OS user still has
+access to the local socket. Revisit if harnesses can run under separate
+accounts with distinct access to the daemon.

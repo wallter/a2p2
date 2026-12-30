@@ -101,7 +101,10 @@ func (c *cmd) actor(command string, writes bool) (localapi.RegisterReq, string, 
 		}
 		return req, "", nil
 	case *c.person:
-		if h, _ := agentShell(); h != "" || !c.attended() {
+		if err := c.checkPersonFlag(); err != nil {
+			return localapi.RegisterReq{}, "", err
+		}
+		if !c.attended() {
 			person.Unattended = command
 		}
 		return person, "", nil
@@ -168,24 +171,35 @@ func uiCmd(c *cmd, args []string) error {
 // onlyPerson is the rule of a command that acts as the person and for no agent:
 // it runs in the person's own terminal, or with --person, which status counts.
 func (c *cmd) onlyPerson(command, does string) error {
-	h, env := agentShell()
-	alone := h != "" || !c.attended()
-	switch {
-	case *c.person && alone:
+	if err := c.checkPersonFlag(); err != nil {
+		return err
+	}
+	if h, env := agentShell(); h != "" {
+		return fmt.Errorf("a2p2 %s %s. This shell belongs to an agent (%s is set). "+
+			"Open a separate terminal outside the agent. This shell refuses --person", command, does, env)
+	}
+	if c.attended() {
+		return nil
+	}
+	if *c.person {
 		cl, err := c.client()
 		if err != nil {
 			return err
 		}
 		req := localapi.RegisterReq{Harness: "human", Label: "human", Unattended: command}
 		return cl.Call(c.ctx, "register", req, &store.Agent{})
-	case *c.person || !alone:
-		return nil
-	case h != "":
-		return fmt.Errorf("a2p2 %s %s, and this shell belongs to an agent (%s is set). "+
-			"A person runs it in their own terminal, or adds --person, which status counts", command, does, env)
 	}
 	return fmt.Errorf("%w: a2p2 %s %s, so it needs a terminal (over SSH, ssh -t gives the command one). "+
 		"A script that must have it adds --person, which status counts", errNoTerminal, command, does)
+}
+
+func (c *cmd) checkPersonFlag() error {
+	if *c.person {
+		if _, env := agentShell(); env != "" {
+			return refusal(node.ErrorNotAllowed, "--person is refused because this shell belongs to an agent (%s is set). For a person-only command, open a separate terminal outside the agent", env)
+		}
+	}
+	return nil
 }
 
 var openURL = openBrowser
@@ -261,6 +275,6 @@ func showUI(w, note io.Writer, url string, printOnly, remote bool, open func(str
 }
 
 func personUseText(u localapi.Unattended) string {
-	return fmt.Sprintf("--person used %d time(s) away from a terminal or in an agent's shell since the daemon started, last %s (a2p2 %s)",
+	return fmt.Sprintf("--person used %d time(s) by an unattended script since the daemon started, last %s (a2p2 %s)",
 		u.Count, clock(u.Last), display.EscapeDisplay(u.Command))
 }
