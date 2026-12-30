@@ -106,6 +106,23 @@ async function roomsFirst(page) {
   const rooms = await page.locator(".directory > nav").boundingBox();
   const agents = await page.locator("#roster").boundingBox();
   assert.ok(rooms.height > 0 && rooms.y + rooms.height <= agents.y, "rooms above agents");
+
+  const room = page.locator("#rooms .room-choice").filter({ hasText: "a-room-with-a-rather-long-name" });
+  const hide = page.getByRole("button", { name: /^Hide .*a-room-with-a-rather-long-name/ });
+  await room.press("ArrowRight");
+  await focused(hide, "Hide beside the long room name");
+  await reachable(hide, "Hide room");
+  const label = await room.boundingBox(), action = await hide.boundingBox();
+  assert.ok(label.x + label.width <= action.x + .5, "Hide has its own space beside the name");
+  assert.ok(action.width >= 32 && action.height >= 32, "Hide has a full button target");
+  await hide.press("ArrowLeft");
+  await focused(room, "back to the room");
+  await hide.click();
+  await page.locator("#archive-title").click();
+  const show = page.getByRole("button", { name: /^Show .*a-room-with-a-rather-long-name/ });
+  await reachable(show, "Show hidden room");
+  await show.click();
+  await room.waitFor();
 }
 
 // The sessions: first on a phone, one click away elsewhere. Who waits comes first;

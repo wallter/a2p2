@@ -20,6 +20,7 @@ async function refresh(force) {
     S.agentsOmitted = d.agents_omitted || 0;
     S.humanMentions = d.human_mentions;
     S.counts = d.unread_counts || {};
+    S.delivery = d.delivery || {};
     for (const [id, after] of pendingDecisions) {
       if (request > after) {
         pendingDecisions.delete(id);

@@ -4,7 +4,6 @@
   --on-orange: #1a160f;
   --mono: ui-monospace, "SFMono-Regular", Consolas, "Liberation Mono", monospace;
   --orange: #ff6933;
-  --orange-hover: #ff804f;
 }
 body {
   color-scheme: light;
@@ -15,11 +14,11 @@ body {
   --line: #e2e3dd;
   --control: #858981;
   --scrim: rgb(10 15 12 / .52);
-  --accent: #ad390c;
+  --accent: #145e79;
   --accent-fg: white;
-  --mine: #ffebde;
-  --mention-bg: #e8f1f8;
-  --mention-accent: #1e5f8a;
+  --mine: #e0f2f5;
+  --mention-bg: #efebfc;
+  --mention-accent: #594399;
   --ok: #116d53;
   --warn: #89500c;
   --tint: #fff6dc;
@@ -44,11 +43,11 @@ body[data-theme=dark] {
   --muted: #b9bcb3;
   --line: #343733;
   --control: #70766d;
-  --accent: #ff956c;
-  --accent-fg: #271b15;
-  --mine: #41271b;
-  --mention-bg: #1f3242;
-  --mention-accent: #8cc8ff;
+  --accent: #80d3e6;
+  --accent-fg: #0a262d;
+  --mine: #193b43;
+  --mention-bg: #312b47;
+  --mention-accent: #c8b6ff;
   --ok: #64e0ae;
   --warn: #ffce78;
   --tint: #3c3123;
@@ -88,7 +87,8 @@ button.danger { color: var(--bad); border-color: currentColor; }
 .icon { display: inline-grid; place-items: center; background: transparent; color: var(--muted); border: 0; width: 2.4rem; height: 2.4rem; padding: 0; flex: none; }
 :focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
 #stream:focus-visible { outline-offset: -3px; }
-#connection, .notice, #read-room-status:not(:empty) { padding: .65rem 1rem; background: var(--tint); color: var(--warn); }
+#read-room-status:not(:empty) { padding: .65rem 1rem; background: var(--mine); color: var(--accent); }
+#connection, .notice { padding: .65rem 1rem; background: var(--tint); color: var(--warn); }
 #authfail { margin: auto; padding: 2.5rem; width: min(100%, 33rem); }
 #authfail img { margin-bottom: 1rem; }
 #authfail p { margin-top: .75rem; }
@@ -124,30 +124,40 @@ main { --measure: 60rem; --gutter: clamp(1rem, 2.5vw, 2.4rem); display: grid; gr
 .directory h2::after { content: ""; height: 1px; background: var(--line); flex: 1; }
 .directory h2 span { font-weight: 400; color: var(--muted); order: 2; }
 .list { list-style: none; padding: 0; margin: 0; }
-#rooms li, #hidden-rooms li { position: relative; }
+#rooms li, #hidden-rooms li {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center;
+  margin-bottom: .1rem; border-radius: .4rem;
+}
+#side li.sel { background: var(--mine); box-shadow: inset 3px 0 var(--accent); }
 #archive .sub { padding: 0 .5rem .4rem; }
 #archive summary { font-size: .85rem; padding: .5rem; color: var(--muted); }
 .room-choice {
   min-width: 0; display: flex; align-items: center; gap: .65rem; width: 100%; padding: .5rem .7rem; font-size: .95rem;
-  margin-bottom: .1rem; color: var(--fg); background: transparent; text-align: left; border: 0;
+  align-self: stretch; color: var(--fg); background: transparent; text-align: left; border: 0;
 }
 .room-choice .l { min-width: 0; }
-/* Hide shows on the row in use only; on touch, on the open room. */
-#side .room-visibility { position: absolute; inset-block: .3rem; right: .3rem; padding-inline: .5rem; background: var(--panel); }
-#rooms li:not(:hover, :focus-within, .sel) .room-visibility { opacity: 0; pointer-events: none; }
-@media (hover: none) { #rooms li:not(.sel) .room-visibility { display: none; } }
+/* Reserve the action's space so revealing it never moves or covers a room name. */
+.room-visibility { align-self: start; }
+.room-visibility svg { width: 1rem; height: 1rem; }
+#side .room-visibility:is(:hover, :focus-visible) { color: var(--accent); background: var(--panel); }
+@media (hover: hover) and (pointer: fine) and (not (any-pointer: coarse)) {
+  #rooms li:not(:hover, :focus-within, .sel) .room-visibility { opacity: 0; pointer-events: none; }
+}
+@media (any-pointer: coarse) {
+  .room-visibility { width: 2.75rem; height: 2.75rem; }
+}
 .room-choice .sub:not(.warn) { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .room-choice .sub { display: block; font-size: .76rem; font-weight: 400; color: var(--muted); }
 .room-choice svg { color: var(--muted); }
 #side button:not([aria-current]):hover:enabled { background: var(--panel); }
-#side .room-choice[aria-current=true] { color: var(--accent); background: var(--mine); box-shadow: inset 3px 0 var(--accent); }
+#side .room-choice[aria-current=true] { color: var(--accent); background: transparent; }
 .room-choice[aria-current=true] :is(.sub, svg) { color: var(--accent); }
 .room-choice .sub.warn { color: var(--warn); }
 .badge { margin-left: auto; background: var(--accent); color: var(--accent-fg); font-variant-numeric: tabular-nums; flex: none; min-width: 1.4rem; padding: .08rem .4rem; border-radius: 2rem; font-size: .76rem; text-align: center; }
 #agents .worker { width: 100%; display: grid; grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center; column-gap: .6rem; text-align: left; border: 0; font-weight: 450; background: transparent; font-size: .91rem; color: var(--fg); padding: .55rem .55rem; }
 .room-choice .l > bdi { display: block; }
-.room-choice:is(:focus-visible, [aria-current]) .l > bdi { white-space: normal; }
+li:focus-within .room-choice .l > bdi, .room-choice[aria-current] .l > bdi { white-space: normal; }
 @media (hover: none) { #side .room-choice .l > bdi { white-space: normal; } }
 .room-choice .l > bdi, #agents bdi, #machine-name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .age { color: var(--muted); font: .72rem var(--mono); white-space: nowrap; margin-left: auto; }
@@ -155,7 +165,7 @@ main { --measure: 60rem; --gutter: clamp(1rem, 2.5vw, 2.4rem); display: grid; gr
 .listening { position: relative; display: inline-flex; align-items: center; gap: .3rem; font-size: .78rem; color: var(--ok); }
 .listening svg { width: 1rem; height: 1rem; }
 .worker .listening { color: var(--ok); font: inherit; }
-.asked { color: var(--warn); font-weight: 650; }
+.asked { color: var(--accent); font-weight: 650; }
 .listening.watcher { color: var(--muted); }
 .worker .age { display: inline-flex; align-items: center; gap: .3rem; min-height: 1rem; }
 #all-agents { margin: .45rem; }
@@ -193,7 +203,9 @@ main { --measure: 60rem; --gutter: clamp(1rem, 2.5vw, 2.4rem); display: grid; gr
 .self { border-radius: 50%; background: var(--fg); color: var(--panel); }
 .self svg { width: 64%; height: 64%; }
 
-.draft-tag { font-size: .72rem; color: var(--warn); margin-left: auto; }
+.draft-tag { font-size: .72rem; color: var(--accent); margin-left: auto; }
+.draft-tag.warn { color: var(--warn); }
+#read-room-status.warn:not(:empty) { color: var(--warn); background: var(--tint); }
 .draft-tag + .badge { margin-left: 0; }
 #side button:focus-visible { outline-offset: -3px; }
 #side .room-choice[aria-current=true]:focus-visible { outline-offset: 2px; }

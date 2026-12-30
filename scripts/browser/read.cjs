@@ -18,7 +18,7 @@ module.exports = async function read(s) {
   await ui.said("Last item.").waitFor({ state: "attached" });
   await focused(reply, "Reply during a burst");
   assert.ok(unread("Last item."), "mail below the window counts as read");
-  const count = ui.button(/unread\. Show first unread$/);
+  const count = ui.button(/unread\. Review unread messages$/);
   await reachable(count, "the unread count");
   await reachable(ui.button("Mark read"), "Mark read");
   await reachable(ui.button("Jump to latest"), "Jump to latest");
@@ -28,11 +28,18 @@ module.exports = async function read(s) {
   await ui.button("Jump to latest").click();
   await until("the last message is read", () => !unread("Last item."));
   await count.click();
-  await until("the first unread message has the focus", () => page.evaluate(() =>
-    document.activeElement.matches(".msg") && document.activeElement.textContent.includes("Update ")));
+  const cards = page.locator("#trace .unread-list .thr");
+  await cards.first().waitFor();
+  assert.ok(await cards.count() > 1, "a burst should open together");
+  const before = host.inbox("human").length;
+  await fits(page, "unread list");
+  await shot(s, "14-unread-list");
+  await page.locator("#traceclose").click();
+  assert.equal(host.inbox("human").length, before, "closing the list marked mail read");
 
-  await ui.button("Mark read").click();
-  await page.getByRole("status").filter({ hasText: /marked read/ }).waitFor();
+  await count.click();
+  await page.locator("#trace").getByRole("button", { name: /^Mark [0-9]+ read$/ }).click();
+  await page.locator("#trace").waitFor({ state: "hidden" });
   await until("nothing is unread", () => host.inbox("human").length === 0);
   await count.waitFor({ state: "hidden" });
   await fits(page, "after Mark read");

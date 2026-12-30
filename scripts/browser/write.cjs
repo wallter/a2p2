@@ -31,6 +31,15 @@ module.exports = async function write(s, browser) {
   await visit(page, link());
   await ui.said("Ready.").waitFor();
 
+  const ready = ui.row("Ready.");
+  const delivery = ready.getByRole("button", { name: "Check delivery and handled reports" });
+  const [indicatorBox, timeBox] = [await delivery.boundingBox(), await ready.locator(".time").boundingBox()];
+  assert.ok(indicatorBox.x + indicatorBox.width <= timeBox.x, "delivery indicator belongs to the left of the time");
+  await delivery.click();
+  const trace = ui.dialog(/^Message /);
+  await trace.getByRole("heading", { name: "Handled", exact: true }).waitFor();
+  await trace.getByRole("button", { name: "Close" }).click();
+
   await ui.message.pressSequentially("First line");
   await page.keyboard.press("Shift+Enter");
   await page.keyboard.type("second line");
@@ -39,6 +48,7 @@ module.exports = async function write(s, browser) {
   await until("the message is sent", () => host.inbox("reviewer").some(m => m.text === "First line\nsecond line"));
   await until("the box is empty", async () => await ui.message.inputValue() === "");
   await focused(ui.message, "the message box after a send");
+  await ui.row("First line").getByRole("button", { name: "Saved on this machine. Check delivery and handled reports" }).waitFor();
 
   // A long address stays on the row of the send button and is readable below.
   const long = await ui.to.locator("option").filter({ hasText: agent }).textContent();

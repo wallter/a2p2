@@ -47,6 +47,9 @@ func (sv *server) state(r *http.Request) (any, error) {
 	out["questions"], out["replies"] = localapi.MailOf(questions)
 	out["prompts"] = localapi.PromptsOf(sv.board).Prompts
 
+	if delivery, err := sv.s.PageDelivery(ctx, query.Get("room")); err == nil && len(delivery) > 0 {
+		out["delivery"] = delivery
+	}
 	if out["sent"], err = sv.sentAlone(ctx); err != nil {
 		return nil, err
 	}

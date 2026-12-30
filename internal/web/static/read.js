@@ -1,5 +1,5 @@
 "use strict";
-// What counts as read: entries seen on the screen, the first unread one, and marking
+// What counts as read: entries seen on the screen, the unread list, and marking
 // a whole room read.
 
 async function confirmSeen(entries, stillCurrent, signal) {
@@ -63,6 +63,7 @@ async function markRoomRead() {
   const ac = new AbortController();
   readRoomAbort = ac;
   $("read-room").disabled = true;
+  $("unread").disabled = true;
   const here = () => S.room === rid && S.gen === gen;
   const withDeadline = async (fn) => {
     const timer = setTimeout(() => ac.abort(new Error("request timed out")), READ_ROOM_REQUEST_TIMEOUT_MS);
@@ -108,6 +109,7 @@ async function markRoomRead() {
     }
   }
   if (here()) {
+    $("read-room-status").classList.toggle("warn", !!stop || left === null);
     $("read-room-status").textContent = marked + " marked read." + (stop ? " Stopped: " + stop + "." : "") +
       (left === null ? " The number still unread is not known." : left ? " " + left + " still unread." : "");
     again = false;
@@ -115,10 +117,17 @@ async function markRoomRead() {
   }
 }
 $("read-room").addEventListener("click", markRoomRead);
+function unreadCard(m) {
+  if (m.kind !== "message") return el("div", "thr", noteLine(m));
+  const meta = entryMeta(m), b = messageBody(m, m.text, "body", "unread");
+  meta.append(b.link);
+  return el("div", "thr", meta, b.body, b.expand, filesOf(m));
+}
+
 $("unread").addEventListener("click", () => {
-  const m = unreadFor(S.room)[0];
-  if (!m || S.shown !== S.room) return;
-  const row = entryRow(m);
+  const room = S.room, gen = S.gen, batch = unreadFor(room);
+  if (readingRoom || !batch.length || S.shown !== room) return;
+  const row = batch.length === 1 && entryRow(batch[0]);
   if (row) {
     row.tabIndex = -1;
     row.focus({ preventScroll: true });
@@ -126,38 +135,37 @@ $("unread").addEventListener("click", () => {
     return;
   }
 
-  let content;
-  if (m.kind === "message") {
-    const meta = entryMeta(m), b = messageBody(m, m.text, "body", "unread");
-    meta.append(b.link);
-    content = el("div", "thr", meta, b.body, b.expand, filesOf(m));
-  } else {
-
-    content = noteLine(m);
-  }
+  const list = el("div", "unread-list", ...batch.map(unreadCard));
+  list.tabIndex = 0;
   const status = el("p", "sub");
   status.setAttribute("role", "status");
-  const mark = btn("Mark read", "pri", async () => {
+  const count = S.counts[room] || batch.length;
+  status.textContent = batch.length < count ? "Showing the oldest " + batch.length + " of " + count + ". Mark these read to see more." : "";
+  const shown = showDialog(count + " unread", status, list);
+  const here = () => dialogNo === shown && $("trace").open && S.room === room && S.gen === gen;
+  const mark = btn("Mark " + batch.length + " read", "pri", async () => {
+    if (!here() || mark.disabled) return;
     $("traceclose").focus();
     mark.disabled = true;
     try {
-      const ok = await confirmSeen([m]);
-      if (ok.has(m.key)) {
-        if (mark.isConnected && $("trace").open) {
+      const ok = await confirmSeen(batch, here);
+      if (here()) {
+        if (ok.size === batch.length) {
           $("trace").close();
           $("stream").focus({ preventScroll: true });
+        } else {
+          status.classList.add("warnline");
+          status.textContent = ok.size + " marked read. Some entries changed. Close to check the room.";
         }
         renderHead();
         renderSide();
-      } else {
-        status.textContent = "This version is no longer unread. Close to check the room.";
       }
       refresh(true);
     } catch (e) {
+      status.classList.add("warnline");
       status.textContent = e.message;
       mark.disabled = false;
     }
   });
-  showDialog(m.kind === "message" ? "Unread message" : "Unread notice", content, status);
   $("dialog-actions").insertBefore(mark, $("traceclose"));
 });

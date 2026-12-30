@@ -32,10 +32,12 @@ function noteLine(n) {
   if (n.kind === "replaced" && n.text) line.append(el("div", "body", escapeText(n.text)));
   return line;
 }
-function entryMeta(m) {
+function entryMeta(m, delivery) {
   const from = escapeDisplay(m.from), at = from.indexOf("@");
   const name = at < 0 ? [from] : [from.slice(0, at), el("span", "fingerprint", from.slice(at))];
-  const meta = el("div", "meta", el("span", "from", ...name), el("span", "time", fmt(m.created)));
+  const time = el("span", "time", fmt(m.created));
+  const stamp = delivery ? el("span", "message-stamp", delivery, time) : time;
+  const meta = el("div", "meta", el("span", "from", ...name), stamp);
   for (const k of authorMarks(m)) meta.append(el("span", "mark", k));
   if (m.to && m.to.length) meta.append(el("span", "", "to " + m.to.map(escapeDisplay).join(", ")));
   if (m.parent) meta.append(el("span", "", "reply to " + fp(m.parent) + (m.parent_state && m.parent_state !== "here" ? " (" + escapeDisplay(m.parent_state) + ")" : "")));
@@ -101,7 +103,14 @@ function actionKey(e) {
 
 const choicesOf = (m) => m.choices?.length ? el("div", "sub", "Choices: " + m.choices.map(escapeDisplay).join(", ")) : null;
 
-function messageRow(m, b) {
+const deliveryStates = new Map([
+  ["saved", ["Saved", "Saved on this machine"]],
+  ["copied", ["Copied", "At least one other machine reported holding a copy"]],
+  ["read", ["Read", "At least one local recipient mailbox is marked read"]],
+  ["handled", ["Handled", "At least one recipient reported handling the message"]],
+]);
+
+function messageRow(m, b, deliveryState) {
   const actions = el("span", "actions");
   for (const [label, name, run] of [
     ["Reply", "reply", () => setReply(m)],
@@ -127,9 +136,17 @@ function messageRow(m, b) {
   selectAction(Array.from(actions.children).find(button => button.name === b.action?.name) || actions.firstChild);
   actions.addEventListener("focusin", e => selectAction(e.target));
   actions.addEventListener("keydown", actionKey);
+  const [label, detail] = deliveryStates.get(deliveryState) || ["", ""];
+  const deliveryLabel = (label ? label + ". " + detail + ". " : "") + "Check delivery and handled reports";
+  b.delivery = btn(label, "link message-delivery", () => openTrace(m.id), deliveryLabel);
+  b.delivery.setAttribute("aria-label", deliveryLabel);
+  if (!label) {
+    b.delivery.classList.add("delivery-icon");
+    b.delivery.append(icon("trace"));
+  }
   const mine = m.from === S.st.human && m.from_this_machine;
   const row = el("div", "msg" + (mine ? " mine" : ""), avatar(m.from, mine ? "self" : m.from_this_machine ? "local" : "remote"),
-    el("div", "content", entryMeta(m), b.body, b.expand, choicesOf(m), filesOf(m)), actions);
+    el("div", "content", entryMeta(m, b.delivery), b.body, b.expand, choicesOf(m), filesOf(m)), actions);
   row.dataset.key = m.key;
   return row;
 }
