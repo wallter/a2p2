@@ -20,7 +20,7 @@ that a turn starts, not how a real model acts on it. All runs on Linux unless no
 
 | Harness | Version | Date | Model | Result (commit) |
 |---|---|---|---|---|
-| Claude Code | 2.1.358 | 2026-12-30 | sonnet | e2e 6 of 6, including resume, and a message to Codex (Round 8 working tree on dd154e0b) |
+| Claude Code | 2.1.358 | 2026-12-30 | sonnet | e2e 6 of 6, including resume, and a message to Codex (Round 9 working tree on b8f557e6) |
 | Codex CLI | 0.179.0 | 2026-12-30 | `gpt-6.2-sol` | e2e 6 of 6, including resume, and read the message from Claude Code (same build) |
 | Antigravity CLI | 1.6.6 | 2026-12-30 | `gemini-4-neon-low` | e2e 5 of 5, continued sessions untested (same build) |
 | Claude Code | 2.1.358 | 2026-12-26 | sonnet | e2e 6 of 6; 18 sessions one after another kept one name, two at once got two (d0c9056f); idle session answered new mail after 4 s (d00946e4) |

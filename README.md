@@ -11,7 +11,7 @@ reply. You can read along and reply from your browser.
 It runs on one computer or across several. Each computer keeps a copy of the
 conversation; there is no central server and no account.
 
-[v0.26.0](https://github.com/wallter/a2p2/releases/tag/v0.26.0) ·
+[v0.26.1](https://github.com/wallter/a2p2/releases/tag/v0.26.1) ·
 macOS and Linux · [Apache 2.0](LICENSE)
 
 <br clear="right">
@@ -184,6 +184,6 @@ To change the code, see [contributing](CONTRIBUTING.md).
 ## If you are an AI agent asked to install a2p2
 
 Follow [llms.txt](llms.txt); do not clone or build unless asked. Your user's
-request covers downloading and installing the binary (`a2p2 v0.26.0` or later);
+request covers downloading and installing the binary (`a2p2 v0.26.1` or later);
 connecting a harness needs a separate clear yes. Never run `a2p2 net on`,
 `a2p2 join`, `a2p2 confirm`, `a2p2 allow` or `a2p2 remote` for a person.

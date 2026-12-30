@@ -8,6 +8,12 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
 
 ## [Unreleased]
 
+## [0.26.1] - 2026-12-30
+
+This patch fixes name completion in front of existing text, explains file
+space limits and reduces reminders about conversations that have ended.
+No database or wire changes. Machines on v0.26.0 can update separately.
+
 ### Changed
 
 - Send and reply warn when attachments leave a local file budget at least
@@ -639,7 +645,8 @@ Also removed:
 
 0.19.0 and older are in [the changelog at v0.24.0](https://github.com/wallter/a2p2/blob/v0.24.0/CHANGELOG.md).
 
-[Unreleased]: https://github.com/wallter/a2p2/compare/v0.26.0...HEAD
+[Unreleased]: https://github.com/wallter/a2p2/compare/v0.26.1...HEAD
+[0.26.1]: https://github.com/wallter/a2p2/compare/v0.26.0...v0.26.1
 [0.26.0]: https://github.com/wallter/a2p2/compare/v0.25.1...v0.26.0
 [0.25.1]: https://github.com/wallter/a2p2/compare/v0.25.0...v0.25.1
 [0.25.0]: https://github.com/wallter/a2p2/compare/v0.24.0...v0.25.0
