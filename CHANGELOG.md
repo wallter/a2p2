@@ -8,6 +8,11 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
 
 ## [Unreleased]
 
+### Added
+
+- `a2p2 help team small-worker` prints a short guide for a worker with
+  two tools and a small context window.
+
 ## [0.26.1] - 2026-12-30
 
 This patch fixes name completion in front of existing text, explains file

@@ -6,5 +6,5 @@ import "embed"
 
 // Formations has one Markdown file for each formation.
 //
-//go:embed build-and-review.md council.md handoff.md lead-and-workers.md on-call.md person-decisions.md relay.md task-room.md
+//go:embed build-and-review.md council.md handoff.md lead-and-workers.md on-call.md person-decisions.md relay.md small-worker.md task-room.md
 var Formations embed.FS

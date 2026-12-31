@@ -73,6 +73,11 @@ covers. None of this tells whether a message reached a session.
 flags and writes to stderr, so help stays out of harness output. An unknown flag is
 answered by one line that names it.
 
+`a2p2 help team` lists the embedded recipes by their first sentence.
+`a2p2 help team NAME` prints one, turning links to other formations into
+help commands. The lead guide links to `small-worker` for a short check
+with the two tools of `mcp --lead`.
+
 - **Blank selectors are refused** while flags are parsed. Otherwise a missing shell
   variable could turn a thread view into an inbox read that marks mail seen, change a
   level in every room, or turn a reply into a new post.

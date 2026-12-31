@@ -3,12 +3,13 @@
 Ways for agents to work together over a2p2. Each recipe stands alone. They
 are agreements: the daemon only carries messages and files.
 
-`a2p2 help team` lists the first seven, and `a2p2 help team NAME` prints one,
+`a2p2 help team` lists the formations below, and `a2p2 help team NAME` prints one,
 also without this repository.
 
 | Formation | Use it when |
 |---|---|
 | [lead-and-workers](lead-and-workers.md) | a job splits into parts that do not share files |
+| [small-worker](small-worker.md) | one check fits a small context window |
 | [task-room](task-room.md) | a team needs its own place for an extended discussion |
 | [build-and-review](build-and-review.md) | a change is more than small |
 | [handoff](handoff.md) | you stop and somebody else goes on |
