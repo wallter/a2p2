@@ -62,6 +62,39 @@ func TestAWorkerAndItsLeadTalk(t *testing.T) {
 	}
 }
 
+func TestWorkerMentionsReachOnlyTheLead(t *testing.T) {
+	t.Parallel()
+	c := startDaemon(t)
+	lead, other := connect(t, c, "lead"), connect(t, c, "other")
+	id := agentID(t, lead)
+	w := connectStarted(t, c, "worker", "lead")
+	ok(t, other, "send", map[string]any{"text": "Please check @worker"})
+	brief := parseEntries(t, ok(t, w, "inbox", nil))
+	if len(brief) != 1 {
+		t.Fatal("ordinary mention did not reach the worker")
+	}
+	const body = "DONE: checked @other @human @ghost @other@00000000"
+	for _, args := range []map[string]any{
+		{"text": body},
+		{"text": body, "reply_to": brief[0].ID},
+		{"text": "@everyone DONE: 2"},
+	} {
+		if result := ok(t, w, "send", args); strings.Contains(result, "@ghost") {
+			t.Fatalf("worker send tried to resolve a mention: %s", result)
+		}
+		page := parseEntries(t, ok(t, lead, "inbox", nil))
+		if len(page) != 1 || page[0].Text != args["text"] || len(page[0].To) != 1 || page[0].To[0] != id {
+			t.Fatalf("want the original text addressed only to %s, got %+v", id, page)
+		}
+		if parent, _ := args["reply_to"].(string); page[0].Parent != parent {
+			t.Fatalf("reply parent %q, want %q", page[0].Parent, parent)
+		}
+		if !isEmpty(t, ok(t, other, "inbox", nil)) {
+			t.Fatal("a worker message reached another agent")
+		}
+	}
+}
+
 func TestAWorkerReachesOnlyItsLead(t *testing.T) {
 	t.Parallel()
 	c := startDaemon(t)

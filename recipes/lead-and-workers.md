@@ -5,6 +5,7 @@ change yourself: each worker costs a full session of its own.
 
 One lead gives out the work and merges. Each worker owns one part. For code,
 name one [reviewer](build-and-review.md) for all parts.
+For one short check in `local`, use the [two-tool worker](small-worker.md).
 
 ## Steps for the lead
 

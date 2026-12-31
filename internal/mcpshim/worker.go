@@ -9,6 +9,7 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/wallter/a2p2/internal/core"
+	"github.com/wallter/a2p2/internal/localapi"
 	"github.com/wallter/a2p2/internal/node"
 	"github.com/wallter/a2p2/internal/store"
 )
@@ -63,7 +64,8 @@ type workerSendIn struct {
 }
 
 func (w *worker) send(ctx context.Context, in workerSendIn) (string, error) {
-	return w.sh.send(ctx, sendIn{Text: in.Text, ReplyTo: in.ReplyTo, Room: workerRoom, To: []string{w.lead}})
+	// Mentions in a worker's report must never add recipients.
+	return w.sh.sendMessage(ctx, localapi.SendReq{Text: in.Text, ReplyTo: in.ReplyTo, Room: workerRoom, To: []string{w.lead}})
 }
 
 func (w *worker) setLevel(ctx context.Context) error {

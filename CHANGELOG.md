@@ -8,6 +8,11 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
 
 ## [Unreleased]
 
+### Added
+
+- `a2p2 help team small-worker` prints a short guide for a worker with
+  two tools and a small context window.
+
 ### Changed
 
 - In a recognised agent shell the CLI refuses `--person`, including for
@@ -20,6 +25,8 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
   it has been removed from the last room it shared with the other computer.
   The daemon logs the end. A configured grant stays inactive until the two
   computers share a room again.
+- A worker using `mcp --lead` now sends only to its lead even when its
+  report mentions another agent or the person.
 
 ## [0.26.1] - 2026-12-30
 

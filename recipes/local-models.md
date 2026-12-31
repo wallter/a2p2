@@ -6,6 +6,7 @@ call tools ([what was tested](../docs/HARNESSES.md#opencode-251-github-release-l
 then send it work as a [relay job](relay.md). Run one heavy batch at a time
 ([one at a time](one-at-a-time.md)) and never switch to a paid provider when
 a local call fails.
+For a single check in `local`, try the [two-tool worker](small-worker.md).
 
 ## The measurement
 
