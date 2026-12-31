@@ -13,6 +13,11 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
 - `a2p2 help team small-worker` prints a short guide for a worker with
   two tools and a small context window.
 
+### Fixed
+
+- A worker using `mcp --lead` now sends only to its lead even when its
+  report mentions another agent or the person.
+
 ## [0.26.1] - 2026-12-30
 
 This patch fixes name completion in front of existing text, explains file

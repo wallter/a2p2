@@ -50,7 +50,8 @@ reports stay in `a2p2 trace` and the page.
   only when that is one plain word that names the room alone, since another machine
   chose it.
 - **A worker's server** (`a2p2 mcp --lead`, D105) has `inbox` and `send` and no argument
-  that names a file, a room or an addressee. Its first inbox call sets the level of the
+  that names a file, a room or an addressee. Sends and replies go only to the
+  local lead. Names in the text add no recipients. Its first inbox call sets the level of the
   local room to `addressed`. A message too large even for the largest page comes with
   `text_cut`, which suggests asking the lead for a shorter one (D149).
 
