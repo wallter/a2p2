@@ -145,7 +145,13 @@ func applyLog(tx *sql.Tx, b LogBatch) (int64, error) {
 				return err
 			}
 		}
-		if len(b.Lost) > 0 {
+		for _, n := range b.MembersGone {
+			if _, err := tx.Exec(`DELETE FROM room_members WHERE room = ? AND node = ?`, b.Room, n); err != nil {
+				return err
+			}
+		}
+		// Test for a last shared room before this batch restores any members.
+		if len(b.Lost) > 0 || len(b.MembersGone) > 0 {
 			if err := endUnshared(tx, b.Now); err != nil {
 				return err
 			}
@@ -156,11 +162,6 @@ func applyLog(tx *sql.Tx, b LogBatch) (int64, error) {
 			}
 		}
 		streamsChanged(tx, b.Room)
-		for _, n := range b.MembersGone {
-			if _, err := tx.Exec(`DELETE FROM room_members WHERE room = ? AND node = ?`, b.Room, n); err != nil {
-				return err
-			}
-		}
 		for _, q := range b.Requests {
 			if err := insertRequest(tx, q); err != nil {
 				return err

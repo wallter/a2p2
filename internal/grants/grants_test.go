@@ -47,6 +47,7 @@ func (a *side) open() {
 		a.t.Fatal(err)
 	}
 	a.t.Cleanup(func() { st.Close() })
+	st.BindLocalNode(a.id)
 	a.Book = New(Opts{Store: st, Self: a.id, Now: func() time.Time { return *a.clock }, Rand: func(b []byte) { _, _ = rand.Read(b) },
 		Shares:  func(id string) bool { return slices.Contains(*a.with, id) },
 		NameOf:  func(string) string { return "" },

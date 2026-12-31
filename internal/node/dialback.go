@@ -86,15 +86,58 @@ func NewDialBackServer(r *Rooms, hs wire.Handshaker) *DialBackServer {
 	return &DialBackServer{r: r, hs: hs, now: r.m.now, per: map[string]*tokens{}}
 }
 
+// SharesRoom is the peer discovery check. A peer in a room held here
+// can still have news of our membership after we have been removed.
 func (r *Rooms) SharesRoom(node string) bool {
 	if node == r.m.ID {
 		return false
 	}
-
 	r.smu.Lock()
 	defer r.smu.Unlock()
 	for _, st := range r.states {
 		if slices.Contains(st.Members, node) {
+			return true
+		}
+	}
+	return false
+}
+
+// A grant needs both computers in the same room. During publication the
+// membership in memory can still be the one from before the commit.
+func (r *Rooms) sharesGrantRoom(node string) bool {
+	if node == r.m.ID {
+		return false
+	}
+	var publishing []string
+	r.smu.Lock()
+	for room, st := range r.states {
+		if !slices.Contains(st.Members, node) || !slices.Contains(st.Members, r.m.ID) {
+			continue
+		}
+		if p := r.pubs[room]; p != nil && p.wait != nil {
+			publishing = append(publishing, room)
+			continue
+		}
+		r.smu.Unlock()
+		return true
+	}
+	r.smu.Unlock()
+
+	// Never hold smu while reading the store. A third member joining
+	// must not cause an unrelated grant to appear revoked.
+	for _, room := range publishing {
+		ms, err := r.m.st.RoomMembers(context.Background(), room)
+		if err != nil {
+			continue
+		}
+		var self, peer bool
+		for _, m := range ms {
+			if m.Member {
+				self = self || m.Node == r.m.ID
+				peer = peer || m.Node == node
+			}
+		}
+		if self && peer {
 			return true
 		}
 	}

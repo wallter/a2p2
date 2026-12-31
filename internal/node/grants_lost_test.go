@@ -199,3 +199,117 @@ func TestAGrantIsShownUntilItIsDismissedAndAgainWhenItEndsByItself(t *testing.T)
 		t.Fatal("what the person stopped is an alert")
 	}
 }
+
+func TestOurRemovalFromTheLastSharedRoomEndsTerminalGrantsEvenOnReadmission(t *testing.T) {
+	t.Parallel()
+	for name, apart := range map[string]bool{"two pulls": true, "one pull": false} {
+		t.Run(name, func(t *testing.T) {
+			a, b, c, room := inOneRoom(t)
+			a.grant(b.id, 0, "see")
+			c.change(room, Change{Kind: core.EntryRemove, Target: a.id})
+			if apart {
+				a.pull(room, c)
+				a.wantEnded("our removal", store.EndedNoSharedRoom)
+				a.wantRights("our removal", b.id)
+			}
+			c.change(room, Change{Kind: core.EntryAdd, Target: a.id, Name: a.name})
+			a.pull(room, c)
+			if !slices.Contains(a.state(room).Members, a.id) {
+				t.Fatal("we were not readmitted")
+			}
+			a.wantEnded("our readmission", store.EndedNoSharedRoom)
+			ms, err := a.s.m.st.RoomMembers(t.Context(), room)
+			if err != nil || !slices.ContainsFunc(ms, func(m store.RoomMember) bool { return m.Node == a.id && m.Member }) {
+				t.Fatalf("stored membership after readmission: %v, %v", ms, err)
+			}
+			a.again()
+			a.wantRights("after restart", b.id)
+			a.wantEnded("after restart", store.EndedNoSharedRoom)
+		})
+	}
+}
+
+func TestOurRemovalOnlySuspendsAConfigGrantAndStopsNewTerminalGrants(t *testing.T) {
+	t.Parallel()
+	a, b, c, room := inOneRoom(t)
+	if err := a.s.Grants().UseConfig(t.Context(), []grants.Entry{{Computer: b.id, May: []remote.Right{remote.See}, Until: a.clock.Add(time.Hour)}}); err != nil {
+		t.Fatal(err)
+	}
+	a.wantRights("before our removal", b.id, remote.See)
+	c.change(room, Change{Kind: core.EntryRemove, Target: a.id})
+	checked := false
+	a.m.testHook = func(point string) error {
+		if point == "ingest:publish" {
+			checked = true
+			if rights, err := a.s.Grants().Rights(t.Context(), b.id); err != nil || len(rights) != 0 {
+				t.Errorf("after commit before publication: %v, %v", rights, err)
+			}
+		}
+		return nil
+	}
+	a.pull(room, c)
+	a.m.testHook = nil
+	if !checked || !a.r.SharesRoom(b.id) {
+		t.Fatal("missing publication check or peer discovery lost a known peer")
+	}
+	a.wantRights("no shared room", b.id)
+	if _, _, err := a.s.Grants().Offer(t.Context(), grants.Ask{Computer: b.id, May: []string{"see"}}); err == nil {
+		t.Fatal("offered a grant without mutual membership")
+	}
+	c.change(room, Change{Kind: core.EntryAdd, Target: a.id, Name: a.name})
+	a.pull(room, c)
+	a.wantRights("shared again", b.id, remote.See)
+}
+
+func TestOurRemovalKeepsAGrantOnlyWhileAnotherRoomIsShared(t *testing.T) {
+	t.Parallel()
+	a, b, c, room := inOneRoom(t)
+	other := a.create("another")
+	a.change(other, Change{Kind: core.EntryAdd, Target: b.id, Name: b.name})
+	a.grant(b.id, 0, "see")
+	c.change(room, Change{Kind: core.EntryRemove, Target: a.id})
+	a.pull(room, c)
+	a.wantRights("one shared room", b.id, remote.See)
+	if err := a.r.Leave(t.Context(), other); err != nil {
+		t.Fatal(err)
+	}
+	a.wantEnded("the other room left", store.EndedNoSharedRoom)
+}
+
+func TestASetAsideRoomPreservesTheGrantButGivesNoRights(t *testing.T) {
+	t.Parallel()
+	a, b, _, room := inOneRoom(t)
+	a.grant(b.id, 0, "see")
+	quarantineBad(t, a.lnode, room)
+	a.surface()
+	a.wantRights("set aside", b.id)
+	if gs, err := a.st.Grants(t.Context()); err != nil || len(gs) != 1 || !gs[0].Open() {
+		t.Fatalf("set aside ended the grant: %+v, %v", gs, err)
+	}
+	if err := a.r.Leave(t.Context(), room); err != nil {
+		t.Fatal(err)
+	}
+	a.wantEnded("left the set-aside room", store.EndedNoSharedRoom)
+}
+
+func TestUnrelatedAdmissionKeepsGrantDuringPublication(t *testing.T) {
+	t.Parallel()
+	a, b, c, room := inOneRoom(t)
+	a.grant(b.id, 0, "see")
+	third := newLNode(t, "third", a.clock)
+	c.change(room, Change{Kind: core.EntryAdd, Target: third.id, Name: "third"})
+	checked := false
+	a.m.testHook = func(point string) error {
+		if point == "ingest:publish" {
+			checked = true
+			a.wantRights("unrelated admission", b.id, remote.See)
+		}
+		return nil
+	}
+	a.pull(room, c)
+	a.m.testHook = nil
+	if !checked {
+		t.Fatal("no publication")
+	}
+	a.wantRights("after publication", b.id, remote.See)
+}

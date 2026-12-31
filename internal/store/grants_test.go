@@ -1,8 +1,11 @@
 package store
 
 import (
+	"bytes"
 	"context"
 	"database/sql"
+	"errors"
+	"log/slog"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -56,7 +59,11 @@ func TestTheStepsFrom29AddTheirTablesAndKeepTheRows(t *testing.T) {
 // shareWith makes who a member of a room held here.
 func shareWith(t *testing.T, s *Store, who string) {
 	t.Helper()
-	if err := s.ReplaceMembers(t.Context(), testRoom, []RoomMember{{Node: who, Member: true, Admitted: true}}, t0); err != nil {
+	s.BindLocalNode("self")
+	if err := s.ReplaceMembers(t.Context(), testRoom, []RoomMember{
+		{Node: "self", Member: true, Admitted: true},
+		{Node: who, Member: true, Admitted: true},
+	}, t0); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -166,5 +173,82 @@ func TestTheRemoteLogIsBounded(t *testing.T) {
 	}
 	if gs, err := s.Grants(ctx); err != nil || !gs[0].Used.Equal(t0) {
 		t.Fatalf("the last use: %+v %v", gs, err)
+	}
+}
+
+func TestLosingOurMembershipAndEndingTheGrantCommitTogether(t *testing.T) {
+	var log bytes.Buffer
+	old := slog.Default()
+	t.Cleanup(func() { slog.SetDefault(old) })
+	slog.SetDefault(slog.New(slog.NewTextHandler(&log, nil)))
+	s, _ := openTest(t)
+	ctx := t.Context()
+	shareWith(t, s, "x")
+	g := Grant{ID: "g_1", Kind: GrantComputer, Who: "x", May: "see", Origin: GrantByTerminal, Created: t0, Until: t0.Add(time.Hour)}
+	if err := s.AddGrant(ctx, g); err != nil {
+		t.Fatal(err)
+	}
+	b := LogBatch{Room: testRoom, MembersGone: []string{"self"}, Now: t0.Add(time.Minute)}
+	fail := errors.New("roll back membership")
+	s.testHook = func(point string) error {
+		if point == "log:access" {
+			return fail
+		}
+		return nil
+	}
+	_, err := s.ApplyLog(ctx, b)
+	s.testHook = nil
+	if !errors.Is(err, fail) {
+		t.Fatalf("wanted injected failure, got %v", err)
+	}
+	if ms, err := s.RoomMembers(ctx, testRoom); err != nil || len(ms) != 2 {
+		t.Fatalf("after rollback: %v, %v", ms, err)
+	}
+	if gs, err := s.Grants(ctx); err != nil || len(gs) != 1 || !gs[0].Open() {
+		t.Fatalf("after rollback: %v, %v", gs, err)
+	}
+	if strings.Contains(log.String(), "g_1") {
+		t.Fatal("logged a grant end that rolled back")
+	}
+	if _, err := s.ApplyLog(ctx, b); err != nil {
+		t.Fatal(err)
+	}
+	if gs, err := s.Grants(ctx); err != nil || len(gs) != 1 || gs[0].Why != EndedNoSharedRoom || !gs[0].Ended.Equal(b.Now) {
+		t.Fatalf("after commit: %v, %v", gs, err)
+	}
+	if _, err := s.ApplyLog(ctx, b); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Count(log.String(), "id=g_1") != 1 || !strings.Contains(log.String(), EndedNoSharedRoom) {
+		t.Fatalf("expected one log line about the lost grant, got %q", log.String())
+	}
+	g.ID = "g_2"
+	if err := s.AddGrant(ctx, g); err == nil {
+		t.Fatal("granted with only the other computer still a member")
+	}
+}
+
+func TestMembershipCannotRevokeAnOpenGrantWithoutLocalIdentity(t *testing.T) {
+	t.Parallel()
+	s, path := openTest(t)
+	shareWith(t, s, "peer")
+	g := Grant{ID: "g_test", Kind: GrantComputer, Who: "peer", May: "see", Origin: GrantByTerminal, Created: t0, Until: t0.Add(time.Hour)}
+	if err := s.AddGrant(t.Context(), g); err != nil {
+		t.Fatal(err)
+	}
+	s.Close()
+	unbound, err := OpenTest(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer unbound.Close()
+	if err := unbound.ReplaceMembers(t.Context(), testRoom, nil, t0.Add(time.Minute)); err == nil {
+		t.Fatal("applied a membership change without knowing the local computer")
+	}
+	if grants, err := unbound.OpenGrants(t.Context()); err != nil || len(grants) != 1 || grants[0].ID != g.ID {
+		t.Fatalf("open grants: %v, %v", grants, err)
+	}
+	if members, err := unbound.RoomMembers(t.Context(), testRoom); err != nil || len(members) != 2 {
+		t.Fatalf("members: %v, %v", members, err)
 	}
 }

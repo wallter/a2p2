@@ -23,7 +23,15 @@ operation that began before the grant ended is finished.
   the last shared room. The end is stored within a minute, and a clock set back does not
   undo it.
 - The loss of the last shared room ends it in the same transaction that takes the
-  membership away or leaves the room. A computer that is removed and admitted again needs
+  membership away or leaves the room. Both computers must be members of the same
+  room (D261). This includes a removal of this computer once it learns of it.
+  The daemon logs the end after commit. While membership is being published,
+  check the committed rows without holding the room state lock. This keeps
+  unrelated admissions from interrupting access and makes a removal count
+  as soon as it commits (`TestUnrelatedAdmissionKeepsGrantDuringPublication`,
+  `TestOurRemovalFromTheLastSharedRoomEndsTerminalGrantsEvenOnReadmission`).
+  Peer discovery still tracks known members to receive membership updates.
+  A computer that is removed and admitted again needs
   a new grant, also when one pull brings both entries
   (`TestAComputerThatIsRemovedAndAdmittedAgainNeedsANewGrant`). A room set aside because
   its log cannot be read still counts as shared for this, but gives no right meanwhile.

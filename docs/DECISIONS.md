@@ -273,6 +273,7 @@ date. Append a new entry at the end of the file, with its index row.
 | D258 | Pair two known computers for repeated room sharing | 2026-12-30 | current | [here](#d258) |
 | D259 | Remind agents about unanswered thread starters and choice questions | 2026-12-30 | current | [here](#d259) |
 | D260 | Refuse `--person` in a recognised agent shell | 2026-12-30 | current | [here](#d260) |
+| D261 | Remote Control requires both computers in the same room | 2026-12-30 | current | [here](#d261) |
 
 ## Entries in full
 
@@ -932,3 +933,16 @@ Keep the flag for unattended scripts outside such shells. This guards
 against mistakes. A process running as the same OS user still has
 access to the local socket. Revisit if harnesses can run under separate
 accounts with distinct access to the daemon.
+
+<a id="d261"></a>
+## D261. Both computers must still share a room (2026-12-30)
+
+Amends D230. End terminal grants in the membership transaction when either
+computer loses its last mutual room. Check before adding anyone back in the
+same batch. While a room update is being published, check committed membership
+in the store so unrelated admissions preserve access. Configuration entries still apply again on readmission.
+Log an end only after commit. Peer discovery can keep tracking a computer
+that may have news of membership. Using that broader list for grants kept
+access open after this computer learned of its own removal. Waiting for
+a timer would also miss immediate readmission. Revisit if room publication
+and storage can make membership visible in one step.

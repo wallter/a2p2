@@ -41,7 +41,7 @@ the exact versions used in end-to-end runs.
 | T2 | met | 2 | `TestCertIsNodeID`, `TestPinningRefusesWrongServerKey`, `TestAPeerHoldingOnlyTheMLDSAHalfCannotPull` |
 | T3 | partly | 2 | `TestJoinOverTLSBetweenTwoMachines`, `TestRoomSharingRequiresBothPairingsAndBindsTheShownComputer`, `TestPairedComputersCanShareRepeatedRoomsWithMemberHistory`. A member that joins again is not confirmed (D240). [`make demo-test`](TESTING.md#test-two-versions-on-loopback) and [`make browser-test`](TESTING.md#console-in-chrome) run both approvals; neither measures the manual steps of copying an invite. Known gap: a newcomer without history can be handed posts its admitter had not seen. |
 | T4 | met | 2 | `TestMembersCatchUpAndExchangeMailWithAllAdminsOffline`, `TestAPullsAnswerFromAPeerRemovedWhileItWasOnTheWayStoresNothing`, `TestAMachineAdmittedByEntriesInItsOwnRequestIsStillServed` |
-| T5 | met | 2 | `TestARemovedMachineIsRefused`, `TestOverTLSAPeerRemovedWhileItsPullWaitsGetsNotMember`, `TestRemovedMachinesRecordPulledFromThirdMachineIsAcceptedAndMarked` |
+| T5 | met | 2 | `TestARemovedMachineIsRefused`, `TestOverTLSAPeerRemovedWhileItsPullWaitsGetsNotMember`, `TestRemovedMachinesRecordPulledFromThirdMachineIsAcceptedAndMarked`. See also [Remote Control after removal](design/13a-remote-rights.md). |
 | T6 | not yet | 3 | Not built: every member can post. |
 | T7 | met | 2 | `TestWireIsEncrypted`, `TestTheServerChoosesAES256ForAnIndependentClient`, `TestServerRejectsBadClientCerts` |
 | T8 | met | 2 | `TestHookOutputNeverContainsMessageTextWhateverItSays`, `TestAnAgentsRecordNeverCountsAsThePersonsAnswerOrConfirmation`, `TestAgentShellCannotRunPersonOnlyCommandsEvenAtATerminal` |

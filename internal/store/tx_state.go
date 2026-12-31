@@ -21,6 +21,7 @@ type txState struct {
 	s              *Store
 	write          bool
 	notes          []textNote
+	lostGrants     []Grant // log only after commit
 	dates          dateChanges
 	drop           map[string]bool
 	deferHeads     bool

@@ -6,6 +6,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"log/slog"
 	"slices"
 	"time"
 )
@@ -92,9 +93,11 @@ func addGrant(tx *sql.Tx, g Grant) error {
 	return err
 }
 
+const endGrantSQL = `UPDATE grants SET ended = ?, why = ?, rev = rev + 1,
+		dismissed = CASE WHEN ? THEN rev + 1 ELSE dismissed END WHERE ended = 0 AND `
+
 func endGrants(tx *sql.Tx, now time.Time, why, where string, args ...any) error {
-	_, err := tx.Exec(`UPDATE grants SET ended = ?, why = ?, rev = rev + 1,
-		dismissed = CASE WHEN ? THEN rev + 1 ELSE dismissed END WHERE ended = 0 AND `+where,
+	_, err := tx.Exec(endGrantSQL+where,
 		append([]any{ms(now), why, byPerson(why)}, args...)...)
 	return err
 }
@@ -107,13 +110,53 @@ func (s *Store) grantTx(ctx context.Context, fn func(*sql.Tx) error) error {
 	})
 }
 
+// BindLocalNode supplies the local key's ID for membership checks, including
+// the ones made while replaying the room logs at startup.
+func (s *Store) BindLocalNode(id string) {
+	if id == "" {
+		panic("store: empty local machine ID")
+	}
+	if !s.localNode.CompareAndSwap(nil, &id) && *s.localNode.Load() != id {
+		panic("store: two machine identities for one open store")
+	}
+}
+
 // endUnshared ends the grants given at a terminal to computers that share no
 // room any more. It runs in the transaction that takes the membership away, so
 // that a computer which is admitted again finds no old grant. An entry of the
 // configuration file stays: it counts while a room is shared.
 func endUnshared(tx *sql.Tx, now time.Time) error {
-	return endGrants(tx, now, EndedNoSharedRoom, `kind = ? AND origin = ? AND
-		NOT EXISTS (SELECT 1 FROM room_members WHERE node = grants.who AND member = 1)`, GrantComputer, GrantByTerminal)
+	ts := stateOf(tx)
+	self := ts.s.localNode.Load()
+	if self == nil {
+		// Standalone store users need no identity until a terminal grant
+		// depends on membership. Never interpret a missing ID as a removal.
+		var needed bool
+		if err := tx.QueryRow(`SELECT EXISTS(SELECT 1 FROM grants WHERE ended = 0 AND kind = ? AND origin = ?)`,
+			GrantComputer, GrantByTerminal).Scan(&needed); err != nil {
+			return err
+		}
+		if needed {
+			return errors.New("store: checking shared rooms for remote control needs the local machine ID")
+		}
+		return nil
+	}
+	ended, err := queryAll(tx, endGrantSQL+`kind = ? AND origin = ? AND
+		NOT EXISTS (SELECT 1 FROM room_members peer JOIN room_members self ON self.room = peer.room
+			WHERE peer.node = grants.who AND peer.member = 1 AND self.node = ? AND self.member = 1)
+		RETURNING `+grantCols, scanGrant, ms(now), EndedNoSharedRoom, byPerson(EndedNoSharedRoom),
+		GrantComputer, GrantByTerminal, *self)
+	if err == nil {
+		ts.lostGrants = append(ts.lostGrants, ended...)
+	}
+	return err
+}
+
+// Only computer grants can end with a room. Never log a device credential.
+func (ts *txState) logLostGrants() {
+	for _, g := range ts.lostGrants {
+		slog.Warn("remote control: a computer grant ended", "id", g.ID, "computer", g.Who, "why", g.Why)
+	}
 }
 
 // AddGrant stores g in the place of the open grant of the same computer. A

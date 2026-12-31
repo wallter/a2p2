@@ -14,6 +14,13 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
   the page and Remote Control. Use the agent's name or run a person-only
   command from your own terminal.
 
+### Fixed
+
+- Remote Control now ends a terminal grant when this computer learns that
+  it has been removed from the last room it shared with the other computer.
+  The daemon logs the end. A configured grant stays inactive until the two
+  computers share a room again.
+
 ## [0.26.1] - 2026-12-30
 
 This patch fixes name completion in front of existing text, explains file

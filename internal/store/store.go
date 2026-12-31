@@ -26,6 +26,9 @@ type Store struct {
 	db  *sql.DB
 	wal string
 
+	// Bound by the owner before the first membership transaction.
+	localNode atomic.Pointer[string]
+
 	registerWindow int
 
 	changes        atomic.Int64
@@ -196,6 +199,7 @@ func (s *Store) commit(ctx context.Context, fn func(*sql.Tx) error) (err error) 
 	defer func() {
 		if err == nil {
 			s.dates.commit(&ts.dates)
+			ts.logLostGrants()
 		}
 	}()
 	if ts.nothing {
